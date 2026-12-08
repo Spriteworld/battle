@@ -1,0 +1,329 @@
+import Phaser from 'phaser';
+import MonCard, { SHINY_STAR_COLOR, iconScale } from './MonCard.js';
+import MonDetailPane from './MonDetailPane.js';
+import SummaryScreen from './SummaryScreen.js';
+import { drawHpBar, drawExpBar, drawStatusBadge, drawPokerusMark, POKERUS_MARK } from '../battle/unitFrame.js';
+import { getTheme } from '../ui/themes.js';
+import { fakeScene, textsIn } from '../testing/fakeScene.testUtil.js';
+import { monView } from './testMons.testUtil.js';
+
+const theme = getTheme('dark');
+const images = root => {
+  const out = [];
+  const walk = (o) => {
+    if (o instanceof Phaser.GameObjects.Image && o.visible) out.push(o.texture.key);
+    for (const c of o.list ?? []) walk(c);
+  };
+  walk(root);
+  return out;
+};
+
+describe('unitFrame', () => {
+  test('drawHpBar fills by the ratio and splits a boss bar', () => {
+    const { scene } = fakeScene();
+    const g = new Phaser.GameObjects.Graphics(scene);
+    const spy = jest.spyOn(g, 'fillRect');
+    drawHpBar(g, { x: 0, y: 0, width: 40, height: 4 }, 0.5, theme);
+    expect(spy.mock.calls.some(c => c[2] === 20)).toBe(true);
+    spy.mockClear();
+    drawHpBar(g, { x: 0, y: 0, width: 40, height: 4 }, 0, theme);
+    expect(spy.mock.calls.some(c => c[2] === 0)).toBe(false);
+  });
+
+  test('drawExpBar and drawStatusBadge', () => {
+    const { scene } = fakeScene();
+    const g = new Phaser.GameObjects.Graphics(scene);
+    expect(() => drawExpBar(g, { x: 0, y: 0, width: 40, height: 2 }, 0.3, theme)).not.toThrow();
+    const t = new Phaser.GameObjects.Text(scene, 0, 0, '', {});
+    expect(drawStatusBadge(g, t, { x: 0, y: 0 }, 'POISON')).toBeTruthy();
+    expect(t.text).toBe('PSN');
+    expect(drawStatusBadge(g, t, { x: 0, y: 0 }, null)).toBeNull();
+    expect(t.text).toBe('');
+  });
+
+  test('drawPokerusMark: a PKRS pill while infected, a pixel face once cured, nothing otherwise', () => {
+    const { scene } = fakeScene();
+    const g = new Phaser.GameObjects.Graphics(scene);
+    const t = new Phaser.GameObjects.Text(scene, 0, 0, '', {});
+    const w = drawPokerusMark(g, t, { x: 10, y: 4 }, 'infected');
+    expect(t.text).toBe('PKRS');
+    expect(t.x).toBe(12);
+    expect(w).toBeGreaterThan(0);
+    expect(g.commands).toContainEqual(['fillRoundedRect', 10, 5, w, 8, 2]);
+    expect(g.commands).toContainEqual(['fillStyle', POKERUS_MARK.color, 1]);
+    expect(drawPokerusMark(g, t, { x: 10, y: 4 }, 'cured')).toBe(POKERUS_MARK.face);
+    expect(t.text).toBe('');
+    const pixels = g.commands.filter(c => c[0] === 'fillRect');
+    expect(pixels.length).toBeGreaterThan(20);
+    expect(pixels.every(c => c[1] >= 10 && c[1] < 10 + POKERUS_MARK.face && c[3] === 1 && c[4] === 1)).toBe(true);
+    expect(drawPokerusMark(g, t, { x: 10, y: 4 }, null)).toBe(0);
+    expect(g.commands).toEqual([]);
+  });
+});
+
+describe('iconScale', () => {
+  const icon = { width: 68, height: 56 };
+  const canvasPx = (scale, k) => scale * k; // canvas pixels per icon pixel
+
+  test('draws a whole number of canvas pixels per icon pixel', () => {
+    // battle: 384×216 at zoom 5, a 28-high card, art 32 → 2.35 px would be uneven; 2 it is
+    expect(canvasPx(iconScale(icon, 32, 28, 5), 5)).toBeCloseTo(2);
+    // character's 1920×1024 canvas: zoom 4.74
+    expect(canvasPx(iconScale(icon, 32, 28, 4.74), 4.74)).toBeCloseTo(2);
+    // character's pause menu: the party screen scaled 2, a 42-high card, art 43 → 1
+    expect(canvasPx(iconScale(icon, 43, 42, 2), 2)).toBeCloseTo(1);
+  });
+
+  test('never taller than the card, never under one pixel per icon pixel', () => {
+    expect(canvasPx(iconScale(icon, 60, 28, 5), 5)).toBeCloseTo(2); // 3 would be 168 px in a 140 px card
+    expect(canvasPx(iconScale(icon, 10, 10, 1), 1)).toBe(1);
+    expect(iconScale(undefined, 32, 28, 0)).toBeGreaterThan(0);
+  });
+});
+
+describe('MonCard', () => {
+  const make = (h = 28, fake) => {
+    const f = fakeScene(fake);
+    return { ...f, card: new MonCard(f.scene, { x: 4, y: 4, width: 150, height: h }, { theme }) };
+  };
+
+  test('shows name, gender, level, type and icon; a tall card shows HP numbers', () => {
+    const { card } = make(42);
+    card.setMon(monView(0, { hp: 7 }));
+    expect(textsIn(card)).toEqual(expect.arrayContaining(['MON0', '♂', 'Lv5', 'HP', '7/20']));
+    expect(images(card)).toEqual(expect.arrayContaining(['pokemon-icon-252', expect.stringMatching(/^type-grass/)]));
+    expect(card.visible).toBe(true);
+  });
+
+  test('a short card has no numbers; a fainted mon shows FNT; an empty slot hides', () => {
+    const { card } = make(28);
+    card.setMon(monView(1, { hp: 0 }));
+    expect(textsIn(card)).not.toContain('0/20');
+    expect(textsIn(card)).toContain('FNT');
+    card.setMon(null);
+    expect(card.visible).toBe(false);
+  });
+
+  test('dims an unselectable mon and loads a missing icon', () => {
+    const { card, loaded, scene } = make(28, { textures: k => !k.startsWith('pokemon-icon') });
+    card.setMon(monView(0, { selectable: false }));
+    expect(card.alpha).toBe(0.6);
+    expect(loaded.map(l => l.key)).toContain('pokemon-icon-252');
+    expect(images(card)).not.toContain('pokemon-icon-252');
+    scene.textures.exists = () => true;
+    scene.load.emit('filecomplete-image-pokemon-icon-252');
+    expect(images(card)).toContain('pokemon-icon-252');
+  });
+
+  test('a shiny mon shows its shiny icon; the icon follows the shiny state when the mon changes', () => {
+    const { card } = make(28);
+    card.setMon(monView(0, { shiny: true }));
+    expect(images(card)).toContain('pokemon-icon-shiny-252');
+    expect(images(card)).not.toContain('pokemon-icon-252');
+    card.setMon(monView(0));
+    expect(images(card)).toContain('pokemon-icon-252');
+    expect(images(card)).not.toContain('pokemon-icon-shiny-252');
+    card.setMon(monView(0, { shiny: true }));
+    expect(images(card)).toContain('pokemon-icon-shiny-252');
+  });
+
+  test('the card shows the status badge only: Pokérus is left to the summary', () => {
+    const { card } = make(28);
+    card.setMon(monView(0, { pokerus: 'infected', status: 'BURNED' }));
+    expect(textsIn(card)).toContain('BRN');
+    expect(textsIn(card)).not.toContain('PKRS');
+    expect(card._badge.commands).toContainEqual(['fillStyle', 0xf08030, 1]);
+  });
+
+  test('a shiny mon has a ★ in the card corner, hidden again for a plain one', () => {
+    const { card } = make(28);
+    const star = () => card.list.find(o => o instanceof Phaser.GameObjects.Text && o.text === '★');
+    card.setMon(monView(0, { shiny: true }));
+    expect(star()?.visible).toBe(true);
+    expect(star().style.color).toBe(SHINY_STAR_COLOR);
+    expect(card.list.indexOf(star())).toBeGreaterThan(card.list.indexOf(card._icon)); // drawn over the icon
+    card.setMon(monView(0));
+    expect(star().visible).toBe(false);
+    card.setTheme(getTheme('light')).setMon(monView(0, { shiny: true }));
+    expect(star().visible).toBe(true);
+    expect(star().style.color).toBe(SHINY_STAR_COLOR);
+  });
+
+  test('loads a missing shiny icon from icons/shiny/ and shows it when it lands', () => {
+    const { card, loaded, scene } = make(28, { textures: k => !k.startsWith('pokemon-icon') });
+    card.setMon(monView(0, { shiny: true }));
+    expect(loaded.find(l => l.key === 'pokemon-icon-shiny-252')?.url).toMatch(/pokemon\/icons\/shiny\/252\.png$/);
+    expect(images(card)).not.toContain('pokemon-icon-shiny-252');
+    scene.textures.exists = () => true;
+    scene.load.emit('filecomplete-image-pokemon-icon-shiny-252');
+    expect(images(card)).toContain('pokemon-icon-shiny-252');
+  });
+
+  test('a late plain icon does not replace the shiny one the card now shows', () => {
+    const { card, scene } = make(28, { textures: k => !k.startsWith('pokemon-icon') });
+    card.setMon(monView(0));
+    const shiny = monView(0, { shiny: true });
+    card.setMon(shiny);
+    scene.textures.exists = () => true;
+    scene.load.emit('filecomplete-image-pokemon-icon-252');
+    expect(images(card)).not.toContain('pokemon-icon-252');
+    scene.load.emit('filecomplete-image-pokemon-icon-shiny-252');
+    expect(images(card)).toEqual(expect.arrayContaining(['pokemon-icon-shiny-252']));
+    expect(images(card)).not.toContain('pokemon-icon-252');
+  });
+
+  test('the same mon made shiny in place switches icon on the next setMon', () => {
+    const { card, scene } = make(28, { textures: k => !k.startsWith('pokemon-icon') });
+    const mon = monView(0);
+    card.setMon(mon);
+    mon.shiny = true;
+    card.setMon(mon);
+    scene.textures.exists = () => true;
+    scene.load.emit('filecomplete-image-pokemon-icon-252');
+    expect(images(card)).not.toContain('pokemon-icon-252');
+    scene.load.emit('filecomplete-image-pokemon-icon-shiny-252');
+    expect(images(card)).toContain('pokemon-icon-shiny-252');
+  });
+
+  test('selected and swap states redraw; setTheme keeps the mon', () => {
+    const { card } = make();
+    card.setMon(monView(0), { selected: true, swapFrom: true });
+    expect(card.setTheme(getTheme('light'))).toBe(card);
+    expect(card.mon.name).toBe('MON0');
+  });
+});
+
+describe('MonDetailPane', () => {
+  const make = (generation = 3) => {
+    const f = fakeScene();
+    return new MonDetailPane(f.scene, { x: 160, y: 4, width: 220, height: 180 }, { theme, generation });
+  };
+
+  test('shows the header, HP, stats with IVs, moves with PP, ability and nature', () => {
+    const pane = make();
+    pane.setMon(monView(0, { item: 'ORAN BERRY' }));
+    expect(textsIn(pane)).toEqual(expect.arrayContaining(['MON0', 'Lv5', '20/20', 'ATTACK', '11', '▲', 'SP. ATK', '▼',
+      'POUND', '35/35', 'LEER', '2/30', '-', 'ABILITY', 'OVERGROW', 'NATURE', 'ADAMANT']));
+  });
+
+  test('a shiny mon gets a ★ after its gender; a plain one none, and the pane updates when the mon changes', () => {
+    const pane = make();
+    pane.setMon(monView(0, { shiny: true }));
+    expect(textsIn(pane)).toEqual(expect.arrayContaining(['MON0', '♂', '★']));
+    pane.setMon(monView(0));
+    expect(textsIn(pane)).not.toContain('★');
+    pane.setMon(monView(1, { shiny: true, gender: null }));
+    expect(textsIn(pane)).toContain('★');
+  });
+
+  test('no Pokérus mark in the pane (the summary shows it)', () => {
+    const pane = make();
+    pane.setMon(monView(0, { pokerus: 'infected' }));
+    expect(textsIn(pane)).not.toContain('PKRS');
+  });
+
+  test('Gen 1 shows SPECIAL; null clears the pane', () => {
+    const pane = make(1);
+    pane.setMon(monView(0, { nature: null, ability: null }));
+    expect(textsIn(pane)).toContain('SPECIAL');
+    expect(textsIn(pane)).not.toContain('SP. DEF');
+    pane.setMon(null);
+    expect(textsIn(pane)).toEqual([]);
+    expect(pane.setTheme(getTheme('light'))).toBe(pane);
+  });
+});
+
+describe('SummaryScreen', () => {
+  const party = [monView(0), null, monView(2, { pokerus: 'infected', info: [{ label: 'OT', value: 'RED' }] })];
+  const make = (fake) => {
+    const f = fakeScene(fake);
+    return { ...f, s: new SummaryScreen(f.scene, { x: 0, y: 0, width: 384, height: 216 }, { theme }) };
+  };
+
+  test('opens on MOVES and pages with left / right (wrapping)', () => {
+    const { s } = make();
+    s.open(party, 0);
+    expect(s.visible).toBe(true);
+    expect(textsIn(s)).toEqual(expect.arrayContaining(['MON0', 'MOVES', 'STATS', 'INFO', 'POUND', 'PP 35/35', 'POWER 40', 'ACC 100']));
+    s.handle('right');
+    expect(s.page).toBe('stats');
+    expect(textsIn(s)).toEqual(expect.arrayContaining(['ATTACK', '11', 'EXP. POINTS', '120', 'NEXT LV.', '80']));
+    s.handle('right');
+    expect(s.page).toBe('info');
+    expect(textsIn(s)).toEqual(expect.arrayContaining(['SPECIES', 'TREECKO', 'NATURE', 'ADAMANT', 'ABILITY']));
+    s.handle('right');
+    expect(s.page).toBe('moves');
+    s.handle('left');
+    expect(s.page).toBe('info');
+  });
+
+  test('up / down skip empty slots and wrap; INFO shows host rows and Pokérus', () => {
+    const { s } = make();
+    s.open(party, 0, { page: 'info' });
+    s.handle('down');
+    expect(s.index).toBe(2);
+    expect(textsIn(s)).toEqual(expect.arrayContaining(['OT', 'RED', 'POKéRUS', 'INFECTED']));
+    s.handle('down');
+    expect(s.index).toBe(0);
+    s.handle('up');
+    expect(s.index).toBe(2);
+  });
+
+  test('INFO shows the ID No. and BALL rows when the mon view has them', () => {
+    const { s } = make();
+    s.open([monView(0, { otId: '00042', ball: 'GREAT BALL' }), monView(1)], 0, { page: 'info' });
+    expect(textsIn(s)).toEqual(expect.arrayContaining(['ID No.', '00042', 'BALL', 'GREAT BALL']));
+    s.handle('down');
+    expect(textsIn(s)).not.toContain('ID No.');
+    expect(textsIn(s)).not.toContain('BALL');
+  });
+
+  test('STATS keeps the EXP rows at the level cap, with NEXT LV. 0', () => {
+    const { s } = make();
+    for (const expNext of [null, 1000]) {
+      s.open([monView(0, { level: 100, exp: 1000, expLevel: 1000, expNext })], 0, { page: 'stats' });
+      expect(textsIn(s)).toEqual(expect.arrayContaining(['EXP. POINTS', '1000', 'NEXT LV.', '0']));
+    }
+    s.open([monView(0, { exp: undefined, expLevel: undefined, expNext: undefined })], 0, { page: 'stats' });
+    expect(textsIn(s)).not.toContain('EXP. POINTS');
+  });
+
+  test('the left column shows the status badge, then the PKRS pill or the cured face', () => {
+    const { s } = make();
+    const marks = () => s.list.filter(o => o instanceof Phaser.GameObjects.Graphics).flatMap(g => g.commands);
+    s.open([monView(0, { status: 'SLEEP', pokerus: 'infected' }), monView(1, { pokerus: 'cured' }), monView(2)], 0);
+    expect(textsIn(s)).toEqual(expect.arrayContaining(['SLP', 'PKRS']));
+    // each label is drawn over its pill: the pill's Graphics comes first in the display list
+    const label = s.list.find(o => o.text === 'PKRS');
+    const pill = s.list.find(o => o.commands?.some(c => c[0] === 'fillStyle' && c[1] === POKERUS_MARK.color));
+    expect(s.list.indexOf(pill)).toBeLessThan(s.list.indexOf(label));
+    s.handle('down');
+    expect(textsIn(s)).not.toContain('PKRS');
+    expect(marks()).toContainEqual(['fillStyle', POKERUS_MARK.color, 1]);
+    s.handle('down');
+    expect(marks()).not.toContainEqual(['fillStyle', POKERUS_MARK.color, 1]);
+  });
+
+  test('cancel closes with the shown index; hidden it ignores actions', () => {
+    const { s } = make();
+    const onClose = jest.fn();
+    s.open(party, 2, { onClose });
+    expect(s.handle('cancel')).toBe(true);
+    expect(onClose).toHaveBeenCalledWith(2);
+    expect(s.visible).toBe(false);
+    expect(textsIn(s)).toEqual([]);
+    expect(s.handle('right')).toBe(false);
+  });
+
+  test('loads a missing front sprite and shows it when it lands', () => {
+    const { s, loaded, scene } = make({ textures: k => !k.startsWith('pokemon-front') });
+    s.open(party, 0);
+    expect(loaded.map(l => l.key)).toEqual(['pokemon-front-252']);
+    scene.textures.exists = () => true;
+    scene.load.emit('filecomplete-image-pokemon-front-252');
+    expect(images(s)).toContain('pokemon-front-252');
+    s.setTheme(getTheme('light'));
+    s.setRect({ x: 0, y: 0, width: 400, height: 300 });
+    expect(textsIn(s)).toContain('MON0');
+  });
+});

@@ -1,0 +1,18 @@
+{
+    "compilerOptions": {
+        "module": "ESNext",
+        "moduleResolution": "node",
+        "target": "ES2022",
+        "strictNullChecks": true,
+        "strictFunctionTypes": true,
+        "baseUrl": ".",
+        "paths": {
+            "@/*": ["src/*"],
+            "@Engine/*": ["src/engine/*"],
+            "@Phases/*": ["src/engine/phases/*"],
+            "@Scenes/*": ["src/scenes/*"],
+            "@UI/*": ["src/scenes/ui/*"]
+        }
+    },
+    "exclude": ["node_modules", "**/node_modules/*", "dist"]
+}

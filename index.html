@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>battle-pr dev harness</title>
+<style>
+  @font-face { font-family: 'Gen3'; src: url('./font/gen3.woff2') format('woff2'); }
+  html, body { margin: 0; height: 100%; background: #101010; color: #ddd; font: 13px system-ui, sans-serif; }
+  body { display: flex; flex-direction: column; }
+  #launcher { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 6px 10px; background: #1c1c24;
+    border-bottom: 1px solid #333; }
+  #launcher label { display: flex; gap: 4px; align-items: center; }
+  #launcher select, #launcher input, #launcher button { font: inherit; background: #2a2a34; color: #eee;
+    border: 1px solid #444; border-radius: 3px; padding: 2px 6px; }
+  #launcher input[type=number] { width: 7em; }
+  #launcher input[type=range] { width: 6em; padding: 0; accent-color: #8ab4f8; }
+  #launcher button { cursor: pointer; }
+  #launcher .spacer { flex: 1; }
+  #launcher a { color: #8ab4f8; }
+  #launcher .status { color: #9a9; min-width: 12em; }
+  #game-container { flex: 1 1 0; min-height: 0; overflow: hidden; }
+  /* On-screen pad: touch screens only (or ?touch=1); main.js sends its actions to the battle. */
+  #touchpad { display: none; align-items: center; justify-content: space-around; padding: 8px 20px;
+    padding-bottom: max(8px, env(safe-area-inset-bottom)); background: #1c1c24; border-top: 1px solid #333;
+    touch-action: none; user-select: none; -webkit-user-select: none; }
+  @media (pointer: coarse) { #touchpad { display: flex; } }
+  body.touch #touchpad { display: flex; }
+  #touchpad button { display: flex; align-items: center; justify-content: center; border: 0; color: #fff;
+    font: bold 16px system-ui, sans-serif; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  #touchpad .dpad { display: grid; grid-template-columns: repeat(3, 44px); grid-template-rows: repeat(3, 44px); gap: 2px; }
+  #touchpad .dpad button, #touchpad .dpad .center { background: #3f3f46; }
+  #touchpad .dpad button.pressed { background: #52525b; }
+  #touchpad .up { grid-area: 1 / 2; border-radius: 8px 8px 0 0; }
+  #touchpad .left { grid-area: 2 / 1; border-radius: 8px 0 0 8px; }
+  #touchpad .center { grid-area: 2 / 2; }
+  #touchpad .right { grid-area: 2 / 3; border-radius: 0 8px 8px 0; }
+  #touchpad .down { grid-area: 3 / 2; border-radius: 0 0 8px 8px; }
+  #touchpad .ab { position: relative; width: 110px; height: 110px; }
+  #touchpad .ab button { position: absolute; border-radius: 50%; background: #7f1d1d; box-shadow: 0 3px 6px #0006; }
+  #touchpad .ab button.pressed { background: #991b1b; }
+  #touchpad .b { width: 48px; height: 48px; bottom: 0; left: 0; }
+  #touchpad .a { width: 56px; height: 56px; top: 0; right: 0; font-size: 18px; }
+</style>
+</head>
+<body>
+  <div id="launcher" data-testid="launcher">
+    <label>Preset <select id="preset" data-testid="launcher-preset"></select></label>
+    <label>Seed <input id="seed" data-testid="launcher-seed" type="number"></label>
+    <label>Theme <select id="theme" data-testid="launcher-theme"></select></label>
+    <label>Speed <select id="speed" data-testid="launcher-speed">
+      <option value="1">1×</option><option value="2">2×</option><option value="4">4×</option><option value="20">20×</option>
+    </select></label>
+    <label>Background <select id="background" data-testid="launcher-background"></select></label>
+    <label title="Field of view: 0 is the 384×216 screen, higher spreads the field out on a big canvas (changes the running battle)">FOV <input id="fov" data-testid="launcher-fov" type="range" min="0" max="10" step="1"></label>
+    <label title="Music volume">Music <input id="music" data-testid="launcher-music" type="range" min="0" max="100" step="5"></label>
+    <label title="Sound effect volume">SFX <input id="sfx" data-testid="launcher-sfx" type="range" min="0" max="100" step="5"></label>
+    <button id="start" data-testid="launcher-start">Start</button>
+    <span class="status" id="status" data-testid="launcher-status"></span>
+    <span class="spacer"></span>
+    <a href="./harness.html">Test harness</a>
+  </div>
+  <div id="game-container"></div>
+  <div id="touchpad" data-testid="touchpad">
+    <div class="dpad">
+      <button class="up" data-action="up" aria-label="Up">▲</button>
+      <button class="left" data-action="left" aria-label="Left">◀</button>
+      <div class="center"></div>
+      <button class="right" data-action="right" aria-label="Right">▶</button>
+      <button class="down" data-action="down" aria-label="Down">▼</button>
+    </div>
+    <div class="ab">
+      <button class="b" data-action="cancel" aria-label="B (cancel)">B</button>
+      <button class="a" data-action="confirm" aria-label="A (confirm)">A</button>
+    </div>
+  </div>
+  <script type="module" src="/src/dev/main.js"></script>
+</body>
+</html>

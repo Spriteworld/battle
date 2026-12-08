@@ -1,0 +1,687 @@
+import Phaser from 'phaser';
+import Battle from '../engine/Battle.js';
+import BattleError from '../engine/core/BattleError.js';
+import { applyScreen, screenSize, clampFov } from './ui/screen.js';
+import { resolveTheme } from './ui/themes.js';
+import InputController from './input/InputController.js';
+import { isCancelPress, inRect } from './input/pointer.js';
+import { battlerRect } from './battle/fieldFx.js';
+import MessageBox from './ui/MessageBox.js';
+import Menu from './ui/Menu.js';
+import BackButton from './ui/BackButton.js';
+import { battleLayout, compactInfos } from './battle/layout.js';
+import { createView, applyEvent, seedView } from './battle/viewState.js';
+import { stepsForEvent } from './battle/eventSteps.js';
+import CommandFlow from './battle/commandFlow.js';
+import { preloadBattle, musicFor, bagBalls, trainerSprite } from './battle/assets.js';
+import { resolveVolume, VOLUME_KEY } from './audio/volume.js';
+import BattleFieldView from './battle/BattleFieldView.js';
+import BattleInfo from './battle/BattleInfo.js';
+import AbilityBar from './battle/AbilityBar.js';
+import PartyScreen, { BATTLE_PARTY_MENU } from './party/PartyScreen.js';
+import { battlerToMonView } from './party/monView.js';
+import FightMenu from './battle/FightMenu.js';
+import SideHud from './battle/SideHud.js';
+import WeatherView from './battle/WeatherView.js';
+import SideEffectsView from './battle/SideEffectsView.js';
+import Tooltip from './ui/Tooltip.js';
+import { trayBalls, conditionChips, sideSlotEffects } from './battle/indicators.js';
+import { itemName } from '../engine/text/messages.js';
+import { commandItems, commandPrompt, bagItems, errorText, learnMovePrompt, giveUpPrompt, withCancel, hasBackButton,
+  BACK_LABEL } from './battle/labels.js';
+
+/** Default scene key; consumers may register the class under another key. */
+export const SCENE_KEY = 'BattleScenePR';
+
+/** Returned by a screen when the player backs out of it. */
+const BACK = Symbol('back');
+
+const PARTY_PROMPTS = {
+  switch: 'Choose a POKéMON.',
+  replace: 'Bring out which POKéMON?',
+  item: 'Use on which POKéMON?',
+};
+
+/**
+ * The battle screen. It owns a headless engine Battle (or any driver with `start` / `submit` / `getState`),
+ * plays the engine's events one by one as presentation steps (text, HP bars, sprites), and turns each request
+ * into menus through CommandFlow. Everything is laid out on a 384×216 logical screen the camera zooms to fit.
+ *
+ * Launch data (see docs/Scene.md):
+ * ```js
+ * scene.scene.start('BattleScenePR', {
+ *   battle: config,                     // a BattleConfig, or a driver {start, submit, getState}
+ *   assets: { basePath: '/', background: 'field' },
+ *   theme: 'light',                     // a theme key, a theme object, or omitted (per generation)
+ *   speed: 1,                           // animation and text speed multiplier
+ *   textDelay: 900,                     // ms a battle message stays before moving on (null = wait for a key)
+ *   music: { battle: 'battle-trainer', won: 'battle-trainer-won' } | false,
+ *   volume: { music: 0.6, sfx: 1 },     // omitted: the game registry's `volume`, live (setVolume)
+ *   onComplete: (result) => {},         // also emitted as game.events 'battle-complete'
+ * });
+ * ```
+ */
+export default class BattleScene extends Phaser.Scene {
+  constructor(key = SCENE_KEY) {
+    super({ key });
+  }
+
+  /** @param {object} data */
+  init(data = {}) {
+    this._data = data;
+    this._assets = { basePath: '/', background: 'field', ...(data.assets || {}) };
+    this.speed = data.speed ?? 1;
+    /** FOV step (0 … 10, see screen.js): the logical screen's size. `setFov` changes it mid-battle. */
+    this.fov = clampFov(data.fov);
+    this._pendingFov = null;
+    this.textDelay = data.textDelay === undefined ? 900 : data.textDelay;
+    const b = data.battle;
+    this.driver = b && typeof b.start === 'function' && typeof b.submit === 'function' ? b : new Battle(b || {});
+    const state = this.driver.getState();
+    this.generation = state.generation ?? 3;
+    this.theme = resolveTheme(data.theme, { generation: this.generation });
+    /** `{music, sfx}`, 0–1: launch data, else the game registry's `volume` (see setVolume). */
+    this.volume = resolveVolume(data.volume ?? this.registry.get(VOLUME_KEY));
+    /** The enemy trainer's battle sprite (`enemy.sprite`), shown until their first Pokémon comes out. */
+    this._trainerSprite = state.type === 'trainer' ? trainerSprite(b?.enemy?.sprite) : null;
+    this._music = data.music === false ? null
+      : musicFor({ type: state.type, trainerClass: b?.enemy?.trainerClass ?? null }, data.music || {});
+    /** For tests and tools: where the scene is (`loading`, `playing`, `input`, `ended`) and on which screen. */
+    this.status = { phase: 'loading', screen: null, result: null, error: null };
+    this._battleType = state.type;
+    /** The enemy trainer's name over their info boxes (trainer battles; the engine's own fallback otherwise). */
+    this._enemyName = state.type === 'trainer' ? (state.sides?.[1]?.name ?? 'TRAINER') : null;
+    /** The replayed battle; seeded with what the battle starts with (parties, set weather, conditions). */
+    this.view = seedView(createView(), state);
+  }
+
+  preload() {
+    preloadBattle(this, {
+      basePath: this._assets.basePath, background: this._assets.background, state: this.driver.getState(),
+      theme: this.theme, music: this._music, balls: bagBalls(this.driver.bags?.values?.()),
+      trainer: this._trainerSprite,
+    });
+  }
+
+  create() {
+    /** The logical screen for the FOV on this canvas; it keeps its size if the canvas is resized (setFov redoes it). */
+    this.screen = screenSize(this.scale.width, this.scale.height, this.fov);
+    this._fit();
+    this.scale.on('resize', this._fit, this);
+    this.controls = new InputController(this);
+    // A right click is cancel in the menus, so the browser's own menu stays shut.
+    this.input?.mouse?.disableContextMenu?.();
+    this.layout = null;
+    this.infos = {};
+    this.abilityBars = {};
+    this.huds = {};
+    this.message = new MessageBox(this, battleLayout('single', { player: 1, enemy: 1 }, this.screen).message, {
+      theme: this.theme, input: this.controls, charDelay: Math.round(20 / this.speed),
+    });
+    this.events.once('shutdown', () => this._teardown());
+    if (this._data.volume == null) this.registry.events.on(`changedata-${VOLUME_KEY}`, this._onVolume, this);
+    this._ready().then(() => this._run()).catch((err) => {
+      this.status.phase = 'error';
+      this.status.error = String(err?.stack || err);
+      console.error(err); // eslint-disable-line no-console
+    });
+  }
+
+  /** Wait for the theme's web font so the first text isn't drawn in a fallback. */
+  async _ready() {
+    const fonts = typeof document !== 'undefined' ? document.fonts : null;
+    if (fonts?.load) {
+      try {
+        await fonts.load(`10px "${this.theme.font.family}"`);
+      } catch {
+        // The fallback font is fine.
+      }
+    }
+  }
+
+  _fit() {
+    applyScreen(this.cameras.main, this.scale.width, this.scale.height, { screen: this.screen });
+  }
+
+  // ─── Main loop ────────────────────────────────────────────────────────────
+
+  async _run() {
+    this.status.phase = 'playing';
+    let out = this.driver.start();
+    for (;;) {
+      await this._play(out.events);
+      const req = out.request;
+      // Not `driver.ended`: a won raid ends first, then asks for the catch throws (RaidCatchPhase).
+      if (!req || req.kind === 'end') {
+        await this._finish(req?.result ?? null);
+        return;
+      }
+      out = await this._answer(req);
+      this.status.phase = 'playing';
+    }
+  }
+
+  /** Play a batch of events: each one's steps against the view, then the view moves on. */
+  async _play(events = []) {
+    for (const e of events) {
+      const steps = stepsForEvent(e, this.view);
+      applyEvent(this.view, e);
+      for (const step of steps) {
+        await this._step(step);
+        this._applyFov(); // a setFov during the animation
+      }
+      this._syncIndicators();
+    }
+  }
+
+  /**
+   * Bring the field's indicators up to the view after an event's steps: weather, screens and hazards, both HUD rows
+   * (ball trays, condition chips) and each shown box's type icons and pills. Each part skips work when nothing
+   * changed.
+   */
+  _syncIndicators() {
+    if (!this.layout) return;
+    const v = this.view;
+    this.weatherView.set(v.weather, v.weatherTurns);
+    this.sideFx.sync(v);
+    for (const [side, hud] of Object.entries(this.huds)) {
+      hud.setBalls(trayBalls(v.parties[side], { own: Number(side) === 0 }));
+      hud.setChips(conditionChips(v.sideConditions[side], sideSlotEffects(v.slotEffects, Number(side))));
+    }
+    for (const [bi, info] of Object.entries(this.infos)) {
+      const b = v.battlers[bi];
+      if (b?.active && info.visible) info.setIndicators(b);
+    }
+  }
+
+  /** Collect a response to a request through the menus and submit it; an engine refusal asks again. */
+  async _answer(req) {
+    for (;;) {
+      const party = this.driver.getState().sides[0]?.party ?? [];
+      const flow = new CommandFlow(req, { party });
+      const response = await this._runFlow(flow);
+      try {
+        return this.driver.submit(response);
+      } catch (err) {
+        if (!(err instanceof BattleError) && err?.name !== 'BattleError') throw err;
+        await this._say(err.message);
+      }
+    }
+  }
+
+  async _runFlow(flow) {
+    this.status.phase = 'input';
+    this._applyFov();
+    while (!flow.done) {
+      const screen = flow.screen;
+      this.status.screen = screen.kind;
+      this.backButton.setVisible(hasBackButton(screen));
+      const value = await this._showScreen(screen);
+      this.backButton.setVisible(false);
+      if (value === BACK) {
+        flow.back();
+        continue;
+      }
+      const res = flow.choose(value);
+      if (res.error) await this._explain(screen, value, res.error);
+    }
+    this._hideMenus();
+    this.status.screen = null;
+    return flow.response;
+  }
+
+  async _finish(result) {
+    this.status.phase = 'ended';
+    this.status.result = result;
+    this._hideMenus();
+    if (this._music?.won && this.cache.audio.exists(`bgm-${this._music.won}`) && result?.outcome === 'win') {
+      this._bgm?.stop();
+      this._bgm = this.sound.add(`bgm-${this._music.won}`, { volume: this.volume.music });
+      this._bgm.play();
+    }
+    this.game.events.emit('battle-complete', result);
+    this._data.onComplete?.(result);
+  }
+
+  // ─── Steps ────────────────────────────────────────────────────────────────
+
+  async _step(step) {
+    const v = this.view;
+    const field = this.field;
+    const info = this.infos[step.battlerIndex];
+    switch (step.kind) {
+      case 'intro': return this._intro();
+      case 'text': {
+        // Only text on screen: a setFov can apply while it waits.
+        this._quiet = true;
+        try {
+          return await this._say(step.text, { auto: true });
+        } finally {
+          this._quiet = false;
+        }
+      }
+      case 'sendOut': {
+        const b = v.battlers[step.battlerIndex];
+        if (!b) return undefined;
+        // The enemy trainer steps aside for their first Pokémon.
+        if (step.side === 1) await field.trainerOut();
+        info?.setBattler(b);
+        await this._reflowInfos(step.battlerIndex);
+        await field.sendOut(b, { ball: step.ball });
+        field.substitute(step.battlerIndex, false);
+        return info?.show();
+      }
+      case 'shift':
+        await field.shift(step.battlerIndex, step.from);
+        for (const bi of [step.battlerIndex, step.from]) {
+          const b = v.battlers[bi];
+          if (b?.active) this.infos[bi]?.setBattler(b).setVisible(true);
+          else this.infos[bi]?.hide();
+        }
+        return this._reflowInfos();
+      case 'recall':
+        info?.hide();
+        return field.recall(step.battlerIndex);
+      case 'faint':
+        await field.faint(step.battlerIndex);
+        info?.hide();
+        return this._reflowInfos();
+      case 'flee':
+        info?.hide();
+        await field.flee(step.battlerIndex);
+        return this._reflowInfos();
+      case 'sound': return this._sound(step.key);
+      case 'moveUse': return field.lunge(step.battlerIndex);
+      case 'hit':
+        this._sound(step.sound);
+        return field.hit(step.battlerIndex);
+      case 'hp': return info?.setHp(step.to, { maxHp: step.maxHp, instant: step.instant });
+      case 'substitute': return field.substitute(step.battlerIndex, step.on);
+      case 'status':
+        info?.refresh(v.battlers[step.battlerIndex]);
+        return undefined;
+      case 'stat':
+        this._sound(step.sound);
+        return field.flash(step.battlerIndex, step.up ? 0x6890f0 : 0xf06850);
+      case 'ability': return this.abilityBars?.[step.side]?.show(step);
+      case 'refresh':
+      case 'boss':
+        info?.refresh(v.battlers[step.battlerIndex]);
+        return undefined;
+      case 'sprite':
+        if (v.battlers[step.battlerIndex]) field.setSprite(v.battlers[step.battlerIndex]);
+        return undefined;
+      case 'throw': return field.throwBall(step.ball, step.target);
+      case 'blocked': return field.throwBall(step.ball, step.target, { blocked: true });
+      case 'shake': return field.shake();
+      case 'breakFree': return field.breakFree(step.target);
+      case 'caught':
+        this.infos[step.target]?.hide();
+        await field.caught();
+        return this._reflowInfos();
+      case 'exp': return info?.setExp(step.from, step.to, step.expLevel, step.expNext);
+      case 'levelUp':
+        this._sound(step.sound);
+        info?.refresh(v.battlers[step.battlerIndex]);
+        return undefined;
+      case 'weather':
+        this.weatherView.set(step.weather, step.weather ? v.weatherTurns : null);
+        return undefined;
+      case 'trainerIn':
+        for (const bi of Object.keys(this.infos)) if (Number(bi) % 2 === 1) this.infos[bi]?.hide();
+        // Mid-battle (a trainer line): the enemy's Pokémon step back while the trainer talks.
+        return field.trainerIn({ mid: step.mid });
+      case 'trainerOut':
+        await field.trainerOut();
+        for (const [bi, info] of Object.entries(this.infos)) {
+          if (Number(bi) % 2 === 1 && v.battlers[bi]?.active) info?.setBattler(v.battlers[bi]).setVisible(true);
+        }
+        return this._reflowInfos();
+      case 'end':
+        this._bgm?.stop();
+        return undefined;
+      default: return undefined;
+    }
+  }
+
+  /**
+   * Close up the info boxes in a multi-battle: each shown box (and `showing`, about to slide in) moves to its
+   * compacted spot (`compactInfos`), so a fainted teammate leaves no gap. A recall doesn't reflow: its replacement
+   * takes the same spot.
+   *
+   * @param {number|null} [showing] a battlerIndex whose box is about to be shown
+   */
+  _reflowInfos(showing = null) {
+    const active = Object.entries(this.infos)
+      .filter(([bi, box]) => box.visible || Number(bi) === showing).map(([bi]) => Number(bi));
+    const spots = compactInfos(this.layout, active);
+    return Promise.all(active.map(bi => this.infos[bi].moveTo(spots[bi])));
+  }
+
+  /** The layout for the battle's format and the screen (a trainer's name and tray go above the enemy's boxes). */
+  _battleLayout() {
+    return battleLayout(this.view.format, this.view.layout, this.screen, { trainer: this._battleType === 'trainer' });
+  }
+
+  /** Build the field for the battle's format (from `battle:start`) and start the music. */
+  async _intro() {
+    this.layout = this._battleLayout();
+    this.field = new BattleFieldView(this, this.layout, { background: this._assets.background, speed: this.speed });
+    this.tooltip = new Tooltip(this, { theme: this.theme, bounds: this.layout.full });
+    this.weatherView = new WeatherView(this, this.layout, { theme: this.theme, tooltip: this.tooltip });
+    this.sideFx = new SideEffectsView(this, this.layout, { theme: this.theme, speed: this.speed });
+    for (const [bi, spot] of Object.entries(this.layout.infos)) {
+      this.infos[bi] = new BattleInfo(this, spot, { theme: this.theme, speed: this.speed, generation: this.generation,
+        tooltip: this.tooltip });
+    }
+    // The ball trays: the player's always, the enemy's in a trainer battle (with the trainer's name).
+    for (const side of [0, 1]) {
+      this.huds[side] = new SideHud(this, this.layout.huds[side], { theme: this.theme, tooltip: this.tooltip,
+        speed: this.speed, showTray: side === 0 || this._battleType === 'trainer',
+        name: side === 1 ? this._enemyName : null });
+    }
+    this._syncIndicators();
+    for (const hud of Object.values(this.huds)) hud.slideIn();
+    this.abilityBars = Object.fromEntries(Object.entries(this.layout.abilityBars)
+      .map(([side, spot]) => [side, new AbilityBar(this, spot, { theme: this.theme, speed: this.speed })]));
+    this.fight = new FightMenu(this, this.layout, { theme: this.theme, input: this.controls, generation: this.generation });
+    this.commandMenu = new Menu(this, this.layout.command, {
+      theme: this.theme, input: this.controls, columns: 2, columnWidths: [58], textSize: 11,
+    });
+    this.commandMenu.setVisible(false);
+    this.listMenu = new Menu(this, this.layout.list, { theme: this.theme, input: this.controls, textSize: 10 });
+    this.listMenu.setVisible(false);
+    this.yesNo = new Menu(this, this.layout.yesNo, { theme: this.theme, input: this.controls, textSize: 11,
+      items: [{ label: 'YES', value: true }, { label: 'NO', value: false }] });
+    this.yesNo.setVisible(false);
+    this.backButton = new BackButton(this, this.layout.back, { theme: this.theme, input: this.controls, label: BACK_LABEL });
+    this.party = new PartyScreen(this, { theme: this.theme, input: this.controls, screen: this.screen,
+      generation: this.generation, basePath: this._assets.basePath });
+    if (this._trainerSprite && this.textures.exists(this._trainerSprite.key)) this.field.showTrainer(this._trainerSprite.key);
+    if (this._music?.battle && this.cache.audio.exists(`bgm-${this._music.battle}`)) {
+      this._bgm = this.sound.add(`bgm-${this._music.battle}`, { loop: true, volume: this.volume.music });
+      this._bgm.play();
+    }
+    this.cameras.main.fadeIn(Math.round(300 / this.speed));
+  }
+
+  _sound(key) {
+    if (key && this.volume.sfx > 0 && this.cache.audio.exists(`se-${key}`)) {
+      this.sound.play(`se-${key}`, { volume: this.volume.sfx });
+    }
+  }
+
+  /**
+   * Change the music and sound-effect volume (0–1 each; a missing part stays). The music playing now follows at
+   * once. Setting the game registry's `volume` does the same for a scene launched without its own `volume`.
+   *
+   * @param {{music?: number, sfx?: number}} volume
+   */
+  setVolume(volume) {
+    this.volume = resolveVolume(volume, this.volume);
+    this._bgm?.setVolume(this.volume.music);
+    return this;
+  }
+
+  _onVolume(_parent, value) {
+    this.setVolume(value);
+  }
+
+  /** Show battle text; `auto` moves on after `textDelay` (any key skips). */
+  _say(text, { auto = false } = {}) {
+    const delay = auto && this.textDelay != null ? Math.round(this.textDelay / this.speed) : null;
+    return this.message.show(text, { autoAdvance: delay });
+  }
+
+  // ─── Screens ──────────────────────────────────────────────────────────────
+
+  /**
+   * Show a CommandFlow screen and wait for the player.
+   *
+   * @returns {Promise<*>} the value to `choose`, or BACK
+   */
+  async _showScreen(screen) {
+    this._hideMenus(screen.kind);
+    switch (screen.kind) {
+      case 'command': return this._commandScreen(screen);
+      case 'fight': {
+        this.message.clear();
+        const index = await this.fight.select(screen.moves);
+        return index ?? BACK;
+      }
+      case 'target':
+      case 'ballTarget': return this._targetScreen(screen);
+      case 'party': {
+        this.message.clear();
+        // Switching asks SHIFT / SUMMARY / CANCEL; an item picks its target straight away.
+        const party = screen.party.map(p => battlerToMonView(p, this.generation));
+        const picked = await this.party.select(party, { prompt: PARTY_PROMPTS[screen.mode], canBack: screen.canBack,
+          menu: screen.mode === 'item' ? null : BATTLE_PARTY_MENU });
+        this.party.hide();
+        return picked ? party[picked.index].partyIndex : BACK;
+      }
+      case 'bag': {
+        this.message.prompt('Use which item?');
+        const picked = await this._list(withCancel(bagItems(screen.items, this.generation)));
+        return picked ? picked.value : BACK;
+      }
+      case 'ppMove': {
+        this.message.prompt('Restore which move?');
+        const picked = await this._list(withCancel(screen.moves.map(m => ({ label: m.name.toUpperCase(),
+          detail: `${m.pp}/${m.maxPp}`, value: m.moveIndex }))));
+        return picked ? picked.value : BACK;
+      }
+      case 'learnMove': {
+        this.message.prompt(learnMovePrompt(screen));
+        const items = screen.moves.map(m => ({ label: m.name.toUpperCase(), detail: `${m.pp}/${m.maxPp}`, value: m.index }));
+        items.push({ label: screen.moveName.toUpperCase(), detail: 'NEW', value: null });
+        const picked = await this._list(items);
+        return picked ? picked.value : null;
+      }
+      case 'confirm': {
+        this.message.prompt(giveUpPrompt(screen));
+        this.yesNo.setItems(this.yesNo.items, 0);
+        const picked = await this.yesNo.select();
+        this.yesNo.hide();
+        return picked ? picked.item.value : BACK;
+      }
+      case 'catch': {
+        this.message.prompt(`${screen.name}, throw a BALL?`);
+        const items = screen.balls.filter(b => b.count > 0)
+          .map(b => ({ label: itemName(b.item, this.generation), detail: `×${b.count}`, value: b.item }));
+        items.push({ label: 'DON\'T THROW', value: null });
+        const picked = await this._list(items);
+        if (!picked) return screen.canBack ? BACK : null;
+        return picked.value;
+      }
+      default:
+        throw new Error(`BattleScene: no UI for screen ${screen.kind}`);
+    }
+  }
+
+  async _commandScreen(screen) {
+    const info = this.infos[screen.battlerIndex];
+    info?.bob(true);
+    const name = this.view.battlers[screen.battlerIndex]?.name ?? screen.name;
+    this.message.setWrapWidth(this._commandWrap());
+    this.message.prompt(commandPrompt(name));
+    this.commandMenu.setItems(commandItems(screen), this._commandIndex?.[screen.unit] ?? 0);
+    for (;;) {
+      const picked = await this.commandMenu.select();
+      if (!picked) {
+        if (!screen.canBack) continue;
+        info?.bob(false);
+        this.message.setWrapWidth(null);
+        return BACK;
+      }
+      this._commandIndex = { ...(this._commandIndex || {}), [screen.unit]: picked.index };
+      info?.bob(false);
+      this.commandMenu.hide();
+      this.message.setWrapWidth(null);
+      return picked.item.value;
+    }
+  }
+
+  /**
+   * Pick a battler: left / right (and up / down) cycle through the candidates, which blink. The pointer works
+   * too: hovering a candidate (its Pokémon or its info box) moves to it, clicking picks it, a right click goes back.
+   */
+  _targetScreen(screen) {
+    const targets = screen.kind === 'target' ? screen.targets.map(t => t.battlerIndex) : screen.targets;
+    let i = 0;
+    const show = () => {
+      this.field.blink(targets[i]);
+      for (const [bi, box] of Object.entries(this.infos)) box.bob(Number(bi) === targets[i]);
+      const b = this.view.battlers[targets[i]];
+      this.message.prompt(b ? `Target: ${b.name}` : 'Choose a target.');
+    };
+    show();
+    return new Promise((resolve) => {
+      const under = pointer => targets.findIndex(bi => this._battlerAt(bi, pointer.worldX, pointer.worldY));
+      const onMove = (pointer) => {
+        const k = under(pointer);
+        if (k < 0 || k === i || !this.controls.isActive(handler)) return;
+        i = k;
+        show();
+      };
+      const onDown = (pointer) => {
+        if (!this.controls.isActive(handler)) return;
+        if (isCancelPress(pointer)) {
+          handler('cancel');
+          return;
+        }
+        const k = under(pointer);
+        if (k < 0) return;
+        i = k;
+        handler('confirm');
+      };
+      const handler = (action) => {
+        if (action === 'confirm' || action === 'cancel') {
+          remove();
+          this.input?.off?.('pointermove', onMove);
+          this.input?.off?.('pointerdown', onDown);
+          this.field.stopBlink();
+          for (const box of Object.values(this.infos)) box.bob(false);
+          resolve(action === 'confirm' ? targets[i] : BACK);
+          return;
+        }
+        const d = action === 'left' || action === 'up' ? -1 : 1;
+        i = (i + d + targets.length) % targets.length;
+        show();
+      };
+      const remove = this.controls.push(handler);
+      this.input?.on?.('pointermove', onMove);
+      this.input?.on?.('pointerdown', onDown);
+    });
+  }
+
+  /** Whether a point (logical px) is on a battler: its Pokémon on the field or its shown info box. */
+  _battlerAt(battlerIndex, x, y) {
+    const box = this.infos[battlerIndex];
+    if (box?.visible && inRect({ x: box.x, y: box.y, width: box.spot.width, height: box.spot.height }, x, y)) return true;
+    const spot = this.layout.battlers[battlerIndex];
+    return !!spot && inRect(battlerRect(spot), x, y);
+  }
+
+  /** A single-column list (bag, PP move, learn move, balls). */
+  async _list(items) {
+    this.listMenu.setItems(items, 0);
+    const picked = await this.listMenu.select();
+    this.listMenu.hide();
+    return picked ? picked.item : null;
+  }
+
+  /** Say why an option can't be picked. */
+  async _explain(screen, value, error) {
+    let ctx = {};
+    if (screen.kind === 'fight') ctx = { move: String(screen.moves[value]?.name ?? '').toUpperCase() };
+    if (screen.kind === 'party') ctx = { name: screen.party.find(p => p.partyIndex === value)?.name ?? '' };
+    const text = errorText(error, ctx);
+    if (!text) return;
+    this._hideMenus();
+    this.party?.hide();
+    await this._say(text);
+  }
+
+  _hideMenus(keep) {
+    if (keep !== 'fight') this.fight?.hide();
+    this.commandMenu?.hide();
+    this.listMenu?.hide();
+    this.yesNo?.hide();
+    if (keep === undefined) this.backButton?.setVisible(false); // a screen starting (keep = its kind) has just set it
+  }
+
+  /** The message text's width beside the command menu. */
+  _commandWrap() {
+    return this.layout.command.x - this.layout.message.x - this.message.inner.x - 4;
+  }
+
+  // ─── Field of view ────────────────────────────────────────────────────────
+
+  /**
+   * Change the field of view (0 … 10) while the battle runs. On a menu or a message (or before the field is drawn) it
+   * applies at once; during an animation, as soon as that step ends, so nothing is caught mid-tween.
+   *
+   * @param {number} fov
+   */
+  setFov(fov) {
+    this._pendingFov = clampFov(fov);
+    if (!this.message || this.status.phase !== 'playing' || this._quiet) this._applyFov();
+  }
+
+  /** Apply a pending `setFov`: resize the logical screen, re-zoom, and move everything to the new layout. */
+  _applyFov() {
+    if (this._pendingFov == null) return;
+    this.fov = this._pendingFov;
+    this._pendingFov = null;
+    if (!this.message) return; // not created yet: create() sizes the screen for this.fov
+    this.screen = screenSize(this.scale.width, this.scale.height, this.fov);
+    this._fit();
+    if (!this.layout) {
+      this.message.setRect(battleLayout('single', { player: 1, enemy: 1 }, this.screen).message);
+      return;
+    }
+    this.layout = this._battleLayout();
+    this.field.setLayout(this.layout);
+    this.tooltip.hide().setBounds(this.layout.full);
+    this.weatherView.setLayout(this.layout);
+    this.sideFx.setLayout(this.layout);
+    for (const [side, hud] of Object.entries(this.huds)) hud.place(this.layout.huds[side]);
+    const shown = Object.entries(this.infos).filter(([, box]) => box.visible).map(([bi]) => Number(bi));
+    const spots = compactInfos(this.layout, shown);
+    for (const [bi, box] of Object.entries(this.infos)) box.place(spots[bi] ?? this.layout.infos[bi]);
+    for (const [side, bar] of Object.entries(this.abilityBars)) bar.place(this.layout.abilityBars[side]);
+    this.message.setRect(this.layout.message);
+    if (this.commandMenu.visible) this.message.setWrapWidth(this._commandWrap());
+    this.commandMenu.setRect(this.layout.command);
+    this.fight.setLayout(this.layout);
+    this.listMenu.setRect(this.layout.list);
+    this.yesNo.setRect(this.layout.yesNo);
+    this.backButton.setRect(this.layout.back);
+    this.party.setScreen(this.screen);
+  }
+
+  // ─── Theme ────────────────────────────────────────────────────────────────
+
+  /** Swap the theme while the battle runs. */
+  setTheme(theme) {
+    this.theme = resolveTheme(theme, { generation: this.generation });
+    this.message.setTheme(this.theme);
+    for (const box of Object.values(this.infos)) box.setTheme(this.theme);
+    for (const bar of Object.values(this.abilityBars ?? {})) bar.setTheme(this.theme);
+    for (const hud of Object.values(this.huds ?? {})) hud.setTheme(this.theme);
+    this.tooltip?.setTheme(this.theme);
+    this.weatherView?.setTheme(this.theme);
+    this.sideFx?.setTheme(this.theme);
+    for (const m of [this.commandMenu, this.listMenu, this.yesNo]) m?.setTheme(this.theme);
+    this.backButton?.setTheme(this.theme);
+    this.party?.setTheme(this.theme);
+  }
+
+  _teardown() {
+    this.registry.events.off(`changedata-${VOLUME_KEY}`, this._onVolume, this);
+    this._bgm?.stop();
+    this.controls?.destroy();
+    this.scale.off('resize', this._fit, this);
+  }
+}

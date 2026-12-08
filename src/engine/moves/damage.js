@@ -1,0 +1,117 @@
+import { MOVE_TARGET, MOVE_FLAG, VOLATILE, SIDE_CONDITION, Mechanics, calcMoveDamage, rollDamageRandom, hasFlag } from '@spriteworld/pokemon-data';
+
+/**
+ * Build a data/ `DamageInput` for one hit and run the generation's damage formula.
+ * Rolls (crit, random factor) come from the battle rng; tests force them with the
+ * labels 'crit' and 'damageRoll'.
+ *
+ * `opts` carries the `power` trigger's output: `power` / `moveType` overrides, `dmgMultiplier`
+ * (Gen 3 sDMG_MULTIPLIER; folded into power in other gens), `noRandom` (max roll) and `noCrit`.
+ * `typeless` (Future Sight's stored damage) stops after the base damage, with no rolls taken.
+ *
+ * @param {import('../Battle.js').default} battle
+ * @param {import('../field/Battler.js').default} user
+ * @param {import('../field/Battler.js').default} target
+ * @param {object} move - MoveDef
+ * `lastToMove` (Analytic): the user moves after every other battler this turn.
+ *
+ * @param {{targetCount?: number, powerMultiplier?: number, power?: number, moveType?: string,
+ *   dmgMultiplier?: number, rageMultiplier?: number, noRandom?: boolean, noCrit?: boolean, typeless?: boolean,
+ *   lastToMove?: boolean}} [opts]
+ * @returns {import('@spriteworld/pokemon-data').DamageResult & {crit:boolean, roll:number}}
+ */
+export function computeDamage(battle, user, target, move, opts = {}) {
+  const gen = battle.generation;
+  const moveType = opts.moveType ?? move.type;
+  let power = (opts.power ?? move.power ?? 0) * (opts.powerMultiplier ?? 1);
+  let dmgMultiplier = opts.dmgMultiplier ?? 1;
+  if (gen !== 3 && dmgMultiplier !== 1) {
+    power *= dmgMultiplier;
+    dmgMultiplier = 1;
+  }
+
+  const crit = !opts.noCrit && !opts.typeless && Mechanics.rollCrit({
+    power,
+    focusEnergy: user.hasTag(VOLATILE.FOCUS_ENERGY),
+    highCrit: move.critStage,
+    holdEffect: user.holdEffect,
+    species: user.species.species,
+    baseSpeed: user.species.baseStats.speed,
+    attackerAbility: user.abilityKeys,
+    defenderAbility: target.abilityKeys,
+  }, battle.rng.port('crit'), battle.rules);
+
+  const roll = opts.noRandom || opts.typeless
+    ? undefined
+    : battle.rng.takeForced('damageRoll') ?? rollDamageRandom(battle.rng.port('damageRoll'), gen);
+
+  // The doubles rules (spread and screen cuts) apply whenever a side can field more than one battler.
+  const doubles = battle.field.slotCount > 1;
+  const active = battle.field.activeBattlers();
+  const defSide = target.side.conditions;
+  const attacker = user.damageSide();
+  attacker.charged = user.hasTag(VOLATILE.CHARGED);
+  attacker.helpingHand = user.hasTag(VOLATILE.HELPING_HAND);
+  attacker.flashFire = user.hasTag(VOLATILE.FLASH_FIRE);
+  attacker.plusMinus = plusMinus(battle, user, active);
+  attacker.allyAbilities = allyAbilities(battle, user);
+  const defender = target.damageSide();
+  defender.foresight = target.hasTag(VOLATILE.FORESIGHT);
+  defender.allyAbilities = allyAbilities(battle, target);
+
+  const result = calcMoveDamage({
+    level: user.level,
+    power,
+    moveType,
+    moveEffect: move.effect,
+    moveId: move.id,
+    category: move.category,
+    isCrit: crit,
+    randomRoll: roll,
+    dmgMultiplier,
+    rageMultiplier: opts.rageMultiplier,
+    typeless: !!opts.typeless,
+    punch: hasFlag(move, MOVE_FLAG.PUNCH),
+    sheerForce: (move.effectChance ?? 0) > 0,
+    lastToMove: !!opts.lastToMove,
+    // Gen 3 cuts only MOVE_TARGET_BOTH (ALL_NEAR_ENEMIES) when both foes are up; with the
+    // useModernSpreadTargets battle feature (Gen 4+) any move with two or more targets. By how much
+    // is the useModernSpreadMultiplier battle feature.
+    spread: Mechanics.feature(battle.rules, 'useModernSpreadTargets')
+      ? (opts.targetCount ?? 1) > 1 : move.target === MOVE_TARGET.ALL_NEAR_ENEMIES,
+    attacker,
+    defender,
+    field: {
+      weather: battle.ctx.weather,
+      doubles,
+      defendersAlive: target.side.activeBattlers().length,
+      // Gen 1 screens belong to the battler; later gens to its side.
+      reflect: gen === 1 ? target.hasTag(VOLATILE.REFLECT_GEN1) : !!defSide[SIDE_CONDITION.REFLECT],
+      lightScreen: gen === 1 ? target.hasTag(VOLATILE.LIGHT_SCREEN_GEN1) : !!defSide[SIDE_CONDITION.LIGHT_SCREEN],
+      mudSport: active.some(b => b.hasTag(VOLATILE.MUD_SPORT)),
+      waterSport: active.some(b => b.hasTag(VOLATILE.WATER_SPORT)),
+    },
+  }, battle.rules);
+  return { ...result, crit, roll };
+}
+
+// ─── Ability inputs ─────────────────────────────────────────────────────────
+
+/** The abilities of a battler's allies on the field (Flower Gift, Friend Guard, Victory Star). */
+export function allyAbilities(battle, b) {
+  if (!battle.features.abilities) return [];
+  return battle.field.alliesOf(b).filter(a => a !== b && a.isActive() && !a.isFainted()).flatMap(a => [a.ability, a.passive]).filter(Boolean);
+}
+
+/**
+ * Plus / Minus: Gen 3 (pokeemerald ABILITY_ON_FIELD2) a Plus holder with a Minus anywhere on the field, and
+ * the reverse; from abilityGen 5 an ally with either.
+ */
+function plusMinus(battle, user, active) {
+  if (!user.hasAbility('PLUS') && !user.hasAbility('MINUS')) return false;
+  if (Mechanics.feature(battle.rules, 'abilityGen') >= 5) {
+    return battle.field.alliesOf(user).some(a => a !== user && a.isActive() && !a.isFainted() && (a.hasAbility('PLUS') || a.hasAbility('MINUS')));
+  }
+  const onField = key => active.some(b => !b.isFainted() && b.hasAbility(key));
+  return (user.hasAbility('PLUS') && onField('MINUS')) || (user.hasAbility('MINUS') && onField('PLUS'));
+}

@@ -1,0 +1,494 @@
+import { STATS, VOLATILE, NATURES, GROWTH, Mechanics, calcStat, getBattleSpecies, getHeldItem, normalizeItemId, hadPokerus, pokerusState, isShiny } from '@spriteworld/pokemon-data';
+import BattleError from '../core/BattleError.js';
+import MoveSlot from './MoveSlot.js';
+
+const STAT_FIELDS = [
+  [STATS.HP, 'hp'], [STATS.ATTACK, 'attack'], [STATS.DEFENSE, 'defense'],
+  [STATS.SPECIAL_ATTACK, 'spAttack'], [STATS.SPECIAL_DEFENSE, 'spDefense'], [STATS.SPEED, 'speed'],
+];
+/** Stage keys tracked per battler. Gen 1 'special' shares spAttack's stage. */
+export const STAGE_KEYS = ['attack', 'defense', 'spAttack', 'spDefense', 'speed', 'accuracy', 'evasion'];
+
+const freshStages = () => Object.fromEntries(STAGE_KEYS.map(k => [k, 0]));
+
+/** Read a per-stat spec block keyed either by STATS ('ATTACK') or camelCase ('attack'). */
+function statBlock(src, fallback) {
+  const out = {};
+  for (const [key, field] of STAT_FIELDS) out[key] = src?.[key] ?? src?.[field] ?? fallback;
+  // Gen 1/2 specs may give one `special` value for both special stats.
+  if (src?.special !== undefined || src?.SPECIAL !== undefined) {
+    const v = src.special ?? src.SPECIAL;
+    if (src[STATS.SPECIAL_ATTACK] === undefined && src.spAttack === undefined) out[STATS.SPECIAL_ATTACK] = v;
+    if (src[STATS.SPECIAL_DEFENSE] === undefined && src.spDefense === undefined) out[STATS.SPECIAL_DEFENSE] = v;
+  }
+  return out;
+}
+
+/** Gender from a species' percent-female ratio (−1 genderless). Without data: male. */
+function defaultGender(ratio) {
+  if (ratio === -1) return 'GENDERLESS';
+  return ratio === 100 ? 'FEMALE' : 'MALE';
+}
+
+/**
+ * Gen 1/2 DVs: Special is one DV (both special stats) and the HP DV is built from the
+ * low bits of the other four.
+ */
+function gen12Dvs(ivs) {
+  const dv = k => Math.min(15, ivs[k]);
+  const atk = dv(STATS.ATTACK), def = dv(STATS.DEFENSE), spe = dv(STATS.SPEED), spc = dv(STATS.SPECIAL_ATTACK);
+  return {
+    [STATS.HP]: ((atk & 1) << 3) | ((def & 1) << 2) | ((spe & 1) << 1) | (spc & 1),
+    [STATS.ATTACK]: atk, [STATS.DEFENSE]: def, [STATS.SPEED]: spe,
+    [STATS.SPECIAL_ATTACK]: spc, [STATS.SPECIAL_DEFENSE]: spc,
+  };
+}
+
+/**
+ * A Pokémon in battle. Built from a plain spec; `toSpec()` gives the updated spec back.
+ *
+ * State lifetimes (as in PokeRogue):
+ * - persistent: hp, status, move PP (survive switching, returned in the result)
+ * - `summon`: stat stages and volatile tags, reset when the battler leaves the field
+ * - `turn`:   per-turn flags, reset at the start of each turn
+ * - `battle`: per-battle counters (e.g. participated, for EXP)
+ */
+export default class Battler {
+  /**
+   * @param {object} spec
+   * @param {number|string} spec.species - National dex id or species name
+   * @param {number} spec.level
+   * @param {Array<number|string|object>} spec.moves
+   * @param {object} [spec.ivs] - Gen 1/2: DVs (0–15)
+   * @param {object} [spec.evs] - Gen 1/2: stat experience
+   * @param {string} [spec.nature]
+   * @param {string} [spec.ability] - Defaults to the species' first ability (Gen 3+)
+   * @param {string} [spec.item]
+   * @param {number} [spec.hp] - Current HP (defaults to max)
+   * @param {string} [spec.status]
+   * @param {string} [spec.nickname]
+   * @param {string} [spec.gender] - 'MALE' | 'FEMALE' | 'GENDERLESS' (defaults from the species ratio)
+   * @param {number} [spec.friendship=70]
+   * @param {number} [spec.exp] - Total EXP (defaults to the start of its level; kept within the level)
+   * @param {boolean} [spec.traded] - Has another trainer's ID: boosted EXP
+   * @param {{strain:number, days:number}|boolean|null} [spec.pokerus] - Pokérus (data StoredMon): has or had it
+   *   doubles EVs / stat exp (data hadPokerus); a plain `true` still counts
+   * @param {string} [spec.ball] - Ball it was caught in (Gen 3 Luxury Ball friendship)
+   * @param {number|object} rules - The generation, or a withFeatures object (battle.rules) with battle features
+   */
+  constructor(spec, rules) {
+    if (!spec || spec.species === undefined) throw new BattleError('Battler spec needs a species');
+    const generation = Mechanics.genNumber(rules);
+    const species = getBattleSpecies(spec.species, { generation: rules });
+    if (!species) throw new BattleError(`Unknown species "${spec.species}" for generation ${generation}`);
+    if (!Array.isArray(spec.moves) || spec.moves.length === 0) throw new BattleError(`${species.species}: spec.moves is required`);
+
+    this.spec = spec;
+    this.generation = generation;
+    /** The generation with its battle features (battle.rules); data lookups take it. */
+    this.rules = rules;
+    this.species = species;
+    this.level = Math.max(1, Math.min(100, spec.level ?? 5));
+    this.nickname = spec.nickname ?? null;
+    this.nature = generation >= 3 ? String(spec.nature ?? NATURES.HARDY.name).toUpperCase() : null;
+    // The abilities / heldItems battle features decide whether they exist (defaults: Gen 3+ / Gen 2+).
+    this.ability = Mechanics.feature(rules, 'abilities')
+      ? (spec.ability ?? species.abilities[spec.abilitySlot ?? 0] ?? null) : null;
+    /**
+     * PokeRogue passive: a second ability that works alongside `ability` (Battle sets it when passives are on;
+     * see BattleTypes.md "Passives"). Never the same key as `ability`.
+     * @type {string|null}
+     */
+    this.passive = null;
+    const held = normalizeItemId(spec.item) || null;
+    /** Held item id in data's snake_case ('kings_rock'); see `heldItem` for its battle effect. */
+    this.item = Mechanics.feature(rules, 'heldItems') ? held : null;
+    /**
+     * The item the party Pokémon holds after the battle (Thief / Trick change it; Knock Off doesn't). With held
+     * items off it is still the spec's item: the party keeps it.
+     */
+    this.partyItem = held;
+    this.types = [...species.types];
+    this.gender = spec.gender ?? defaultGender(species.genderRatio);
+    this.friendship = spec.friendship ?? 70;
+
+    let ivs = statBlock(spec.ivs, 0);
+    if (generation <= 2) ivs = gen12Dvs(ivs);
+    this.ivs = ivs;
+    this.evs = statBlock(spec.evs, 0);
+    this.stats = this.computeStats();
+    /** Growth rate (data GROWTH value) for EXP and levels. */
+    this.growth = species.growth ?? GROWTH.MEDIUM_FAST;
+    const low = Mechanics.expForLevel(this.growth, this.level);
+    const high = this.level >= 100 ? low : Mechanics.expForLevel(this.growth, this.level + 1) - 1;
+    /** Total EXP, always within the current level. */
+    this.exp = Math.max(low, Math.min(high, spec.exp ?? low));
+
+    this.hp = Math.max(0, Math.min(spec.hp ?? this.stats.hp, this.stats.hp));
+    this.status = spec.status ?? null;
+    /** Shiny, as the games work it out (data isShiny: personality and OT IDs, Gen 2 DVs); a spec's own
+     * `shiny: true/false` (hand-written harness specs) wins. */
+    this.shiny = typeof spec.shiny === 'boolean' ? spec.shiny : isShiny(spec, this.generation);
+    /** Sleep counter (decremented before each move attempt). Persists across switches. */
+    this.statusTurns = spec.statusTurns ?? (this.status === 'SLEEP' ? 2 : 0);
+    this.moves = spec.moves.slice(0, 4).map(m => new MoveSlot(m, rules));
+
+    /** Set by BattleSide. */
+    this.side = null;
+    this.partyIndex = -1;
+    /** Field position 0–3 while active, otherwise -1. */
+    this.battlerIndex = -1;
+    /** Caught mid-battle (a horde that allows catching any of them): off the field, no longer usable. */
+    this.caught = false;
+    /** Raid `reviveAfter`: the turn at whose end this fainted Pokémon comes back, or null. */
+    this.reviveTurn = null;
+    /** Raid `reviveAfter`: the slot it fainted in, where it comes back. */
+    this.reviveSlot = -1;
+
+    this.resetSummonData();
+    this.resetTurnData();
+    /**
+     * Whole-battle data:
+   * - leveledUp / expGained: for the result (pending evolutions, EXP totals)
+     * - knockedOff: Knock Off took its item (pokeemerald knockedOffMons): it can't steal or Trick
+     * - usedItem: the last held item it used up, for Recycle (pokeemerald usedHeldItems)
+     */
+    this.battleData = { participated: false, knockedOff: false, usedItem: null, leveledUp: false, expGained: 0 };
+    /** Boss segments: `{segments, segmentIndex, actionsPerTurn}` (shields left), or null. Set by the Battle (field/bossSegments.js). */
+    this.boss = null;
+  }
+
+  computeStats(ivs = this.ivs) {
+    const bs = this.baseSpecies.baseStats;
+    const base = {
+      [STATS.HP]: bs.hp, [STATS.ATTACK]: bs.attack, [STATS.DEFENSE]: bs.defense,
+      [STATS.SPECIAL_ATTACK]: bs.special ?? bs.spAttack,
+      [STATS.SPECIAL_DEFENSE]: bs.special ?? bs.spDefense,
+      [STATS.SPEED]: bs.speed,
+    };
+    const out = {};
+    for (const [key, field] of STAT_FIELDS) {
+      out[field] = calcStat(key, this.level, this.nature ?? NATURES.HARDY.name, base, ivs, this.evs, this.generation);
+    }
+    if (this.generation === 1) out.special = out.spAttack;
+    return out;
+  }
+
+  resetSummonData() {
+    /**
+     * - tags: VOLATILE key → state object
+     * - toxicCounter: n in n/16 Toxic damage (resets on switch-out)
+     * - lastCommand: the last fight command, repeated while the battler is locked into a move
+     * - lastHitMoveType: type of the last move that damaged it (Conversion 2)
+     * - lastMoveId: the move it last used; null after a lost turn (Disable, Encore, Torment, Spite)
+     * - lastTakenMoveId: Gen 3 Mirror Move: the last MIRROR_MOVE-flagged move another battler used on it
+     * - saved: what Mimic / Transform / Role Play / Skill Swap replaced (see saveForSummon)
+     * - firstTurn: pokeemerald isFirstTurn: 2 on switch-in, −1 at each TurnInit (Speed Boost)
+     * - abilityPending: ability keys (the ability, the passive) whose Intimidate / Trace waits for the end of the action
+     * - synchronize: `{status, sourceIndex}` for Synchronize at move end
+     * - form: battle form (Castform)
+     * - participants: on an enemy battler, the player party indexes that faced it (EXP; BattleField.place)
+     * - badgeBoost: badge boost counts changed by the Gen 1 stacking bug; null = badgeBoostBase
+     * Types changed in battle (Conversion, Camouflage) go back to the species' types.
+     */
+    this.restoreSummonChanges();
+    this.types = [...this.species.types];
+    this.summon = {
+      stages: freshStages(), tags: {}, turnsOnField: 0, toxicCounter: 0, lastCommand: null, lastHitMoveType: null,
+      lastMoveId: null, lastTakenMoveId: null, saved: null, badgeBoost: null,
+      firstTurn: 2, abilityPending: [], synchronize: null, form: null, participants: new Set(),
+    };
+  }
+
+  // ─── Changes that last while on the field ─────────────────────────────────
+
+  /**
+   * Remember a field's value before a battle-only change (species, stats, ability, ivs, moves),
+   * once per stay on the field; resetSummonData puts it back. `moves` saves the move list itself,
+   * so slots that aren't replaced keep using (and spending PP from) the same MoveSlot objects.
+   */
+  saveForSummon(key) {
+    const saved = (this.summon.saved ??= {});
+    if (!(key in saved)) saved[key] = key === 'moves' ? [...this.moves] : this[key];
+  }
+
+  restoreSummonChanges() {
+    const saved = this.summon?.saved;
+    if (!saved) return;
+    for (const [key, value] of Object.entries(saved)) this[key] = value;
+    this.summon.saved = null;
+  }
+
+  /** The species outside battle-only changes (Transform). */
+  get baseSpecies() {
+    return this.summon?.saved?.species ?? this.species;
+  }
+
+  /** The moves outside battle-only changes (Mimic, Transform). */
+  get baseMoves() {
+    return this.summon?.saved?.moves ?? this.moves;
+  }
+
+  resetTurnData() {
+    /**
+     * - hitBy: battlerIndexes that damaged this battler this turn (Revenge)
+     * - moveDamage: the last physical / special move hit taken and its dealer (Counter, Mirror
+     *   Coat, Focus Punch; pokeemerald gProtectStructs physicalDmg/specialDmg)
+     * - cancelled: it lost its turn (Uproar ends at the end of the turn)
+     */
+    this.turn = {
+      acted: false, damageTaken: 0, lastHitBy: null, hitBy: [], cancelled: false,
+      moveDamage: { physical: 0, physicalBy: null, special: 0, specialBy: null },
+    };
+  }
+
+  // ─── Tags ─────────────────────────────────────────────────────────────────
+
+  hasTag(tag) {
+    return Object.prototype.hasOwnProperty.call(this.summon.tags, tag);
+  }
+
+  getTag(tag) {
+    return this.summon.tags[tag];
+  }
+
+  get name() {
+    return (this.nickname ?? this.baseSpecies.species).toUpperCase();
+  }
+
+  get maxHp() {
+    return this.stats.hp;
+  }
+
+  get stages() {
+    return this.summon.stages;
+  }
+
+  isFainted() {
+    return this.hp <= 0;
+  }
+
+  isActive() {
+    return this.battlerIndex >= 0;
+  }
+
+  /** Has at least one move with PP. */
+  hasUsableMove() {
+    return this.moves.some(m => m.usable);
+  }
+
+  /** The held item's battle definition (data getHeldItem), or null; null under Klutz (Gen 4 ability). */
+  get heldItem() { return this.hasAbility('KLUTZ') ? null : getHeldItem(this.item, this.generation); }
+
+  /** Hold-effect key of the held item ('FLINCH'), null with no item or no effect. */
+  get holdEffect() { return this.heldItem?.holdEffect ?? null; }
+
+  /** Whether the ability or the passive is `key` (upper-snake). */
+  hasAbility(key) {
+    return this.ability === key || (!!this.passive && this.passive === key);
+  }
+
+  /** The ability for data's calc inputs: the key, or `[ability, passive]` while a passive differs. */
+  get abilityKeys() {
+    return this.passive && this.passive !== this.ability ? [this.ability, this.passive] : this.ability;
+  }
+
+  /** Hold-effect param (percent in Gen 3, 0–255 in Gen 2 …). */
+  get holdParam() { return this.heldItem?.param ?? 0; }
+
+  /**
+   * Badge stat boosts as counts per stat (`{attack: 1}`), or null. One boost per owned badge stat
+   * (`badgeBoostBase`, set by Battle on the player's party) unless the Gen 1 stacking bug changed them.
+   */
+  get badgeBoost() { return this.summon?.badgeBoost ?? this.badgeBoostBase ?? null; }
+
+  /** Effective speed for turn order. */
+  effectiveSpeed(field = {}) {
+    return Mechanics.getEffectiveSpeed({
+      speed: this.stats.speed,
+      speedStage: this.stages.speed,
+      status: this.status,
+      ability: this.abilityKeys,
+      holdEffect: this.holdEffect,
+      badgeBoost: this.badgeBoost,
+      slowStart: this.hasTag(VOLATILE.SLOW_START),
+      unburden: this.hasTag(VOLATILE.UNBURDEN) && !this.item,
+    }, this.rules, field);
+  }
+
+  /** @returns {number} HP actually lost */
+  takeDamage(amount) {
+    const lost = Math.min(this.hp, Math.max(0, Math.floor(amount)));
+    this.hp -= lost;
+    this.turn.damageTaken += lost;
+    return lost;
+  }
+
+  /** @returns {number} HP actually restored */
+  restoreHp(amount) {
+    if (this.isFainted()) return 0;
+    const gained = Math.min(this.maxHp - this.hp, Math.max(0, Math.floor(amount)));
+    this.hp += gained;
+    return gained;
+  }
+
+  // ─── EXP and levels ───────────────────────────────────────────────────────
+
+  /** Add EXP, capped at the level-100 total. Doesn't level up (see setLevel). */
+  gainExp(amount) {
+    this.exp = Mechanics.capExp(this.growth, this.exp + Math.max(0, amount));
+    this.battleData.expGained += Math.max(0, amount);
+  }
+
+  /** The level its EXP reaches. */
+  get expLevel() {
+    return Mechanics.levelForExp(this.growth, this.exp);
+  }
+
+  /**
+   * Change level and recompute stats; HP rises by the max HP gained (damage taken is kept).
+   * While transformed only its own (saved) stats and max HP change.
+   * @returns {{oldStats:object, stats:object}} its own stats before and after
+   */
+  setLevel(level) {
+    const saved = this.summon?.saved;
+    const own = () => (saved && 'stats' in saved ? saved.stats : this.stats);
+    const oldStats = { ...own() };
+    this.level = Math.max(1, Math.min(100, level));
+    const fresh = this.computeStats(saved && 'ivs' in saved ? saved.ivs : this.ivs);
+    if (saved && 'stats' in saved) {
+      saved.stats = fresh;
+      this.stats = { ...this.stats, hp: fresh.hp };
+    } else {
+      this.stats = fresh;
+    }
+    if (!this.isFainted()) this.hp = Math.min(fresh.hp, Math.max(1, this.hp + fresh.hp - oldStats.hp));
+    this.battleData.leveledUp = true;
+    // pokered: a level-up recalculates the stats and boosts each badge stat once (the stacking resets).
+    if (this.summon) this.summon.badgeBoost = null;
+    return { oldStats, stats: { ...fresh } };
+  }
+
+  /**
+   * EVs (Gen 3+) or stat exp (Gen 1/2) from one EXP grant (data splitExp). Stats aren't recomputed until
+   * the next level-up, as in the games.
+   */
+  gainEffort(grant) {
+    const SPA = STATS.SPECIAL_ATTACK, SPD = STATS.SPECIAL_DEFENSE;
+    if (this.generation >= 3) {
+      const evs = Mechanics.gainEvs(this.evSpec(), grant.evs,
+        { pokerus: hadPokerus(this.spec.pokerus), machoBrace: this.holdEffect === 'MACHO_BRACE' }, this.rules);
+      for (const [key, field] of STAT_FIELDS) this.evs[key] = evs[field];
+    } else {
+      const statExp = Mechanics.gainStatExp(this.evSpec(), grant.statExp, { pokerus: hadPokerus(this.spec.pokerus) }, this.rules);
+      for (const [key, field] of STAT_FIELDS) if (field in statExp) this.evs[key] = statExp[field];
+      this.evs[SPA] = this.evs[SPD] = statExp.special;
+    }
+    this.battleData.evsChanged = true;
+  }
+
+  /** Whether it knows a move (outside Mimic / Transform). */
+  knowsMove(moveId) {
+    return this.baseMoves.some(m => m.id === moveId);
+  }
+
+  /**
+   * Learn a move: into `slot` (replacing that move) or the first free slot. The party Pokémon always
+   * learns it; the battler on the field too unless it is transformed (pokeemerald GiveMoveToBattleMon).
+   * @returns {{slot:number, forgot:MoveSlot|null}}
+   */
+  learnMove(moveId, slot = null) {
+    const base = this.baseMoves;
+    const at = slot ?? base.length;
+    if (at < 0 || at > 3 || at > base.length) throw new BattleError(`Can't learn into move slot ${at}`);
+    const forgot = base[at] ?? null;
+    const transformed = !!this.summon?.saved && 'species' in this.summon.saved;
+    base[at] = new MoveSlot(moveId, this.rules);
+    if (base !== this.moves && !transformed && at <= this.moves.length) this.moves[at] = new MoveSlot(moveId, this.rules);
+    return { slot: at, forgot };
+  }
+
+  /** Fields used by data/ damage calcs (`DamageSide`). */
+  damageSide() {
+    const stats = { ...this.stats };
+    delete stats.hp;
+    const stages = { ...this.stages };
+    if (this.generation === 1) stages.special = stages.spAttack;
+    return {
+      stats, stages, types: this.types, ability: this.abilityKeys, holdEffect: this.holdEffect, holdParam: this.holdParam,
+      species: this.species.species, status: this.status, hp: this.hp, maxHp: this.maxHp,
+      badgeBoost: this.badgeBoost, gender: this.gender, slowStart: this.hasTag(VOLATILE.SLOW_START),
+    };
+  }
+
+  /** Snapshot for events and getState(). */
+  view() {
+    return {
+      battlerIndex: this.battlerIndex, side: this.side?.index ?? -1, partyIndex: this.partyIndex,
+      name: this.name, species: this.species.id, speciesName: this.species.species, level: this.level,
+      gender: this.gender, shiny: this.shiny, ...this.expView(),
+      hp: this.hp, maxHp: this.maxHp, status: this.status, types: [...this.types],
+      stages: { ...this.stages },
+      tags: Object.keys(this.summon.tags),
+      moves: this.moves.map(m => ({
+        id: m.id, name: m.name, pp: m.pp, maxPp: m.maxPp, type: m.def.type, target: m.def.target,
+        category: m.def.category ?? null, power: m.def.power ?? null, accuracy: m.def.accuracy ?? null,
+      })),
+      ...this.summaryView(),
+      ...(this.boss ? { boss: { ...this.boss } } : {}),
+      ...(this.passive ? { passive: this.passive } : {}),
+    };
+  }
+
+  /**
+   * What the party and summary screens show beyond the info box: stats (no HP), IVs (Gen 1/2: DVs), nature,
+   * ability and held item, camelCase-keyed like the spec, Pokérus (`'infected'` / `'cured'` / null; Gen 1 has none), and
+   * the OT's trainer ID and the ball it was caught in (a stored Pokémon's `tid` (or `ot.tid`) and `ball`; null without).
+   */
+  summaryView() {
+    const stats = {};
+    const ivs = {};
+    for (const [key, field] of STAT_FIELDS) {
+      if (field !== 'hp') stats[field] = this.stats[field];
+      ivs[field] = this.ivs[key];
+    }
+    const pokerus = this.generation >= 2 ? pokerusState(this.spec.pokerus) : null;
+    return {
+      stats, ivs, nature: this.nature, ability: this.ability, item: this.item, pokerus,
+      otId: this.spec.tid ?? this.spec.ot?.tid ?? null, ball: this.spec.ball ?? null,
+    };
+  }
+
+  /** The EXP bar: `exp` (total), `expLevel` (total at the current level), `expNext` (at the next; = expLevel at 100). */
+  expView() {
+    const expLevel = Mechanics.expForLevel(this.growth, this.level);
+    const expNext = this.level >= 100 ? expLevel : Mechanics.expForLevel(this.growth, this.level + 1);
+    return { exp: this.exp, expLevel, expNext };
+  }
+
+  /** EVs (Gen 1/2: stat exp) in camelCase spec form; Gen 1/2 give one `special`. */
+  evSpec() {
+    const out = {};
+    for (const [key, field] of STAT_FIELDS) out[field] = this.evs[key];
+    if (this.generation <= 2) {
+      out.special = out.spAttack;
+      delete out.spAttack;
+      delete out.spDefense;
+    }
+    return out;
+  }
+
+  /** The input spec with persistent changes (HP, status, PP, level, EXP, EVs, friendship, moves) applied. */
+  toSpec() {
+    const own = this.summon?.saved?.stats ?? this.stats;
+    const spec = {
+      ...this.spec, level: this.level, exp: this.exp, hp: Math.min(this.hp, own.hp), status: this.status,
+      friendship: this.friendship, moves: this.baseMoves.map(m => m.toSpec()),
+    };
+    if (this.battleData.evsChanged) spec.evs = this.evSpec();
+    if (this.partyItem || 'item' in spec) spec.item = this.partyItem;
+    if (this.status === 'SLEEP') spec.statusTurns = this.statusTurns;
+    else delete spec.statusTurns;
+    return spec;
+  }
+}

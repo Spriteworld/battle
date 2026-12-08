@@ -1,0 +1,79 @@
+import fs from 'fs';
+import path from 'path';
+import { ballIds } from '@spriteworld/pokemon-data';
+import {
+  pokemonSprite, pokemonIcon, ballSprite, typeIcon, categoryIcon, arenaTextures, trainerSpritePath,
+  TYPES, SOUND_FILES, MUSIC, BACKGROUNDS, TRAINER_SPRITE_DIR,
+} from './assets.js';
+import { PRESETS } from '../../dev/harness/presets.js';
+import { spriteFromSetup } from '../../dev/harness/HarnessApp.js';
+
+/**
+ * public/ links to the worlds/_base submodule (world-base, the same assets character serves), at the paths character
+ * serves them. These tests check that
+ * every link resolves and that every file the battle scene asks for (assets.js paths) is there, so the dev page,
+ * the harness and character's game all find the Pokémon, trainers, items, UI and sound. Skipped until the submodule is checked out
+ * (`git submodule update --init`).
+ */
+
+const PUBLIC = path.resolve(__dirname, '../../../public');
+const BASE = path.resolve(__dirname, '../../../worlds/_base');
+const run = fs.existsSync(path.join(BASE, 'pokemon')) ? describe : describe.skip;
+const exists = rel => fs.existsSync(path.join(PUBLIC, rel));
+
+/**
+ * Files world-base doesn't have yet. The scene shows nothing in their place. Remove an entry when
+ * its file lands (the last test fails until you do). None at present.
+ */
+const KNOWN_MISSING = [];
+const missing = paths => paths.filter(p => !exists(p) && !KNOWN_MISSING.includes(p));
+
+/** Gen 1–3 national dex. */
+const SPECIES = Array.from({ length: 386 }, (_, i) => i + 1);
+
+run('public/ battle assets', () => {
+  test('every public/ entry is a link into worlds/_base that resolves', () => {
+    const entries = fs.readdirSync(PUBLIC, { withFileTypes: true });
+    expect(entries.map(e => e.name).sort()).toEqual(['battlescene', 'bgm', 'characters', 'font', 'items', 'pokemon', 'se', 'ui']);
+    for (const e of entries) {
+      const full = path.join(PUBLIC, e.name);
+      expect(fs.lstatSync(full).isSymbolicLink()).toBe(true);
+      expect(fs.realpathSync(full).startsWith(fs.realpathSync(BASE))).toBe(true);
+    }
+  });
+
+  test('every Gen 1–3 Pokémon has front, back and shiny sprites and party icons', () => {
+    expect(missing(SPECIES.flatMap(id => [
+      pokemonSprite(id).path, pokemonSprite(id, { back: true }).path,
+      pokemonSprite(id, { shiny: true }).path, pokemonSprite(id, { back: true, shiny: true }).path,
+      pokemonIcon(id).path, pokemonIcon(id, { shiny: true }).path,
+    ]))).toEqual([]);
+  });
+
+  test('every ball in Gens 1–3 has its item icon', () => {
+    const balls = [...new Set([1, 2, 3].flatMap(gen => ballIds(gen)))];
+    expect(missing(balls.map(b => ballSprite(b).path))).toEqual([]);
+  });
+
+  test('type and category icons, backgrounds, sound effects and music are there', () => {
+    expect(missing([
+      ...TYPES.map(t => typeIcon(t).path),
+      ...['physical', 'special', 'status'].map(c => categoryIcon(c).path),
+      ...BACKGROUNDS.flatMap(b => [arenaTextures(b).bg.path, arenaTextures(b).base.path]),
+      ...Object.values(SOUND_FILES).map(f => `se/${f}`),
+      ...Object.values(MUSIC).flatMap(m => [m.battle, m.won]).map(k => `bgm/${k}.ogg`),
+    ])).toEqual([]);
+  });
+
+  test('trainer battle sprites are there, including every harness preset\'s', () => {
+    expect(fs.readdirSync(path.join(PUBLIC, TRAINER_SPRITE_DIR)).filter(f => f.endsWith('.png')).length).toBeGreaterThan(0);
+    expect(exists(trainerSpritePath('youngster'))).toBe(true);
+    const presetSprites = PRESETS.filter(p => p.enemySprite).map(p => spriteFromSetup(p.enemySprite));
+    expect(presetSprites.length).toBeGreaterThan(0);
+    expect(missing(presetSprites)).toEqual([]);
+  });
+
+  test('KNOWN_MISSING lists only files that are still missing', () => {
+    expect(KNOWN_MISSING.filter(exists)).toEqual([]);
+  });
+});

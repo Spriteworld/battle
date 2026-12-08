@@ -1,0 +1,184 @@
+/* ─── Battle test harness ─────────────────────────────────────────────────── */
+:root {
+  --bg: #15171c; --panel: #1e2129; --line: #333845; --text: #e4e6eb; --dim: #9aa0ad;
+  --accent: #5b9cf5; --good: #4fc26b; --mid: #e8c547; --bad: #e5534b;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, sans-serif; }
+button, select, input, textarea { font: inherit; color: inherit; background: #262a34; border: 1px solid var(--line); border-radius: 4px; }
+button { padding: 4px 10px; cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: .45; cursor: default; }
+input, select { padding: 3px 6px; }
+textarea { width: 100%; padding: 6px; font-family: ui-monospace, monospace; font-size: 13px; }
+code, pre { font-family: ui-monospace, monospace; font-size: 12px; }
+pre { white-space: pre-wrap; }
+
+.hx { display: flex; flex-direction: column; min-height: 100vh; }
+.hx-toolbar { display: flex; gap: 8px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.hx-meta { color: var(--dim); }
+.hx-spacer { flex: 1; }
+.hx-error { margin: 8px 12px 0; padding: 8px 10px; border: 1px solid var(--bad); border-radius: 4px; color: #ffb3ae; background: #3a1f1f; }
+.hx-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 6px 0; }
+.hx-buttons { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
+.hx-small { color: var(--dim); font-size: 12px; }
+.hx-slothead { font-weight: 600; margin-bottom: 4px; display: flex; gap: 8px; align-items: center; }
+
+.hx-setup { padding: 12px; max-width: 1100px; }
+.hx-parties { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.hx-parties label { display: flex; flex-direction: column; gap: 4px; }
+.hx-hint { color: var(--dim); }
+.hx-primary { background: var(--accent); border-color: var(--accent); color: #fff; padding: 6px 16px; }
+.hx-import { margin-top: 16px; }
+
+/* ─── Battle: arena on top, commands under it, log tabs below ─────────────── */
+.hx-battle { display: flex; flex-direction: column; gap: 12px; padding: 12px; width: 100%; max-width: 1100px; margin: 0 auto; }
+
+/* Arena: battlescene background, enemy side top right, player side bottom left (as in the games). */
+.hx-arena {
+  position: relative; aspect-ratio: 16 / 9; min-height: 360px; overflow: hidden;
+  border: 1px solid var(--line); border-radius: 8px;
+  background: #6a9 center / cover no-repeat; image-rendering: pixelated;
+}
+.hx-fieldinfo {
+  position: absolute; left: 50%; top: 8px; transform: translateX(-50%); z-index: 2;
+  padding: 2px 10px; border-radius: 10px; background: rgba(0, 0, 0, .55); color: #fff; font-size: 12px; white-space: nowrap;
+}
+.hx-sidepanel { position: absolute; display: flex; flex-direction: column; gap: 4px; max-width: 94%; }
+.hx-side-1 { top: 8%; right: 3%; align-items: flex-end; }
+.hx-side-0 { bottom: 2%; left: 3%; align-items: flex-start; }
+/* Singles: the side spans the arena, info box and sprite at opposite ends (as in the games). */
+.hx-sidepanel:not(.hx-multi):not(.hx-many) { left: 4%; right: 4%; max-width: none; }
+.hx-sidepanel:not(.hx-multi):not(.hx-many) .hx-actives,
+.hx-sidepanel:not(.hx-multi):not(.hx-many) .hx-mon { width: 100%; justify-content: space-between; }
+.hx-side-1:not(.hx-multi):not(.hx-many) .hx-mon { align-items: flex-start; }
+.hx-side-1:not(.hx-multi):not(.hx-many) .hx-infobox { margin-top: 24px; }
+.hx-sidehead { display: flex; gap: 8px; align-items: center; padding: 1px 8px; border-radius: 10px; background: rgba(0, 0, 0, .45); }
+.hx-sidename { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: #fff; }
+.hx-balls { display: flex; gap: 3px; }
+.hx-ball { width: 10px; height: 10px; border-radius: 50%; border: 1px solid #222;
+  background: linear-gradient(#e5534b 0 45%, #222 45% 55%, #f4f4f4 55%); }
+.hx-ball.statused { filter: saturate(.4) brightness(.9); }
+.hx-ball.fainted { background: #777; opacity: .6; }
+
+.hx-actives { display: flex; gap: 10px; align-items: flex-end; }
+.hx-mon { display: flex; gap: 8px; align-items: flex-end; }
+.hx-side-1 .hx-mon { flex-direction: row; }          /* enemy: info box left of the sprite */
+.hx-side-0 .hx-mon { flex-direction: row-reverse; }  /* player: sprite, then the info box */
+.hx-mon.fainted .hx-sprite { opacity: .25; filter: grayscale(1); }
+.hx-spritewrap { display: flex; justify-content: center; align-items: flex-end; min-width: 240px;
+  background: center bottom / 100% auto no-repeat; }
+/* Sprites are 96px images: drawn at 2× in singles. */
+.hx-sprite { width: 192px; height: 192px; image-rendering: pixelated; object-fit: contain; margin-bottom: 6%; }
+.hx-side-0 .hx-sprite { margin-bottom: -4%; }
+
+.hx-infobox {
+  width: 210px; padding: 6px 10px; border: 2px solid #3a4a3a; border-radius: 10px 2px 10px 2px;
+  background: #f8f8e8; color: #222; box-shadow: 0 2px 0 rgba(0, 0, 0, .35); font-size: 13px;
+}
+.hx-infobox .hx-small { color: #555; font-size: 11px; }
+.hx-infobox .hx-tags { color: #6a4fb0; }
+.hx-name { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hx-name small { color: #555; font-weight: 600; }
+.hx-status { margin-left: 6px; padding: 0 5px; border-radius: 3px; font-size: 10px; color: #fff; background: #555; }
+.s-POISON, .s-TOXIC { background: #8e4aa8; } .s-BURN { background: #c4532f; } .s-PARALYZE { background: #b39b22; }
+.s-SLEEP { background: #6b7280; } .s-FROZEN { background: #3b8db8; }
+.hx-hprow { display: flex; align-items: center; gap: 4px; margin-top: 3px; }
+.hx-hplabel { font-size: 10px; font-weight: 700; color: #e8a33c; background: #444; border-radius: 3px; padding: 0 3px; }
+.hx-hpbar { flex: 1; height: 7px; background: #555; border: 1px solid #333; border-radius: 4px; overflow: hidden; }
+.hx-hpfill { height: 100%; transition: width .2s; }
+.hx-hpfill.high { background: #48c048; } .hx-hpfill.mid { background: #e0b828; } .hx-hpfill.low { background: #e04038; }
+/* Boss segments: one bar per segment; broken shields go dark. */
+.hx-bossbars { flex: 1; display: flex; gap: 2px; }
+.hx-bossbar { flex: 1; }
+.hx-bossbar.broken { background: #2a2a2a; border-color: #111; opacity: .7; }
+.hx-bossbadge { margin-left: 6px; padding: 0 5px; border-radius: 3px; font-size: 10px; color: #fff; background: #8a2be2; }
+.hx-boss .hx-infobox { width: 250px; border-color: #6a2bb0; }
+.hx-hp { text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; font-size: 12px; }
+.hx-side-1 .hx-hp { display: none; } /* the games hide the foe's HP numbers… */
+.hx-arena:hover .hx-side-1 .hx-hp { display: block; } /* …the harness shows them on hover */
+.hx-empty { color: #fff; opacity: .7; padding: 20px; }
+
+/* Bench names: small, under the side; party balls carry the summary. */
+.hx-bench { display: flex; flex-wrap: wrap; gap: 4px; max-width: 520px; }
+.hx-benchmon { font-size: 10px; padding: 0 6px; border-radius: 8px; color: #fff; background: rgba(0, 0, 0, .45); }
+.hx-benchmon.fainted { opacity: .5; text-decoration: line-through; }
+
+/* Doubles and triples: smaller boxes; horde and raid sides (up to five): info above a small sprite. */
+.hx-multi .hx-infobox { width: 170px; }
+.hx-multi .hx-sprite { width: 144px; height: 144px; }
+.hx-multi .hx-spritewrap { min-width: 170px; }
+.hx-many .hx-mon { flex-direction: column !important; align-items: center; gap: 2px; }
+.hx-many .hx-infobox { width: 128px; padding: 3px 6px; font-size: 11px; }
+.hx-many .hx-infobox .hx-small { display: none; }
+.hx-many .hx-sprite { width: 96px; height: 96px; margin-bottom: 0; }
+.hx-many .hx-spritewrap { min-width: 120px; }
+.hx-many .hx-actives { gap: 4px; }
+
+/* ─── Controls: text box + commands, force rolls beside ──────────────────── */
+.hx-controls { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; align-items: start; }
+.hx-commandbar, .hx-forces, .hx-logs { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 10px; }
+.hx-textbox {
+  min-height: 56px; margin-bottom: 8px; padding: 8px 12px; border: 3px double #6b7a99; border-radius: 6px;
+  background: #283048; color: #fff; font-size: 15px; line-height: 1.5;
+}
+.hx-dim { color: var(--dim); }
+.hx-prompt { font-weight: 600; margin-bottom: 6px; }
+.hx-chosenlist { margin-bottom: 6px; padding-bottom: 6px; border-bottom: 1px dashed var(--line); font-size: 12px; }
+.hx-chosen { display: block; color: var(--accent); }
+.hx-back { margin-top: 6px; }
+/* The action menu: FIGHT / BAG / POKéMON / RUN in a 2×2 grid, like the games (a triple edge adds SHIFT below). */
+.hx-menugrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; max-width: 360px; }
+.hx-menubtn { padding: 10px 14px; font-weight: 700; letter-spacing: .04em; text-align: left; border-width: 2px; }
+.hx-menubtn::before { content: '▸ '; opacity: 0; }
+.hx-menubtn:hover:not(:disabled)::before, .hx-menubtn:focus-visible::before { opacity: 1; }
+.m-fight { border-color: #b8433a; } .m-bag { border-color: #b88a2e; }
+.m-pokemon { border-color: #3f9a4f; } .m-run { border-color: #3a6fb8; }
+.m-shift { border-color: #8a5fb8; grid-column: 1 / -1; }
+.hx-moves { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.hx-moves button { text-align: left; padding: 6px 10px; display: flex; flex-direction: column; }
+.hx-movename { font-weight: 600; text-transform: capitalize; }
+.hx-move small { color: var(--dim); }
+/* Party screen cards */
+.hx-party { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.hx-partymon { display: flex; flex-direction: column; gap: 3px; text-align: left; padding: 6px 10px; }
+.hx-partymon.fainted { background: #3a2626; }
+.hx-partymon .hx-hpbar { display: block; flex: none; width: 100%; }
+.hx-partymon .hx-hpfill { display: block; }
+.hx-partyname { font-weight: 600; }
+.hx-pocket { margin: 4px 0; }
+.hx-outcome { font-size: 16px; font-weight: 600; }
+.o-win { color: var(--good); } .o-lose { color: var(--bad); } .o-run, .o-draw { color: var(--mid); }
+
+/* ─── Log tabs ───────────────────────────────────────────────────────────── */
+.hx-logs { padding: 0; }
+.hx-tabs { display: flex; border-bottom: 1px solid var(--line); }
+.hx-tab { border: 0; border-radius: 0; background: none; padding: 8px 16px; color: var(--dim); border-bottom: 2px solid transparent; }
+.hx-tab.active { color: var(--text); border-bottom-color: var(--accent); }
+.hx-tabpanel { padding: 10px; }
+.hx-tabpanel[hidden] { display: none; }
+.hx-messages, .hx-events { margin: 0; padding: 0 0 0 4px; list-style: none; overflow-y: auto; max-height: 360px; }
+.hx-events { font-family: ui-monospace, monospace; font-size: 11px; word-break: break-all; }
+.hx-events li { padding: 1px 0; border-bottom: 1px solid #262a34; }
+.hx-turn { color: var(--dim); font-size: 11px; text-transform: uppercase; margin-top: 6px; }
+.hx-new { color: #fff; font-weight: 500; }
+.hx-messages li:not(.hx-new):not(.hx-turn) { color: #c3c7d0; }
+.hx-messages li.hx-note { color: #e8a35c; font-size: 12px; padding-left: 10px; }
+.hx-messages li.hx-note:not(.hx-new) { color: #a98a68; }
+@media (max-width: 900px) {
+  .hx-controls, .hx-parties { grid-template-columns: 1fr; }
+  .hx-arena { aspect-ratio: auto; min-height: 520px; }
+  .hx-infobox { width: 160px; }
+}
+
+/* Target picker: foes and the player's side on separate rows. */
+.hx-target-row { align-items: center; margin: 4px 0; }
+.hx-row-label { display: inline-block; min-width: 70px; }
+
+.hx-bag-input { width: 24em; }
+.hx-num-input { width: 5em; }
+
+.hx-trainer-preview { height: 32px; image-rendering: pixelated; vertical-align: middle; margin-left: 4px; }
+.hx-shiny { color: #f8d030; margin-left: 2px; }
+.hx-partyicon { width: 34px; height: 28px; image-rendering: pixelated; vertical-align: middle; margin: -6px 4px -6px 0; }
