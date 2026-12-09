@@ -2,7 +2,7 @@ import {
   commandItems, commandPrompt, moveDetails, ppColor, bagItems, errorText, learnMovePrompt, giveUpPrompt,
   abilityBarText, withCancel, hasBackButton, CANCEL_LABEL,
 } from './labels.js';
-import { GEN_3 } from '@spriteworld/pokemon-data';
+import { GEN_3 } from '@spriteworld/data';
 
 const options = (runDisabled = false) => [
   { id: 'fight' }, { id: 'bag' }, { id: 'pokemon' }, { id: 'run', disabled: runDisabled },

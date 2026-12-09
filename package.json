@@ -27,7 +27,7 @@
     "docs:check": "jest src/engine/testing/genDocs src/engine/phases/EveryMove src/engine/phases/GenDifferences src/engine/abilities && cd ../data && npx jest --watchAll=false src/moves src/abilities src/mechanics"
   },
   "dependencies": {
-    "@spriteworld/pokemon-data": "../data"
+    "@spriteworld/data": "../data"
   },
   "peerDependencies": {
     "phaser": "^3.90.0"

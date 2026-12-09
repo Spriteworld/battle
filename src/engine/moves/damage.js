@@ -1,4 +1,4 @@
-import { MOVE_TARGET, MOVE_FLAG, VOLATILE, SIDE_CONDITION, Mechanics, calcMoveDamage, rollDamageRandom, hasFlag } from '@spriteworld/pokemon-data';
+import { MOVE_TARGET, MOVE_FLAG, VOLATILE, SIDE_CONDITION, Mechanics, calcMoveDamage, rollDamageRandom, hasFlag } from '@spriteworld/data';
 
 /**
  * Build a data/ `DamageInput` for one hit and run the generation's damage formula.
@@ -18,7 +18,7 @@ import { MOVE_TARGET, MOVE_FLAG, VOLATILE, SIDE_CONDITION, Mechanics, calcMoveDa
  * @param {{targetCount?: number, powerMultiplier?: number, power?: number, moveType?: string,
  *   dmgMultiplier?: number, rageMultiplier?: number, noRandom?: boolean, noCrit?: boolean, typeless?: boolean,
  *   lastToMove?: boolean}} [opts]
- * @returns {import('@spriteworld/pokemon-data').DamageResult & {crit:boolean, roll:number}}
+ * @returns {import('@spriteworld/data').DamageResult & {crit:boolean, roll:number}}
  */
 export function computeDamage(battle, user, target, move, opts = {}) {
   const gen = battle.generation;

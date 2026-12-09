@@ -1,4 +1,4 @@
-import { Mechanics, getBattleSpecies } from '@spriteworld/pokemon-data';
+import { Mechanics, getBattleSpecies } from '@spriteworld/data';
 import BattleHarness, { mon } from '../testing/BattleHarness.js';
 
 /**

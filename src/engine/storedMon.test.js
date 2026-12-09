@@ -1,4 +1,4 @@
-import { buildStoredMon, GAMES, isShiny } from '@spriteworld/pokemon-data';
+import { buildStoredMon, GAMES, isShiny } from '@spriteworld/data';
 import Battle from './Battle.js';
 
 /**

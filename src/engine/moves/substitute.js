@@ -1,4 +1,4 @@
-import { VOLATILE } from '@spriteworld/pokemon-data';
+import { VOLATILE } from '@spriteworld/data';
 import { viewOf } from '../field/BattlerView.js';
 
 /**

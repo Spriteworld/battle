@@ -1,4 +1,4 @@
-import { Mechanics } from '@spriteworld/pokemon-data';
+import { Mechanics } from '@spriteworld/data';
 import Battle from './Battle.js';
 import BattleError from './core/BattleError.js';
 import BattleHarness, { mon } from './testing/BattleHarness.js';

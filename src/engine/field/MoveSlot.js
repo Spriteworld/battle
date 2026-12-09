@@ -1,4 +1,4 @@
-import { getMoveDef, Mechanics } from '@spriteworld/pokemon-data';
+import { getMoveDef, Mechanics } from '@spriteworld/data';
 import BattleError from '../core/BattleError.js';
 
 /** One of a battler's (up to four) moves, with its PP. */

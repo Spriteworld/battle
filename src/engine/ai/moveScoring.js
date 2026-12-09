@@ -1,4 +1,4 @@
-import { Mechanics, Abilities, MOVE_TARGET, MOVE_FLAG, STATUS, VOLATILE, SIDE_CONDITION, hasFlag } from '@spriteworld/pokemon-data';
+import { Mechanics, Abilities, MOVE_TARGET, MOVE_FLAG, STATUS, VOLATILE, SIDE_CONDITION, hasFlag } from '@spriteworld/data';
 import { choosableTargets, resolveTargets, inReach } from '../moves/targeting.js';
 import { computeDamage } from '../moves/damage.js';
 

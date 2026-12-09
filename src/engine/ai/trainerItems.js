@@ -1,4 +1,4 @@
-import { getBattleItemEffect, VOLATILE, SIDE_CONDITION } from '@spriteworld/pokemon-data';
+import { getBattleItemEffect, VOLATILE, SIDE_CONDITION } from '@spriteworld/data';
 import { itemOutcome, TRAINER_CURE_KINDS } from '../items/bagItems.js';
 
 /**

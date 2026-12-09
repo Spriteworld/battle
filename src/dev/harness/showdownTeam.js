@@ -1,4 +1,4 @@
-import { itemIdFromName, getBattleSpecies, getMoveDef, pokerusState } from '@spriteworld/pokemon-data';
+import { itemIdFromName, getBattleSpecies, getMoveDef, pokerusState } from '@spriteworld/data';
 
 // ─── Showdown team text ─────────────────────────────────────────────────────
 // Pokémon Showdown's import/export format, one block per Pokémon, blocks separated by a

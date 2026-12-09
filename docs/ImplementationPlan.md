@@ -378,7 +378,7 @@ The character app needs a battle engine that we own, understand and can test. Th
 
 **Hard constraints:**
 - Nothing in `battle/` is read or referenced. The new code is written from scratch.
-- All Pokémon-specific data lives in `data/` (`@spriteworld/pokemon-data`).
+- All Pokémon-specific data lives in `data/` (`@spriteworld/data`).
 - Every calculation function takes a `generation` param, defaulting to GEN_3.
 - JavaScript only; no TypeScript.
 - Docs ship with the code.
@@ -439,12 +439,12 @@ battle-pr's `BattleContext` and `Battler` implement the port, and data/ ships a 
 
 ```
 battle-pr/
-  package.json      type:module, scripts dev/build/preview/test; dep "@spriteworld/pokemon-data": "../data";
+  package.json      type:module, scripts dev/build/preview/test; dep "@spriteworld/data": "../data";
                     peerDep phaser ^3.90 (devDep too); exports ".", "./engine", "./scenes" → src
   vite.config.js    port 8087, public/ = symlinks to ../character/worlds/_base asset dirs, phaser dedupe+alias,
                     aliases @, @Engine, @Phases, @Scenes, @UI; `build` = browser build of harness → dist/;
                     `build:lib` (--mode lib) = es entries {index,engine,scenes} → dist-lib/,
-                    external phaser + @spriteworld/pokemon-data; index.html = dev harness
+                    external phaser + @spriteworld/data; index.html = dev harness
   jest.config.cjs / babel.config.cjs / jsconfig.json / __mocks__/phaser.js   (copied from character conventions)
   CLAUDE.md README.md docs/
   src/
@@ -1182,7 +1182,7 @@ No approval needed: battle-pr only, no data/ or character/ code changes.
 | M11-1 | Mechanical doc checks: relative links resolve, every `src/…` path named in a doc exists (here, in data/ or character/), no milestone tags or "not yet" left on finished work | scripted check, no misses |
 | M11-2 | Content audit of every doc against the code: config and options, exports, events (emitted vs documented), scene and harness fields, test files and counts. Fix what is wrong | each finding checked in the code before the doc is changed |
 | M11-3 | Package name: the package is `@spriteworld/battle` (so the npm link into character is a drop-in for the old package); the docs' `@spriteworld/battle-pr` imports are corrected | grep finds no `@spriteworld/battle-pr` import |
-| M11-4 | Lib build: `dist-lib/` imports only `phaser` and `@spriteworld/pokemon-data` from outside, the engine chunk has no phaser and no `Math.random`, its exports equal src's, and the built `Battle` plays the same event log as src's | a throwaway Jest check over every format × Gen 1–3 × passives, two seeds each |
+| M11-4 | Lib build: `dist-lib/` imports only `phaser` and `@spriteworld/data` from outside, the engine chunk has no phaser and no `Math.random`, its exports equal src's, and the built `Battle` plays the same event log as src's | a throwaway Jest check over every format × Gen 1–3 × passives, two seeds each |
 | M11-5 | README and CLAUDE.md: doc list, snippets run, Plan "Docs" and "Risks" brought up to date | README engine snippet run in Jest |
 | M11-6 | Full gate | `npx jest`, `npm run build`, `npm run build:lib`, `npm run test:e2e` (and `E2E_PREVIEW=1` on dist/) |
 

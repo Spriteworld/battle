@@ -1,4 +1,4 @@
-import { applyHeldItem, heldItemRunsOn, Abilities } from '@spriteworld/pokemon-data';
+import { applyHeldItem, heldItemRunsOn, Abilities } from '@spriteworld/data';
 import { viewOf } from '../field/BattlerView.js';
 import { byFieldOrder } from '../field/BattleField.js';
 
@@ -23,7 +23,7 @@ import { byFieldOrder } from '../field/BattleField.js';
 /**
  * Run one hook for a battler's held item.
  * @param {import('../Battle.js').default} battle
- * @param {import('@spriteworld/pokemon-data').HeldItemHook} hook
+ * @param {import('@spriteworld/data').HeldItemHook} hook
  * @param {import('../field/Battler.js').default} battler
  * @param {object} [params]
  * @returns {object} the params, with `applied`

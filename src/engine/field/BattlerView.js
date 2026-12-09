@@ -1,11 +1,11 @@
-import { STATS, slotOfIndex } from '@spriteworld/pokemon-data';
+import { STATS, slotOfIndex } from '@spriteworld/data';
 
 /**
  * Read-only view of a Battler for data/ attrs (the ctx port's `BattlerView`).
  * Getters read live battler state, so a view stays valid for the whole battle.
  * Gen 1 has one Special stat: its stage lives in `spAttack` and is mirrored as `special`.
  *
- * @implements {import('@spriteworld/pokemon-data').BattlerView}
+ * @implements {import('@spriteworld/data').BattlerView}
  */
 export default class BattlerView {
   /** @param {import('./Battler.js').default} battler */

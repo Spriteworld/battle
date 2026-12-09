@@ -1,10 +1,10 @@
 import fs from 'fs';
 import path from 'path';
-import { getMoveDef, Abilities } from '@spriteworld/pokemon-data';
-import { loadDecompMoves } from '@spriteworld/pokemon-data/src/moves/testing/decompMoves.js';
+import { getMoveDef, Abilities } from '@spriteworld/data';
+import { loadDecompMoves } from '@spriteworld/data/src/moves/testing/decompMoves.js';
 import {
   loadDecompAbilities, loadDecompAbilityKeys, UNUSED_DECOMP_ABILITIES,
-} from '@spriteworld/pokemon-data/src/abilities/testing/decompAbilities.js';
+} from '@spriteworld/data/src/abilities/testing/decompAbilities.js';
 import {
   MOVE_COUNTS, INVALID, moveRows, movesMarkdown, abilityRows, abilitiesMarkdown,
   laterAbilityRows, changedAbilityRows, laterAbilitiesMarkdown,

@@ -1,4 +1,4 @@
-import { RNG } from '@spriteworld/pokemon-data';
+import { RNG } from '@spriteworld/data';
 
 /** Mix a seed into an independent stream seed (splitmix-style integer hash). */
 function mix(seed, salt) {

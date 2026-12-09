@@ -1,4 +1,4 @@
-import { applyDamageRandom } from '@spriteworld/pokemon-data';
+import { applyDamageRandom } from '@spriteworld/data';
 import BattleHarness, { mon } from '../testing/BattleHarness.js';
 import { viewOf } from '../field/BattlerView.js';
 

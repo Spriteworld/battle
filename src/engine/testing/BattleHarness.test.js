@@ -1,4 +1,4 @@
-import { Mechanics } from '@spriteworld/pokemon-data';
+import { Mechanics } from '@spriteworld/data';
 import BattleHarness, { mon } from './BattleHarness.js';
 
 describe('BattleHarness.autoFight', () => {

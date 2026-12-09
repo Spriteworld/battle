@@ -1,5 +1,5 @@
 import { TRAINER_LINE_KEYS } from './field/trainerLines.js';
-import { Mechanics, FORMAT_LAYOUT, formatLayout, createDex } from '@spriteworld/pokemon-data';
+import { Mechanics, FORMAT_LAYOUT, formatLayout, createDex } from '@spriteworld/data';
 import BattleError from './core/BattleError.js';
 import { isBag } from './items/bag.js';
 import { BOSS_FORMATS } from './field/bossSegments.js';

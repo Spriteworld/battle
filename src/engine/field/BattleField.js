@@ -1,4 +1,4 @@
-import { SIDE, VOLATILE, battlerIndexOf, sideOfIndex, slotOfIndex, compareFieldIndex, isAdjacentIndex } from '@spriteworld/pokemon-data';
+import { SIDE, VOLATILE, battlerIndexOf, sideOfIndex, slotOfIndex, compareFieldIndex, isAdjacentIndex } from '@spriteworld/data';
 
 /**
  * Field positions: battlerIndex = slot * 2 + side (pokeemerald's battler ids).
@@ -7,7 +7,7 @@ import { SIDE, VOLATILE, battlerIndexOf, sideOfIndex, slotOfIndex, compareFieldI
  * 1, 3, 5, 7, 9). Decode an index only with these helpers, never with `% 2` / `>> 1`. They live in
  * data (`battleEnums.js`), so the engine, data's attrs and FakeBattleContext share one definition.
  */
-export { battlerIndexOf, sideOfIndex, slotOfIndex, positionOf, compareFieldIndex } from '@spriteworld/pokemon-data';
+export { battlerIndexOf, sideOfIndex, slotOfIndex, positionOf, compareFieldIndex } from '@spriteworld/data';
 
 // ─── Field order ────────────────────────────────────────────────────────────
 

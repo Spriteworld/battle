@@ -1,5 +1,5 @@
 import { sendOutLine } from './field/trainerLines.js';
-import { SIDE_CONDITION, Mechanics, getHeldItem, getLevelUpEvolution } from '@spriteworld/pokemon-data';
+import { SIDE_CONDITION, Mechanics, getHeldItem, getLevelUpEvolution } from '@spriteworld/data';
 import BattleRng from './core/BattleRng.js';
 import EventLog from './core/EventLog.js';
 import PhaseQueue from './core/PhaseQueue.js';

@@ -3,7 +3,7 @@
 ## Layers
 
 ```
-@spriteworld/pokemon-data (../data)   rules: species, MoveDefs + attrs, abilities + attrs, held items,
+@spriteworld/data (../data)   rules: species, MoveDefs + attrs, abilities + attrs, held items,
                                       per-gen mechanics, enums, ctx port typedef
 src/engine/                           state + orchestration: Battle, PhaseQueue, phases, Battler, BattleContext
                                       (tags, weather, side/slot conditions), items, AI, EventLog, BattleRng

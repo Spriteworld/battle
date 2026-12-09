@@ -2,7 +2,7 @@ import { lowHpLine } from '../field/trainerLines.js';
 import {
   Mechanics, getMoveDef, applyMoveAttrs, hasFlag, MOVE_FLAG, MOVE_TARGET, STATUS, VOLATILE, PROTECT_STREAK,
   PHYSICAL_TYPES_GEN1_3, substituteBlock,
-} from '@spriteworld/pokemon-data';
+} from '@spriteworld/data';
 import { runAbility, cureCheck } from '../abilities/abilities.js';
 import Phase from '../core/Phase.js';
 import { resolveTargets, centerOfAttention, lightningRodTarget } from '../moves/targeting.js';

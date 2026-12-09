@@ -1,4 +1,4 @@
-import { STATUS, VOLATILE, SIDE_CONDITION, getBattleItemEffect } from '@spriteworld/pokemon-data';
+import { STATUS, VOLATILE, SIDE_CONDITION, getBattleItemEffect } from '@spriteworld/data';
 import Battle from '../Battle.js';
 import BattleHarness, { mon } from '../testing/BattleHarness.js';
 import { chooseCommand } from './EnemyAI.js';

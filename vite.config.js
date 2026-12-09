@@ -9,7 +9,7 @@ import { readdirSync, existsSync } from 'fs';
 //                       public/ assets copied, relative base so dist/ can be
 //                       served from any path (or opened via `npm run preview`).
 // `npm run build:lib` → Vite lib mode (`--mode lib`) into dist-lib/: ES modules
-//                       for bundler consumers; phaser + @spriteworld/pokemon-data
+//                       for bundler consumers; phaser + @spriteworld/data
 //                       stay external so the consumer supplies one copy of each.
 //
 // public/ holds symlinks to the battle-relevant folders of the worlds/_base submodule
@@ -77,7 +77,7 @@ const libBuild = {
     formats: ['es'],
   },
   rollupOptions: {
-    external: [/^phaser($|\/)/, /^@spriteworld\/pokemon-data($|\/)/],
+    external: [/^phaser($|\/)/, /^@spriteworld\/data($|\/)/],
   },
 };
 

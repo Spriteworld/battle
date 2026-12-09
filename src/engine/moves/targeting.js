@@ -1,4 +1,4 @@
-import { MOVE_TARGET, VOLATILE } from '@spriteworld/pokemon-data';
+import { MOVE_TARGET, VOLATILE } from '@spriteworld/data';
 import { byFieldOrder, sideOfIndex } from '../field/BattleField.js';
 
 /** Targets the player chooses when more than two battlers can be out (one battler). */

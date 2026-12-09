@@ -1,4 +1,4 @@
-import { normalizeItemId, getBall } from '@spriteworld/pokemon-data';
+import { normalizeItemId, getBall } from '@spriteworld/data';
 
 /**
  * The player's bag during a battle. As in the decomps there is one bag: the battle reads the

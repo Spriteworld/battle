@@ -1,4 +1,4 @@
-import { VOLATILE } from '@spriteworld/pokemon-data';
+import { VOLATILE } from '@spriteworld/data';
 import { VOLATILE_PILLS, stagePills, volatilePills, infoPills, weatherChip, conditionChips, sideSlotEffects,
   trayBalls, ballPixels, BALL_PIXELS, flowPills, pillTextOn, pillFill } from './indicators.js';
 import { getTheme } from '../ui/themes.js';

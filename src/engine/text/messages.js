@@ -1,4 +1,4 @@
-import { heldItemName } from '@spriteworld/pokemon-data';
+import { heldItemName } from '@spriteworld/data';
 
 /**
  * English battle text, Gen 3 wording (pokeemerald src/battle_message.c).

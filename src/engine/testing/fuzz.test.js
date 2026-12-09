@@ -1,7 +1,7 @@
 import Battle from '../Battle.js';
 import { playRandom } from './fuzz.js';
 import { TEST_RULESET } from './testRuleset.js';
-import { Mechanics } from '@spriteworld/pokemon-data';
+import { Mechanics } from '@spriteworld/data';
 
 // Every raid rule on: a turn and faint limit, revivals, running, catching the boss.
 const { ALL_FORMATS } = Mechanics;

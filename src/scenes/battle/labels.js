@@ -4,7 +4,7 @@
  * happens in a turn) comes from the engine's `message` events, never from here.
  */
 
-import { getMoveDef } from '@spriteworld/pokemon-data';
+import { getMoveDef } from '@spriteworld/data';
 import { format, itemName, abilityName } from '../../engine/text/messages.js';
 import { RESTRICTION_TEXT } from '../../engine/moves/restrictions.js';
 

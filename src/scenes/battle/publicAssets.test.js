@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { ballIds } from '@spriteworld/pokemon-data';
+import { ballIds } from '@spriteworld/data';
 import {
   pokemonSprite, pokemonIcon, ballSprite, typeIcon, categoryIcon, arenaTextures, trainerSpritePath,
   TYPES, SOUND_FILES, MUSIC, BACKGROUNDS, TRAINER_SPRITE_DIR,

@@ -1,4 +1,4 @@
-import { WEATHER } from '@spriteworld/pokemon-data';
+import { WEATHER } from '@spriteworld/data';
 import { FX_TEXTURES, WEATHER_FX, weatherEmitter, battlerRect, sideRect, barrierPanels, spikePoints, BARRIERS,
   BATTLER_BARRIERS } from './fieldFx.js';
 import { battleLayout, rectsOverlap } from './layout.js';

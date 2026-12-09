@@ -1,4 +1,4 @@
-import { Mechanics, getLevelUpMoves, getMoveDef, isHmMove } from '@spriteworld/pokemon-data';
+import { Mechanics, getLevelUpMoves, getMoveDef, isHmMove } from '@spriteworld/data';
 import Phase from '../core/Phase.js';
 import BattleError from '../core/BattleError.js';
 import { moveName } from '../text/messages.js';

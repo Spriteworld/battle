@@ -1,6 +1,6 @@
 import Phase from '../core/Phase.js';
 import BattleError from '../core/BattleError.js';
-import { VOLATILE, getBall, escapeBlocker } from '@spriteworld/pokemon-data';
+import { VOLATILE, getBall, escapeBlocker } from '@spriteworld/data';
 import { choosableTargets } from '../moves/targeting.js';
 import { LOCK_TAGS } from './MovePhase.js';
 import { moveRestriction, RESTRICTION_TEXT } from '../moves/restrictions.js';

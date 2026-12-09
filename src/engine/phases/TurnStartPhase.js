@@ -1,4 +1,4 @@
-import { Mechanics, getMoveDef, Abilities, STATUS, VOLATILE } from '@spriteworld/pokemon-data';
+import { Mechanics, getMoveDef, Abilities, STATUS, VOLATILE } from '@spriteworld/data';
 import { viewOf } from '../field/BattlerView.js';
 import Phase from '../core/Phase.js';
 import MovePhase from './MovePhase.js';

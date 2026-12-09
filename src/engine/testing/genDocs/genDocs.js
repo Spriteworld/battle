@@ -1,4 +1,4 @@
-import { getMoveDef, normalizeMoveKey, GEN_DIFFERENCES, Abilities } from '@spriteworld/pokemon-data';
+import { getMoveDef, normalizeMoveKey, GEN_DIFFERENCES, Abilities } from '@spriteworld/data';
 
 /**
  * Builds docs/gen<N>/moves.md and docs/gen<N>/abilities.md: every Gen 1–3 move and ability as

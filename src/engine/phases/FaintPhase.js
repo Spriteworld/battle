@@ -1,4 +1,4 @@
-import { VOLATILE } from '@spriteworld/pokemon-data';
+import { VOLATILE } from '@spriteworld/data';
 import Phase from '../core/Phase.js';
 import { viewOf } from '../field/BattlerView.js';
 import { slotOfIndex } from '../field/BattleField.js';

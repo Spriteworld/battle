@@ -1,4 +1,4 @@
-import { Mechanics } from '@spriteworld/pokemon-data';
+import { Mechanics } from '@spriteworld/data';
 
 /**
  * The battle ruleset of the test harnesses (BattleHarness, the fuzz, the dev harness): every format, in any

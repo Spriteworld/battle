@@ -1,5 +1,5 @@
 import BattleError from '../core/BattleError.js';
-import { Mechanics } from '@spriteworld/pokemon-data';
+import { Mechanics } from '@spriteworld/data';
 import BattleHarness, { mon } from '../testing/BattleHarness.js';
 import { ballContext, criticalCapture } from './CapturePhase.js';
 

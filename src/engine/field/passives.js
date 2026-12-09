@@ -1,4 +1,4 @@
-import { Abilities, getSpeciesPassive } from '@spriteworld/pokemon-data';
+import { Abilities, getSpeciesPassive } from '@spriteworld/data';
 import { BOSS_FORMATS } from './bossSegments.js';
 
 /**

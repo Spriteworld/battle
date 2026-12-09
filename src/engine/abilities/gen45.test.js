@@ -1,5 +1,5 @@
 import BattleHarness, { mon } from '../testing/BattleHarness.js';
-import { VOLATILE } from '@spriteworld/pokemon-data';
+import { VOLATILE } from '@spriteworld/data';
 
 /**
  * Engine glue for the Gen 4 and Gen 5 abilities: the hooks and formula inputs the engine feeds them

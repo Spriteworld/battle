@@ -1,4 +1,4 @@
-import { Mechanics, getBall } from '@spriteworld/pokemon-data';
+import { Mechanics, getBall } from '@spriteworld/data';
 import Phase from '../core/Phase.js';
 import { genKey } from '../items/bagItems.js';
 import { slotOfIndex } from '../field/BattleField.js';

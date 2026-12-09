@@ -1,4 +1,4 @@
-import { Mechanics } from '@spriteworld/pokemon-data';
+import { Mechanics } from '@spriteworld/data';
 import BattleError from '../core/BattleError.js';
 
 /**

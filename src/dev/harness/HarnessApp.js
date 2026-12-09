@@ -1,7 +1,7 @@
 import HarnessSession, { FORCES } from './HarnessSession.js';
 import { PRESETS, CATEGORIES, presetById } from './presets.js';
 import { parseTeam, formatTeam } from './showdownTeam.js';
-import { FORMAT_LAYOUT, Mechanics } from '@spriteworld/pokemon-data';
+import { FORMAT_LAYOUT, Mechanics } from '@spriteworld/data';
 import { battlerIndexOf, sideOfIndex, slotOfIndex } from '../../engine/field/BattleField.js';
 import { TEST_RULESET } from '../../engine/testing/testRuleset.js';
 import { AI_PRESETS } from '../../engine/ai/presets.js';

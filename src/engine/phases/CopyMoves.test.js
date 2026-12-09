@@ -1,4 +1,4 @@
-import { getMoveDef } from '@spriteworld/pokemon-data';
+import { getMoveDef } from '@spriteworld/data';
 import BattleHarness, { mon } from '../testing/BattleHarness.js';
 
 /**

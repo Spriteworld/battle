@@ -15,7 +15,7 @@ The character project (`../character`) runs its battles on it (`../character/src
 
 - **Never read, import from, or reference `../battle/`.** This project replaces it from scratch.
 - **No TypeScript.** Plain ES modules plus JSDoc only.
-- **Pokémon data lives in `../data` (`@spriteworld/pokemon-data`).** That covers species, moves, move/ability attrs, items, type charts and per-gen formulas. This repo holds runtime state and orchestration only.
+- **Pokémon data lives in `../data` (`@spriteworld/data`).** That covers species, moves, move/ability attrs, items, type charts and per-gen formulas. This repo holds runtime state and orchestration only.
 - **Every calculation takes a `generation` param** (data's `GEN_N` config object, default `GEN_3`). Always pass it explicitly from the engine.
 - **`src/engine/` never imports `phaser`.** `src/engine/noPhaser.test.js` enforces this.
 - **No `Math.random` in the engine.** Use the injected `BattleRng` streams, so the same seed and commands always give the same event log.
@@ -83,4 +83,4 @@ npm run docs:check # Fail if those pages are stale or a move / ability row is in
 
 ## Local dependency
 
-`@spriteworld/pokemon-data` is the sibling `../data` package (consumed from source; ignore its stale `dist/`). Run its tests with `npm test` (or `npx jest`).
+`@spriteworld/data` is the sibling `../data` package (consumed from source; ignore its stale `dist/`). Run its tests with `npm test` (or `npx jest`).

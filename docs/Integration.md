@@ -5,7 +5,7 @@
 ## Installing in a consumer
 
 ```json
-"dependencies": { "@spriteworld/battle": "../battle-pr", "@spriteworld/pokemon-data": "../data" }
+"dependencies": { "@spriteworld/battle": "../battle-pr", "@spriteworld/data": "../data" }
 ```
 
 Phaser is a peer dependency. In the consumer's `vite.config.js`:

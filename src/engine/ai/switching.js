@@ -1,4 +1,4 @@
-import { Mechanics, Abilities, SIDE_CONDITION, VOLATILE, escapeBlocker } from '@spriteworld/pokemon-data';
+import { Mechanics, Abilities, SIDE_CONDITION, VOLATILE, escapeBlocker } from '@spriteworld/data';
 
 /**
  * AI switching (docs/AI.md), PokeRogue's matchup switch (enemy-command-phase.ts, Pokemon.getMatchupScore,

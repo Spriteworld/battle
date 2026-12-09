@@ -1,4 +1,4 @@
-import { Mechanics, givePokerusRandomly, spreadPokerus } from '@spriteworld/pokemon-data';
+import { Mechanics, givePokerusRandomly, spreadPokerus } from '@spriteworld/data';
 import Phase from '../core/Phase.js';
 import { trainerSays } from '../field/trainerLines.js';
 

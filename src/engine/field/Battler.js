@@ -1,4 +1,4 @@
-import { STATS, VOLATILE, NATURES, GROWTH, Mechanics, calcStat, getBattleSpecies, getHeldItem, normalizeItemId, hadPokerus, pokerusState, isShiny } from '@spriteworld/pokemon-data';
+import { STATS, VOLATILE, NATURES, GROWTH, Mechanics, calcStat, getBattleSpecies, getHeldItem, normalizeItemId, hadPokerus, pokerusState, isShiny } from '@spriteworld/data';
 import BattleError from '../core/BattleError.js';
 import MoveSlot from './MoveSlot.js';
 

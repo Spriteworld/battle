@@ -2,7 +2,7 @@
 
 A headless, deterministic Pokémon battle engine written in plain JavaScript, with a Phaser 3 `BattleScene` on top. Its architecture follows PokeRogue (phase queue, move and ability attrs, battler and arena tags). Rules follow the mainline games for each generation, with optional PokeRogue extras.
 
-Pokémon data comes from the sibling [`../data`](../data) package (`@spriteworld/pokemon-data`). The game in
+Pokémon data comes from the sibling [`../data`](../data) package (`@spriteworld/data`). The game in
 [`../character`](../character) runs its battles on this engine.
 
 ## What it covers

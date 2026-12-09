@@ -1,7 +1,7 @@
 import { lowHpLine } from '../field/trainerLines.js';
 import {
   Mechanics, Abilities, STATUS, VOLATILE, WEATHER, SIDE_CONDITION, MOVE_FLAG, hasFlag, getMoveDef, rollDamageRandom, applyDamageRandom,
-} from '@spriteworld/pokemon-data';
+} from '@spriteworld/data';
 import Phase from '../core/Phase.js';
 import ReplaceFaintedPhase from './ReplaceFaintedPhase.js';
 import { viewOf } from '../field/BattlerView.js';

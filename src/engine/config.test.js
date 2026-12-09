@@ -1,4 +1,4 @@
-import { Mechanics } from '@spriteworld/pokemon-data';
+import { Mechanics } from '@spriteworld/data';
 import { normalizeConfig } from './config.js';
 import BattleError from './core/BattleError.js';
 

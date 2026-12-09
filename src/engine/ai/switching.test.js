@@ -1,4 +1,4 @@
-import { VOLATILE } from '@spriteworld/pokemon-data';
+import { VOLATILE } from '@spriteworld/data';
 import BattleHarness, { mon } from '../testing/BattleHarness.js';
 import { matchupScore, switchCommand } from './switching.js';
 import { chooseCommand, aiFor } from './EnemyAI.js';

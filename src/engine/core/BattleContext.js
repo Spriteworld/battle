@@ -1,4 +1,4 @@
-import { STATUS, VOLATILE, SIDE_CONDITION, BATTLE_TERRAIN, Mechanics, rollDamageRandom, normalizeItemId } from '@spriteworld/pokemon-data';
+import { STATUS, VOLATILE, SIDE_CONDITION, BATTLE_TERRAIN, Mechanics, rollDamageRandom, normalizeItemId } from '@spriteworld/data';
 import { viewOf } from '../field/BattlerView.js';
 import { sideOfIndex } from '../field/BattleField.js';
 import { statName, isStatKey, WEATHER_TEXT, moveName, abilityName, itemName } from '../text/messages.js';
@@ -8,7 +8,7 @@ import FaintPhase from '../phases/FaintPhase.js';
 import BatonPassPhase from '../phases/BatonPassPhase.js';
 import BossBoostPhase from '../phases/BossBoostPhase.js';
 import { clampBossDamage, breakBossSegments } from '../field/bossSegments.js';
-import { getMoveDef } from '@spriteworld/pokemon-data';
+import { getMoveDef } from '@spriteworld/data';
 import { moveRestriction } from '../moves/restrictions.js';
 import MoveSlot from '../field/MoveSlot.js';
 
@@ -97,7 +97,7 @@ const BIND_TEXT = { 35: 'wrapped', 20: 'squeezed', 83: 'vortex', 128: 'clamped',
  * The battle's implementation of data/'s ctx port. Attrs see battlers as BattlerViews and
  * change state only through these methods; each change emits its event and text.
  *
- * @implements {import('@spriteworld/pokemon-data').BattleContextPort}
+ * @implements {import('@spriteworld/data').BattleContextPort}
  */
 export default class BattleContext {
   /** @param {import('../Battle.js').default} battle */

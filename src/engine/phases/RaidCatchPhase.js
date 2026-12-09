@@ -1,4 +1,4 @@
-import { Mechanics, getBall } from '@spriteworld/pokemon-data';
+import { Mechanics, getBall } from '@spriteworld/data';
 import Phase from '../core/Phase.js';
 import BattleError from '../core/BattleError.js';
 import { bagCounts } from '../items/bag.js';

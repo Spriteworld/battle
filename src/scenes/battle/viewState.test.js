@@ -1,4 +1,4 @@
-import { VOLATILE } from '@spriteworld/pokemon-data';
+import { VOLATILE } from '@spriteworld/data';
 import Battle from '../../engine/Battle.js';
 import { createView, applyEvent, seedView } from './viewState.js';
 import { playPreset } from './playthrough.testUtil.js';

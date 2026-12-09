@@ -5,3 +5,6 @@ coverage/
 test-results/
 playwright-report/
 docs/screenshots
+
+# World repos, symlinked in from ../worlds/ (see clone-spriteworld.txt). No trailing slash: git sees a symlink as a file.
+/worlds/_base

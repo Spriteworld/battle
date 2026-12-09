@@ -1,4 +1,4 @@
-import { getBattleItemEffect, battleItemOutcome, battleItemFails, bagItemName, VOLATILE, SIDE_CONDITION, STATUS } from '@spriteworld/pokemon-data';
+import { getBattleItemEffect, battleItemOutcome, battleItemFails, bagItemName, VOLATILE, SIDE_CONDITION, STATUS } from '@spriteworld/data';
 import { viewOf } from '../field/BattlerView.js';
 import { MESSAGES, statName } from '../text/messages.js';
 

@@ -1,4 +1,4 @@
-import { VOLATILE } from '@spriteworld/pokemon-data';
+import { VOLATILE } from '@spriteworld/data';
 
 // ─── Move restrictions ──────────────────────────────────────────────────────
 // Why a battler can't choose one of its moves (pokeemerald CheckMoveLimitations). The command

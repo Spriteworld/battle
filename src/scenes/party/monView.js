@@ -1,4 +1,4 @@
-import { NATURES, STATS } from '@spriteworld/pokemon-data';
+import { NATURES, STATS } from '@spriteworld/data';
 import { moveDetails } from '../battle/labels.js';
 import { itemName, abilityName } from '../../engine/text/messages.js';
 

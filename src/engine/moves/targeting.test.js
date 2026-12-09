@@ -1,4 +1,4 @@
-import { MOVE_TARGET } from '@spriteworld/pokemon-data';
+import { MOVE_TARGET } from '@spriteworld/data';
 import BattleHarness, { mon } from '../testing/BattleHarness.js';
 import { resolveTargets, choosableTargets } from './targeting.js';
 

@@ -1,4 +1,4 @@
-import { Abilities, Mechanics } from '@spriteworld/pokemon-data';
+import { Abilities, Mechanics } from '@spriteworld/data';
 import { viewOf } from '../field/BattlerView.js';
 import { byFieldOrder } from '../field/BattleField.js';
 import { WEATHER_TEXT } from '../text/messages.js';
@@ -16,7 +16,7 @@ const { applyAbAttrs, abilityRunsOn } = Abilities;
 /**
  * Run one hook for a battler's ability, then for its PokeRogue passive.
  * @param {import('../Battle.js').default} battle
- * @param {import('@spriteworld/pokemon-data').AbilityHook} hook
+ * @param {import('@spriteworld/data').AbilityHook} hook
  * @param {import('../field/Battler.js').default} battler
  * @param {object} [params] - Hook params; BattlerViews for `user` / `source`; `moldBreaker` skips
  *   the battler's ignorable abilities (data IGNORABLE_ABILITIES)

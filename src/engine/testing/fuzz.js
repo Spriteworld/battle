@@ -1,4 +1,4 @@
-import { RNG, getAllMoveDefs, getBattleItemEffect, formatLayout, Abilities } from '@spriteworld/pokemon-data';
+import { RNG, getAllMoveDefs, getBattleItemEffect, formatLayout, Abilities } from '@spriteworld/data';
 import { TEST_RULESET } from './testRuleset.js';
 import { aiItemType, MAX_TRAINER_ITEMS } from '../ai/trainerItems.js';
 

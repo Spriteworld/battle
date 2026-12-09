@@ -14,7 +14,7 @@ module.exports = {
     '^@Scenes(.*)$': '<rootDir>/src/scenes$1',
     '^@UI(.*)$': '<rootDir>/src/scenes/ui$1',
   },
-  // Transform all files including ESM node_modules (@spriteworld/pokemon-data).
+  // Transform all files including ESM node_modules (@spriteworld/data).
   transformIgnorePatterns: [],
   roots: ['<rootDir>/src'],
   // Test helpers (*.testUtil.js) are not shipped code: leave them out of the coverage report.

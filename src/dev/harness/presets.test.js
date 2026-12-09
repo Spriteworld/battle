@@ -1,4 +1,4 @@
-import { getMoveDef, Abilities } from '@spriteworld/pokemon-data';
+import { getMoveDef, Abilities } from '@spriteworld/data';
 import HarnessSession from './HarnessSession.js';
 import { PRESETS, CATEGORIES, presetById } from './presets.js';
 import { configFromSetup, setupFromConfig } from './HarnessApp.js';
