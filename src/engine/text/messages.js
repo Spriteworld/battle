@@ -13,6 +13,9 @@ export const MESSAGES = {
   playerSentOut: 'Go! {pokemon}!',
   playerWithdrew: '{pokemon}, come back!',
   trainerWithdrew: '{trainer} withdrew {pokemon}!',
+  // Battle style SHIFT (ShiftOfferPhase)
+  trainerAboutToUse: '{trainer} is about to use {pokemon}.',
+  willPlayerChange: 'Will {player} change POKéMON?',
   usedMove: '{user} used {move}!',
   naturePowerTurnedInto: 'NATURE POWER turned into {move}!',
   mirrorMoveFailed: 'The MIRROR MOVE failed!',

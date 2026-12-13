@@ -89,6 +89,7 @@ this.scene.start(SCENE_KEY, { battle: driver, onComplete: () => {} });
 | `options.alwaysCatch` | `false` | `true`: every ball thrown at a wild Pokémon catches, with no roll and three wobbles (pokefirered's Old Man tutorial, `BATTLE_TYPE_OLD_MAN_TUTORIAL`). Trainers still block balls |
 | `options.exp` | `true` | `false`: no EXP, EVs or level-ups when a foe faints (link / Battle Frontier style battles) |
 | `options.pokerus` | `true` | `false`: no Pokérus infection or spread after the battle (Gen 2+; pokeemerald RandomlyGivePartyPokerus / PartySpreadPokerus) |
+| `options.battleStyle` | `'set'` | The games' SHIFT / SET option. `'shift'`: in a single trainer battle, when the foe's Pokémon faints and the trainer has another, the engine says "{trainer} is about to use {pokemon}." and asks a `switch` request with `reason: 'shift'` before sending it out (ShiftOfferPhase). Not offered when the player's Pokémon fainted too or there is no one to switch to |
 | `options.maxTurns` | `1000` | Battle ends in a draw when reached |
 | `features` | `{}` | Battle features: single rules changed without changing the generation (`physicalSpecialSplit`, `useModernCritMultiplier`, `typeChart`, `criticalCapture` …). Unset ones follow the generation. See [BattleFeatures.md](BattleFeatures.md) |
 | `dex` | none | The world's dex: a data DexSpec (data/docs/Dex.md) giving the world's species set and its changes to species data, evolutions and level-up learnsets. The engine builds it with data's `createDex` and carries it on `rules` (`{gen, features, dex}`). Battle species, moves learned on level-up and `result.pendingEvolutions` then follow the world. It is plain data, so a serialized battle keeps it |
@@ -175,6 +176,12 @@ const bag = {
 or for Baton Pass (`reason: 'batonPass'`, one slot; the newcomer keeps the passer's stat stages and some volatiles).
 Answer with `{ switches: [{ slot, partyIndex }] }`. `result.outcome` can also be `fled` (the wild Pokémon left).
 With `player.trainers` each slot carries `owner` and offers its trainer's bench only; AI slots aren't asked.
+
+Battle style SHIFT (`options.battleStyle: 'shift'`) adds an optional one: `{ kind: 'switch', reason: 'shift',
+optional: true, player, incoming: { partyIndex, name }, slots: [{ slot: 0, options }] }`, after the "is about to use"
+text. Answer `{ switches: [{ slot: 0, partyIndex }] }` to switch first (free: "X, come back!", "Go! Y!", then the
+trainer sends `incoming` out), or `{ switches: [] }` to keep the Pokémon in. The scene asks
+"Will {player} change POKéMON?" (YES / NO), then the party screen; cancelling either keeps the Pokémon in.
 
 **`learnMove`**: a party Pokémon reached a level-up move with four moves known (ExpPhase, after a foe faints).
 

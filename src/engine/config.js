@@ -44,12 +44,15 @@ const PARTNER_AI_FLAGS = Object.freeze(['-switching', '-items']);
  * @property {object} [ruleset] - The world's battle ruleset (data Mechanics.resolveRuleset): which formats and
  *   battle types are allowed (default: the generation's mainline formats), option defaults, per-format settings
  *   (`horde.catchWhenOneLeft`, `boss.actionsPerTurn`); see docs/BattleTypes.md#rulesets
- * @property {{canRun?:boolean, canCatch?:boolean, alwaysCatch?:boolean, exp?:boolean, pokerus?:boolean, maxTurns?:number, extras?:{passives?:boolean, bossSegments?:boolean}}} [options]
+ * @property {{canRun?:boolean, canCatch?:boolean, alwaysCatch?:boolean, exp?:boolean, pokerus?:boolean, whiteOut?:boolean, battleStyle?:'shift'|'set', maxTurns?:number, extras?:{passives?:boolean, bossSegments?:boolean}}} [options]
  *   - overrides the ruleset's `options`, which override the defaults
  *   - canCatch: false makes the wild Pokémon dodge every ball (pokered's ghosts)
  *   - alwaysCatch: true makes every ball catch, no roll (pokefirered's Old Man tutorial); default false
+ *   - whiteOut: false drops the "whited out" text from a loss (pokefirered's early rival battle); default true
  *   - exp: false gives no EXP (link / Battle Frontier style battles); default true
  *   - pokerus: false skips the after-battle Pokérus roll and spread (link / Battle Frontier style); default true
+ *   - battleStyle: 'shift' offers the player a free switch before a trainer sends its next Pokémon (single trainer
+ *     battles; ShiftOfferPhase), 'set' doesn't; default 'set'
  */
 
 /**
@@ -63,6 +66,9 @@ const PARTNER_AI_FLAGS = Object.freeze(['-switching', '-items']);
  *   without `switching` / `items`
  * @property {string[]} [aiFlags=[]] - Flags added to the preset's, or with a leading '-' removed
  */
+
+/** Battle styles (`options.battleStyle`): the games' SHIFT / SET option. */
+export const BATTLE_STYLES = Object.freeze(['shift', 'set']);
 
 /** Controllers a player-side trainer can have. */
 export const CONTROLLERS = Object.freeze(['human', 'ai']);
@@ -140,6 +146,10 @@ export function normalizeConfig(config) {
   }
   const options = config.options ?? {};
   const ruleOptions = ruleset.options;
+  const battleStyle = options.battleStyle ?? ruleOptions.battleStyle;
+  if (battleStyle != null && !BATTLE_STYLES.includes(battleStyle)) {
+    throw new BattleError(`options.battleStyle must be ${BATTLE_STYLES.join(' or ')}`);
+  }
   let rules;
   try {
     rules = Mechanics.withFeatures(generation, config.features ?? {}, config.dex ? createDex(config.dex) : undefined);
@@ -198,6 +208,8 @@ export function normalizeConfig(config) {
       exp: true,
       // Pokérus may infect and spread in the player's party after the battle (BattleEndPhase, Gen 2+).
       pokerus: true,
+      // SET: no switch offered before a trainer sends its next Pokémon (SHIFT: ShiftOfferPhase).
+      battleStyle: 'set',
       maxTurns: 1000,
       ...ruleOptions,
       ...options,

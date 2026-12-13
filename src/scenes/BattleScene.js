@@ -27,7 +27,7 @@ import SideEffectsView from './battle/SideEffectsView.js';
 import Tooltip from './ui/Tooltip.js';
 import { trayBalls, conditionChips, sideSlotEffects } from './battle/indicators.js';
 import { itemName } from '../engine/text/messages.js';
-import { commandItems, commandPrompt, bagItems, errorText, learnMovePrompt, giveUpPrompt, withCancel, hasBackButton,
+import { commandItems, commandPrompt, bagItems, errorText, learnMovePrompt, confirmPrompt, withCancel, hasBackButton,
   BACK_LABEL } from './battle/labels.js';
 
 /** Default scene key; consumers may register the class under another key. */
@@ -57,6 +57,7 @@ const PARTY_PROMPTS = {
  *   textDelay: 900,                     // ms a battle message stays before moving on (null = wait for a key)
  *   music: { battle: 'battle-trainer', won: 'battle-trainer-won' } | false,
  *   volume: { music: 0.6, sfx: 1 },     // omitted: the game registry's `volume`, live (setVolume)
+ *   formatText: (text) => text,         // applied to every message and the trainer's name (the game's placeholders)
  *   onComplete: (result) => {},         // also emitted as game.events 'battle-complete'
  * });
  * ```
@@ -75,6 +76,8 @@ export default class BattleScene extends Phaser.Scene {
     this.fov = clampFov(data.fov);
     this._pendingFov = null;
     this.textDelay = data.textDelay === undefined ? 900 : data.textDelay;
+    /** Launch data `formatText`: the game's text placeholders (`{rival}`, `{player}`, …), or null. */
+    this._formatText = typeof data.formatText === 'function' ? data.formatText : null;
     const b = data.battle;
     this.driver = b && typeof b.start === 'function' && typeof b.submit === 'function' ? b : new Battle(b || {});
     const state = this.driver.getState();
@@ -90,7 +93,7 @@ export default class BattleScene extends Phaser.Scene {
     this.status = { phase: 'loading', screen: null, result: null, error: null };
     this._battleType = state.type;
     /** The enemy trainer's name over their info boxes (trainer battles; the engine's own fallback otherwise). */
-    this._enemyName = state.type === 'trainer' ? (state.sides?.[1]?.name ?? 'TRAINER') : null;
+    this._enemyName = state.type === 'trainer' ? this._format(state.sides?.[1]?.name ?? 'TRAINER') : null;
     /** The replayed battle; seeded with what the battle starts with (parties, set weather, conditions). */
     this.view = seedView(createView(), state);
   }
@@ -117,6 +120,7 @@ export default class BattleScene extends Phaser.Scene {
     this.huds = {};
     this.message = new MessageBox(this, battleLayout('single', { player: 1, enemy: 1 }, this.screen).message, {
       theme: this.theme, input: this.controls, charDelay: Math.round(20 / this.speed),
+      format: this._formatText,
     });
     this.events.once('shutdown', () => this._teardown());
     if (this._data.volume == null) this.registry.events.on(`changedata-${VOLUME_KEY}`, this._onVolume, this);
@@ -125,6 +129,17 @@ export default class BattleScene extends Phaser.Scene {
       this.status.error = String(err?.stack || err);
       console.error(err); // eslint-disable-line no-console
     });
+  }
+
+  /** `text` through launch data `formatText` (a string; anything else, or a throwing format, is left alone). */
+  _format(text) {
+    if (!this._formatText || typeof text !== 'string') return text;
+    try {
+      const out = this._formatText(text);
+      return typeof out === 'string' ? out : text;
+    } catch {
+      return text;
+    }
   }
 
   /** Wait for the theme's web font so the first text isn't drawn in a fallback. */
@@ -479,7 +494,7 @@ export default class BattleScene extends Phaser.Scene {
         return picked ? picked.value : null;
       }
       case 'confirm': {
-        this.message.prompt(giveUpPrompt(screen));
+        this.message.prompt(confirmPrompt(screen));
         this.yesNo.setItems(this.yesNo.items, 0);
         const picked = await this.yesNo.select();
         this.yesNo.hide();

@@ -1,4 +1,4 @@
-import { outlineOffsets, outlineKey, outlinedTexture, OUTLINE_RADIUS, inkCentre, placeIconOnInk } from './outlineTexture.js';
+import { outlineOffsets, outlineKey, outlinedTexture, OUTLINE_RADIUS, scaledRadius, inkCentre, inkBox, placeIconOnInk } from './outlineTexture.js';
 
 /** A 2D context that records its draws. */
 const fakeContext = () => ({ draws: [], fills: [], drawImage(img, x, y) { this.draws.push({ img, x, y }); },
@@ -39,6 +39,19 @@ describe('outlineOffsets', () => {
   });
 });
 
+describe('scaledRadius', () => {
+  test('is the radius on a 128-texel icon, and scales with the texture', () => {
+    expect(scaledRadius(12, 128, 128)).toBe(12);
+    expect(scaledRadius(12, 256, 256)).toBe(24);
+    expect(scaledRadius(12, 24, 24)).toBe(2);
+    expect(scaledRadius(8, 32, 16)).toBe(2);
+  });
+
+  test('is at least one texel', () => {
+    expect(scaledRadius(12, 4, 4)).toBe(1);
+  });
+});
+
 describe('outlinedTexture', () => {
   const realDocument = global.document;
   afterEach(() => { global.document = realDocument; });
@@ -73,24 +86,53 @@ describe('outlinedTexture', () => {
     expect(textures.made.size).toBe(1);
   });
 
+  test('scales the outline to a smaller copy of the icon, so it never covers the whole image', () => {
+    const silhouette = { getContext: () => silhouette.ctx, ctx: fakeContext() };
+    global.document = { createElement: () => silhouette };
+    const textures = fakeTextures();
+    Object.assign(textures.source, { width: 24, height: 24 }); // a host app's shrunk copy under the same key
+    const canvas = textures.made.get(outlinedTexture({ textures }, 'type-dark'));
+    const stamps = canvas.ctx.draws.slice(0, -1);
+    expect(stamps).toHaveLength(outlineOffsets(scaledRadius(OUTLINE_RADIUS, 24, 24)).length);
+    expect(Math.max(...stamps.map(d => Math.hypot(d.x, d.y)))).toBeLessThanOrEqual(2.5);
+  });
+
   test('keys copies by radius and colour', () => {
     expect(outlineKey('type-fire', 8)).toBe('type-fire-outline-8');
     expect(outlineKey('type-fire', 8, '#000000')).toBe('type-fire-outline-8-000000');
   });
 });
 
-describe('inkCentre', () => {
+/** A `w`×`h` texture whose opaque texels are the rows `y0..y1` and columns `x0..x1` (sets a fake document). */
+function inkScene({ w = 8, h = 8, x0, x1, y0, y1 }) {
+  const data = new Uint8ClampedArray(w * h * 4);
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) data[(y * w + x) * 4 + 3] = 255;
+  const tex = { customData: {}, getSourceImage: () => ({ width: w, height: h }) };
+  global.document = { createElement: () => ({ getContext: () => ({ drawImage() {}, getImageData: () => ({ data }) }) }) };
+  return { textures: { exists: k => k === 'icon', get: () => tex }, tex };
+}
+
+describe('inkBox', () => {
   const realDocument = global.document;
   afterEach(() => { global.document = realDocument; });
 
-  /** A `w`×`h` texture whose opaque texels are the rows `y0..y1` and columns `x0..x1`. */
-  function inkScene({ w = 8, h = 8, x0, x1, y0, y1 }) {
-    const data = new Uint8ClampedArray(w * h * 4);
-    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) data[(y * w + x) * 4 + 3] = 255;
-    const tex = { customData: {}, getSourceImage: () => ({ width: w, height: h }) };
-    global.document = { createElement: () => ({ getContext: () => ({ drawImage() {}, getImageData: () => ({ data }) }) }) };
-    return { textures: { exists: k => k === 'icon', get: () => tex }, tex };
-  }
+  test('is the box round the opaque texels, as fractions of the size', () => {
+    const scene = inkScene({ x0: 2, x1: 5, y0: 0, y1: 5 });
+    expect(inkBox(scene, 'icon')).toEqual({ x: 0.25, y: 0, width: 0.5, height: 0.75 });
+  });
+
+  test('is the whole image with no canvas, no texture or nothing drawn', () => {
+    const whole = { x: 0, y: 0, width: 1, height: 1 };
+    global.document = undefined;
+    expect(inkBox({ textures: { exists: () => true, get: () => ({}) } }, 'icon')).toEqual(whole);
+    expect(inkBox({ textures: { exists: () => false } }, 'icon')).toEqual(whole);
+    expect(inkBox(inkScene({ x0: 1, x1: 0, y0: 1, y1: 0 }), 'icon')).toEqual(whole);
+  });
+});
+
+describe('inkCentre', () => {
+  const realDocument = global.document;
+  afterEach(() => { global.document = realDocument; });
 
   test('is the middle of the opaque texels, as fractions of the size', () => {
     const scene = inkScene({ x0: 2, x1: 5, y0: 0, y1: 5 });

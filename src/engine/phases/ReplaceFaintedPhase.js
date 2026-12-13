@@ -1,5 +1,6 @@
 import Phase from '../core/Phase.js';
 import FaintSwitchPhase from './FaintSwitchPhase.js';
+import ShiftOfferPhase, { shiftOffered } from './ShiftOfferPhase.js';
 import { flushPendingAbilities } from '../abilities/abilities.js';
 import { raidTurnEnd } from '../field/raid.js';
 import { aiReplacement } from '../ai/EnemyAI.js';
@@ -7,7 +8,7 @@ import { aiReplacement } from '../ai/EnemyAI.js';
 /**
  * Last step of a turn, queued by EndTurnPhase after any residual faints: emits `turn:end`,
  * then refills empty slots. The player chooses (FaintSwitchPhase); the enemy trainer sends
- * its next Pokémon. A replacement can faint on arrival (Spikes), so each round queues another
+ * its next Pokémon (with battle style SHIFT, after offering the player a switch: ShiftOfferPhase). A replacement can faint on arrival (Spikes), so each round queues another
  * refill (without `turn:end`) until no slot that can be filled is empty. The enemy's AI picks its replacements. Several trainers on the player's side:
  * a slot is refilled from its own trainer's party. A raid checks its turn limit and revives first (field/raid.js).
  */
@@ -37,12 +38,16 @@ export default class ReplaceFaintedPhase extends Phase {
 
     // The enemy's AI picks each replacement (ai/switching.js): the first benched one, or by matchup with `switching`.
     const taken = new Set();
+    const sends = [];
     for (const slot of enemySlots) {
       const next = aiReplacement(battle, enemy, slot, taken);
       if (!next) continue;
       taken.add(next.partyIndex);
-      battle.sendOut(enemy, slot, next.partyIndex);
+      sends.push({ slot, partyIndex: next.partyIndex });
     }
+    // Battle style SHIFT: the player hears who comes next and may switch first (ShiftOfferPhase sends them).
+    if (sends.length && !playerSlots.length && shiftOffered(battle)) battle.queue.add(new ShiftOfferPhase(sends));
+    else for (const { slot, partyIndex } of sends) battle.sendOut(enemy, slot, partyIndex);
     // Runs after the switch-ins and any faints they caused.
     battle.queue.add(new ReplaceFaintedPhase({ refill: true }));
   }

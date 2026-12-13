@@ -3,6 +3,7 @@ import { configFromSetup } from '../../dev/harness/HarnessApp.js';
 import { presetById } from '../../dev/harness/presets.js';
 import CommandFlow from './commandFlow.js';
 import { playPreset } from './playthrough.testUtil.js';
+import BattleHarness, { mon } from '../../engine/testing/BattleHarness.js';
 
 function start(id) {
   const battle = new Battle(configFromSetup(presetById(id)));
@@ -185,6 +186,55 @@ describe('CommandFlow: other requests', () => {
     const flow = new CommandFlow(request);
     flow.choose('poke_ball');
     expect(flow.choose(null).response).toEqual({ catches: [{ owner: 'a', item: 'poke_ball' }, { owner: 'b', item: null }] });
+  });
+});
+
+describe('CommandFlow: battle style SHIFT', () => {
+  /** A trainer battle at the SHIFT offer: the foe's RATTATA has just fainted. */
+  function offer() {
+    const h = new BattleHarness({
+      type: 'trainer', options: { battleStyle: 'shift' }, enemySide: { name: 'JOEY' },
+      player: [mon('machamp', 50, ['karate_chop']), mon('pikachu', 20, ['thunder_shock'])],
+      enemy: [mon('rattata', 5, ['splash'], { hp: 1 }), mon('pidgey', 5, ['splash'])],
+    }).start();
+    h.forceHit().forceNoCrit().fight(0);
+    const flow = new CommandFlow(h.request, { party: h.battle.getState().sides[0].party });
+    return { h, flow };
+  }
+
+  test('asks YES / NO first, naming the player', () => {
+    const { flow } = offer();
+    expect(flow.screen).toMatchObject({ kind: 'confirm', question: 'shift', canBack: true, player: 'PLAYER',
+      incoming: { name: 'PIDGEY' } });
+  });
+
+  test('NO keeps the Pokémon in', () => {
+    const { h, flow } = offer();
+    expect(flow.choose(false).response).toEqual({ switches: [] });
+    expect(() => h.submit(flow.response)).not.toThrow();
+  });
+
+  test('cancelling the question keeps the Pokémon in', () => {
+    const { flow } = offer();
+    expect(flow.back()).toBe(true);
+    expect(flow.response).toEqual({ switches: [] });
+  });
+
+  test('YES opens the party screen; a pick switches', () => {
+    const { h, flow } = offer();
+    flow.choose(true);
+    expect(flow.screen).toMatchObject({ kind: 'party', mode: 'replace', canBack: true });
+    expect(flow.screen.party.find(p => p.partyIndex === 0).selectable).toBe(false);
+    expect(flow.choose(1).response).toEqual({ switches: [{ slot: 0, partyIndex: 1 }] });
+    h.submit(flow.response);
+    expect(h.battle.field.player.active(0).name).toBe('PIKACHU');
+  });
+
+  test('cancelling the party screen keeps the Pokémon in', () => {
+    const { flow } = offer();
+    flow.choose(true);
+    expect(flow.back()).toBe(true);
+    expect(flow.response).toEqual({ switches: [] });
   });
 });
 

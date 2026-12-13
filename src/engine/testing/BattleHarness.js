@@ -107,6 +107,10 @@ export default class BattleHarness {
         this.submit({ catches: this.request.trainers.map(t => ({ owner: t.owner, item: t.balls[0].item })) });
         continue;
       }
+      if (this.request.kind === 'switch' && this.request.reason === 'shift') {
+        this.submit({ switches: [] }); // battle style SHIFT: keep fighting
+        continue;
+      }
       if (this.request.kind === 'switch') {
         this.submit({ switches: this.request.slots.map((s, k) => ({ slot: s.slot, partyIndex: s.options[k] })) });
         continue;

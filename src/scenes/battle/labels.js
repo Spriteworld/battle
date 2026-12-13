@@ -136,6 +136,12 @@ export function giveUpPrompt(screen) {
   return format('stopLearningMove', { move: screen.moveName });
 }
 
+/** A `confirm` screen's YES / NO question: battle style SHIFT's offer, or giving up a new move. */
+export function confirmPrompt(screen) {
+  if (screen.question === 'shift') return format('willPlayerChange', { player: screen.player ?? 'PLAYER' });
+  return giveUpPrompt(screen);
+}
+
 /**
  * The ability bar's lines: `ZUBAT's` over `INTIMIDATE`, and the `PASSIVE` tag for a PokeRogue passive.
  * @param {{name: string, ability: string, passive?: boolean}} step an `ability` step

@@ -12,8 +12,23 @@ import Phaser from 'phaser';
  * canvas, as in Jest, or the texture isn't loaded) the original key comes back, so callers never need to check.
  */
 
-/** Default outline width, in source texels. */
+/** Default outline width, in texels of a 128-texel icon. */
 export const OUTLINE_RADIUS = 12;
+
+/** The icon size radii are given for: the type icons' own 128 × 128. */
+export const OUTLINE_REFERENCE_SIZE = 128;
+
+/**
+ * A radius given for a 128-texel icon, in texels of a texture `w` × `h`: the outline keeps the same thickness on a
+ * smaller copy. (Unscaled, 12 texels round a 24-texel copy covered all of it: a white square.)
+ * @param {number} radius
+ * @param {number} w
+ * @param {number} h
+ * @returns {number} whole texels, at least 1
+ */
+export function scaledRadius(radius, w, h) {
+  return Math.max(1, Math.round((radius * Math.max(w, h)) / OUTLINE_REFERENCE_SIZE));
+}
 
 /**
  * The offsets to stamp the silhouette at: rings every few texels out to `radius`, close enough that the copies
@@ -54,7 +69,8 @@ export function outlineKey(key, radius = OUTLINE_RADIUS, color = '#ffffff') {
  *
  * @param {Phaser.Scene} scene
  * @param {string} key a loaded texture
- * @param {{radius?: number, color?: string}} [opts] radius in source texels; color as CSS
+ * @param {{radius?: number, color?: string}} [opts] radius in texels of a 128-texel icon (scaled to the texture's
+ *   size); color as CSS
  * @returns {string} the copy's key, or `key` when no copy can be made
  */
 export function outlinedTexture(scene, key, { radius = OUTLINE_RADIUS, color = '#ffffff' } = {}) {
@@ -79,39 +95,39 @@ export function outlinedTexture(scene, key, { radius = OUTLINE_RADIUS, color = '
   const canvas = textures.createCanvas(out, w, h);
   if (!canvas) return key;
   const ctx = canvas.getContext();
-  for (const o of outlineOffsets(radius)) ctx.drawImage(sil, o.x, o.y);
+  for (const o of outlineOffsets(scaledRadius(radius, w, h))) ctx.drawImage(sil, o.x, o.y);
   ctx.drawImage(src, 0, 0);
   canvas.refresh();
   canvas.setFilter?.(Phaser.Textures.FilterMode.LINEAR);
   return out;
 }
 
-// ─── Ink centre ─────────────────────────────────────────────────────────────
+// ─── Ink ────────────────────────────────────────────────────────────────────
+
+const WHOLE = Object.freeze({ x: 0, y: 0, width: 1, height: 1 });
 
 /**
- * Where a texture's drawn part (alpha over half) is centred, as fractions of its size: icon art isn't always
- * centred in its image (the Dragon type icon's sits 0.44 px high at 8 px, ~2 screen px at zoom 5), so a row
- * centres an icon on this rather than on its box. Measured once per key; `{x: 0.5, y: 0.5}` where it can't be
- * (no canvas, as in Jest, or the texture isn't loaded).
+ * The box round a texture's drawn part (alpha over half), as fractions of its size: a Pokémon sprite's art fills
+ * only part of its image, so a card that sizes one by its art measures this. Measured once per key; the whole
+ * image where it can't be (no canvas, as in Jest, or the texture isn't loaded).
  *
  * @param {Phaser.Scene} scene
- * @param {string} key a loaded texture (the original: an outlined copy grows evenly, so its centre is the same)
- * @returns {{x: number, y: number}}
+ * @param {string} key a loaded texture
+ * @returns {{x: number, y: number, width: number, height: number}}
  */
-export function inkCentre(scene, key) {
-  const none = { x: 0.5, y: 0.5 };
+export function inkBox(scene, key) {
   const tex = scene?.textures?.exists?.(key) ? scene.textures.get(key) : null;
-  if (tex?.customData?.inkCentre) return tex.customData.inkCentre;
-  if (!tex || typeof document === 'undefined') return none;
+  if (tex?.customData?.inkBox) return tex.customData.inkBox;
+  if (!tex || typeof document === 'undefined') return WHOLE;
   const src = tex.getSourceImage?.();
   const w = src?.width;
   const h = src?.height;
-  if (!w || !h) return none;
+  if (!w || !h) return WHOLE;
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
   const ctx = c.getContext('2d', { willReadFrequently: true });
-  if (!ctx) return none;
+  if (!ctx) return WHOLE;
   ctx.drawImage(src, 0, 0);
   const a = ctx.getImageData(0, 0, w, h).data;
   let x0 = w;
@@ -127,8 +143,26 @@ export function inkCentre(scene, key) {
       if (y > y1) y1 = y;
     }
   }
-  const out = x1 < 0 ? none : { x: (x0 + x1 + 1) / 2 / w, y: (y0 + y1 + 1) / 2 / h };
-  if (tex.customData) tex.customData.inkCentre = out;
+  const out = x1 < 0 ? WHOLE : { x: x0 / w, y: y0 / h, width: (x1 - x0 + 1) / w, height: (y1 - y0 + 1) / h };
+  if (tex.customData) tex.customData.inkBox = out;
+  return out;
+}
+
+/**
+ * Where a texture's drawn part is centred, as fractions of its size (the middle of `inkBox`): icon art isn't
+ * always centred in its image (the Dragon type icon's sits 0.44 px high at 8 px, ~2 screen px at zoom 5), so a row
+ * centres an icon on this rather than on its box. `{x: 0.5, y: 0.5}` where it can't be measured.
+ *
+ * @param {Phaser.Scene} scene
+ * @param {string} key a loaded texture (the original: an outlined copy grows evenly, so its centre is the same)
+ * @returns {{x: number, y: number}}
+ */
+export function inkCentre(scene, key) {
+  const tex = scene?.textures?.exists?.(key) ? scene.textures.get(key) : null;
+  if (tex?.customData?.inkCentre) return tex.customData.inkCentre;
+  const box = inkBox(scene, key);
+  const out = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  if (box !== WHOLE && tex?.customData) tex.customData.inkCentre = out;
   return out;
 }
 

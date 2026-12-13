@@ -7,6 +7,8 @@
  *                                                              → bag → party | ppMove | ballTarget
  *                                                              → party (switch)
  *   switch    → per slot: party (replace; no back from the first)
+ *               reason `shift`: confirm (change POKéMON?) → party (replace); backing out of either keeps the
+ *               Pokémon in (`{ switches: [] }`)
  *   learnMove → learnMove → confirm (give up?)
  *   catch     → per trainer: catch (a ball, or pass)
  */
@@ -72,6 +74,11 @@ export default class CommandFlow {
   back() {
     const screen = this.screen;
     if (!screen?.canBack) return false;
+    if (this._isShiftOffer) {
+      // Battle style SHIFT: NO, or cancelling the party screen, keeps the Pokémon in.
+      this.response = { switches: [] };
+      return true;
+    }
     if (screen.kind === 'command' || (screen.kind === 'party' && screen.mode === 'replace') || screen.kind === 'catch') {
       // Back to the previous slot's first screen, undoing its choice.
       this._chosen.pop();
@@ -93,6 +100,11 @@ export default class CommandFlow {
       return;
     }
     this._openUnit(0);
+  }
+
+  /** A battle style SHIFT offer: a `switch` request the player may decline. */
+  get _isShiftOffer() {
+    return this.request.kind === 'switch' && this.request.reason === 'shift';
   }
 
   /** The units that each need a choice: command slots, replacement slots or catching trainers. */
@@ -118,6 +130,9 @@ export default class CommandFlow {
         options: COMMANDS.map(id => ({ id, disabled: !this._commandEnabled(u, id, i) })),
         canShift: !!u.canShift,
       });
+    } else if (this._isShiftOffer) {
+      this._push({ kind: 'confirm', canBack: true, question: 'shift', slot: u.slot, player: r.player,
+        incoming: r.incoming });
     } else if (r.kind === 'switch') {
       this._push(this._partyScreen('replace', u, this._switchOptions(u), canBack));
     } else if (r.kind === 'catch') {
@@ -297,6 +312,11 @@ const CHOOSE = {
   },
 
   confirm(screen, yes) {
+    if (screen.question === 'shift') {
+      if (!yes) this.response = { switches: [] };
+      else this._push(this._partyScreen('replace', this._units[0], this._switchOptions(this._units[0]), true));
+      return undefined;
+    }
     if (screen.question === 'giveUp') {
       if (yes) this.response = { forget: null };
       else this._stack.pop();

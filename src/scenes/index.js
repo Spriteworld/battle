@@ -12,6 +12,7 @@ export { default as Menu } from './ui/Menu.js';
 export { default as MessageBox } from './ui/MessageBox.js';
 export { addText, setTextStyle, textStyle, shadowOffset, inkBounds, inkWidth, capsInk, capsCentreY, centreTextOn } from './ui/UiText.js';
 export { moveCursor, scrollTop } from './ui/cursor.js';
+export { outlinedTexture, placeIconOnInk, inkCentre, inkBox } from './ui/outlineTexture.js';
 export {
   SCREEN_WIDTH, SCREEN_HEIGHT, TEXT_RESOLUTION, fitScreen, applyScreen, screenSize, clampFov,
   FOV_MIN, FOV_MAX, FOV_DEFAULT, MIN_FOV_ZOOM, MAX_FOV_GROWTH,
@@ -31,7 +32,9 @@ export { footOrigin } from './battle/spriteFeet.js';
 export { createView, applyEvent, activeBattlers } from './battle/viewState.js';
 export { stepsForEvent, EVENT_STEPS } from './battle/eventSteps.js';
 export { default as CommandFlow } from './battle/commandFlow.js';
-export { preloadBattle, musicFor, battleSprites, pokemonSprite, pokemonIcon, ballSprite } from './battle/assets.js';
+export {
+  preloadBattle, musicFor, battleSprites, pokemonSprite, pokemonIcon, ballSprite, typeIcon, categoryIcon, TYPES,
+} from './battle/assets.js';
 export { default as BattleInfo } from './battle/BattleInfo.js';
 export { default as AbilityBar } from './battle/AbilityBar.js';
 export { default as BattleFieldView } from './battle/BattleFieldView.js';
@@ -40,7 +43,7 @@ export { drawHpBar, drawExpBar, drawStatusBadge, drawPokerusMark, POKERUS_MARK }
 // ─── Party screens (shared with character; docs/SharedPartyUI.md) ─────────────
 export { default as PartyScreen, BATTLE_PARTY_MENU, FIELD_PARTY_MENU } from './party/PartyScreen.js';
 export { default as SummaryScreen, SUMMARY_PAGES } from './party/SummaryScreen.js';
-export { default as MonCard } from './party/MonCard.js';
+export { default as MonCard, iconScale } from './party/MonCard.js';
 export { default as MonDetailPane } from './party/MonDetailPane.js';
 export {
   battlerToMonView, natureEffect, statRows, ivMax, natureName, STAT_LABELS, NATURE_COLORS,

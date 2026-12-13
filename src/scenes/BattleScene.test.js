@@ -156,6 +156,22 @@ describe('BattleScene', () => {
     expect([scene.generation, scene.textDelay]).toEqual([3, 900]);
   });
 
+  test('launch data formatText fills the game\'s placeholders in the trainer\'s name and every message', async () => {
+    const formatText = jest.fn(t => `<${t}>`);
+    const h = launch({ preset: 'trainer-gen3', formatText });
+    expect(h.scene._enemyName).toMatch(/^<.+>$/);
+    await h.clock.run({ until: () => h.scene.message.text !== '' });
+    expect(h.scene.message.text).toMatch(/^<.+>$/);
+    expect(formatText).toHaveBeenCalled();
+  });
+
+  test('no formatText: text is shown as given', async () => {
+    const h = launch({ preset: 'trainer-gen3' });
+    expect(h.scene._enemyName).not.toMatch(/^</);
+    await h.clock.run({ until: () => h.scene.message.text !== '' });
+    expect(h.scene.message.text).not.toMatch(/^</);
+  });
+
   test('preload queues the field, the Pokémon, the theme, the music and the balls', () => {
     const scene = new BattleScene();
     const h = attachFakeSystems(scene, { textures: () => false, audio: () => false });

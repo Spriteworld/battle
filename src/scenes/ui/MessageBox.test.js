@@ -161,4 +161,23 @@ describe('MessageBox', () => {
     expect(clock.pending).toBe(0);
     expect(box.destroyed).toBe(true);
   });
+
+  test('format is applied to every message, shown and prompted', async () => {
+    const { box, text, clock } = makeBox({ format: t => t.replace(/\{rival\}/g, 'Gary'), charDelay: 0 });
+    box.show('{rival} wants to battle!', { wait: false });
+    await clock.run();
+    expect(box.text).toBe('Gary wants to battle!');
+    expect(text.text).toBe('Gary wants to battle!');
+    box.prompt('What will {rival} do?');
+    expect(text.text).toBe('What will Gary do?');
+  });
+
+  test('a format that throws or returns a non-string leaves the text as it was', () => {
+    const throwing = makeBox({ format: () => { throw new Error('x'); } });
+    throwing.box.prompt('{rival}');
+    expect(throwing.text.text).toBe('{rival}');
+    const bad = makeBox({ format: () => 42 });
+    bad.box.prompt('{rival}');
+    expect(bad.text.text).toBe('{rival}');
+  });
 });

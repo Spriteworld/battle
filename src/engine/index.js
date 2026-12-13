@@ -15,4 +15,5 @@ export { default as Battler } from './field/Battler.js';
 export { default as BattleSide } from './field/BattleSide.js';
 export { default as BattleField, battlerIndexOf, sideOfIndex, slotOfIndex } from './field/BattleField.js';
 export { normalizeConfig } from './config.js';
+export { aiItemType, normalizeTrainerItems, MAX_TRAINER_ITEMS } from './ai/trainerItems.js';
 export { MESSAGES, format as formatMessage } from './text/messages.js';

@@ -45,7 +45,7 @@ src/dev/                              harness page (harness/), UI gallery (galle
 | `phases/AbilityCheckPhase.js` | Queued after each Gen 3+ action: pending Intimidate / Trace, battler 0's held item, then Forecast |
 | `ai/` | AI on the `ai` stream ([AI.md](AI.md)): `presets.js` (presets and flags), `EnemyAI.js` (switch → item → move, move and target picks), `moveScoring.js`, `switching.js` (matchup switching and replacements), `trainerItems.js` (pokeemerald ShouldUseItem) |
 | `text/messages.js` | English message templates (Gen 3, with Gen 1/2 wording keys) and battler naming ("Wild X" / "Foe X") |
-| `phases/` | Encounter, TurnInit, Command, EnemyCommand, TurnStart, Move, Item, Capture, Shift, Switch, BatonPass, AttemptRun, Residual (Gen 1/2), AbilityCheck (Gen 3+), Faint, Exp, BossBoost, EndTurn, ReplaceFainted, FaintSwitch, RaidCatch, BattleEnd |
+| `phases/` | Encounter, TurnInit, Command, EnemyCommand, TurnStart, Move, Item, Capture, Shift, Switch, BatonPass, AttemptRun, Residual (Gen 1/2), AbilityCheck (Gen 3+), Faint, Exp, BossBoost, EndTurn, ReplaceFainted, FaintSwitch, ShiftOffer, RaidCatch, BattleEnd |
 | `items/` | `heldItems.js` (held-item hooks over data's attrs), `bagItems.js` (bag items used in battle), `bag.js` (the player's bag counts) |
 | `field/bossSegments.js`, `field/raid.js` | Boss HP segments and raid rules ([BattleTypes.md](BattleTypes.md)) |
 | `field/MoveSlot.js`, `moves/substitute.js`, `core/BattleError.js` | A move with its PP; Substitute's damage soak; the error thrown on a bad config or response |
@@ -81,7 +81,7 @@ TurnInit (turn++, reset turn data)
              Nightmare, Curse, binding, Uproar, Disable, Encore, Lock-On/Charge, Taunt, Yawn, items again, Gen 2 thaw;
              Future Sight, Perish Song; clear turn tags. Gen 1/2 do poison, burn, Leech Seed, Nightmare and Curse
              in Residual after each action instead)
-  → ReplaceFainted (turn:end; refill empty slots: FaintSwitch for the player, AI send-out for trainers; repeats, without `turn:end`, until no fillable slot is empty, since a replacement can faint to Spikes)
+  → ReplaceFainted (turn:end; refill empty slots: FaintSwitch for the player, AI send-out for trainers (after ShiftOffer with battle style SHIFT); repeats, without `turn:end`, until no fillable slot is empty, since a replacement can faint to Spikes)
 ```
 
 Locked battlers (CHARGING, RAMPAGE, ROLLOUT, RECHARGING, UPROAR, BIDE; Gen 1 RAGE) get no slot in the command request; `lockedCommand` repeats

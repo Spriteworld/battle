@@ -219,6 +219,19 @@ describe('BattleEndPhase: the trainer comes back and speaks', () => {
     expect(msgs.indexOf('Too easy!')).toBe(msgs.findIndex(t => t.includes('whited out')) - 1);
   });
 
+  test('options.whiteOut false: the victory line, no white-out (the early rival battle)', () => {
+    const h = new BattleHarness({
+      generation: 3, type: 'trainer', seed: 1, options: { whiteOut: false },
+      player: [mon('rattata', 2, ['splash'], { hp: 1 })], enemy: [mon('machamp', 50, ['karate_chop'])],
+      enemySide: { name: 'GARY', text: { victory: 'Am I great or what?' } },
+    }).start();
+    h.forceHit().forceNoCrit().fight(0);
+    const msgs = texts(h);
+    expect(msgs).toContain('Am I great or what?');
+    expect(msgs.some(t => t.includes('whited out'))).toBe(false);
+    expect(h.request.result).toMatchObject({ outcome: 'lose' });
+  });
+
   test('a wild battle has no trainer to come back', () => {
     const h = ko(battle({ type: 'wild' }));
     expect(h.events('trainer:return')).toEqual([]);

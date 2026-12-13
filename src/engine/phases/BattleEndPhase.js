@@ -12,6 +12,7 @@ import { trainerSays } from '../field/trainerLines.js';
  *
  * A trainer battle won or lost first emits `trainer:return` (the trainer comes back on screen), then the trainer's
  * `enemy.text.defeat` / `enemy.text.victory` line (field/trainerLines.js; the mid-battle lines are said there too).
+ * A loss then says the player whited out, unless `options.whiteOut` is false (a battle the story goes on from).
  *
  * Then, whatever the outcome, Pokérus (pokeemerald ReturnFromBattleToOverworld: RandomlyGivePartyPokerus, then
  * PartySpreadPokerus) on the player's party, Gen 2+, unless `options.pokerus` is false. New infections emit
@@ -39,7 +40,9 @@ export default class BattleEndPhase extends Phase {
     }
     if (lost) {
       if (!enemy.wild) trainerSays(battle, 'victory');
-      battle.message('playerWhitedOut', { player: battle.playerName });
+      // `options.whiteOut: false` is a battle the story carries on from (pokefirered's early rival battle,
+      // BATTLE_TYPE_TRAINER + early rival: no white-out text, the game handles the loss).
+      if (battle.config.options.whiteOut !== false) battle.message('playerWhitedOut', { player: battle.playerName });
     }
     this.pokerus(battle);
     battle.result = battle.buildResult(this.outcome);

@@ -127,6 +127,11 @@ trainer items by trainer class instead, which is not reproduced.
   or Mist's text. A cure for confusion and another status prints the sleep line, as pokeemerald does. Gen 1/2
   print "ROXANNE used SUPER POTION on ONIX!", and only a stat item says more.
 
+- **Checking a list up front:** the engine exports `aiItemType(effect)` (null when a trainer can't use the item),
+  `normalizeTrainerItems(items, generation)` (what `normalizeConfig` runs; throws on a bad list) and
+  `MAX_TRAINER_ITEMS` (4). A game uses them to drop bad entries from map data instead of failing the battle;
+  character's `toBattleConfig.js trainerItems` does this.
+
 ## Player-side AI trainers
 
 A `player.trainers` trainer with no `ai` plays `smart` without switching or items (`aiFlags: ['-switching',

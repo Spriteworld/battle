@@ -331,11 +331,14 @@ use radius 12 (of the 128 px source), FightMenu's 16 px icon radius 8. Where no 
 stamp offsets: rings every `ceil(radius / 3)` texels, points a multiple of 4 so the axes are covered) and
 `outlineKey` are exported for tests.
 
-`inkCentre(scene, key)` is where a texture's drawn part (alpha over half) is centred, as fractions of its size
-(measured once, kept in the texture's `customData`; `{x: 0.5, y: 0.5}` with no canvas). `placeIconOnInk(image, key,
+`inkBox(scene, key)` is the box round a texture's drawn part (alpha over half), as fractions of its size, and
+`inkCentre(scene, key)` its middle (each measured once, kept in the texture's `customData`; the whole image, so
+`{x: 0.5, y: 0.5}`, with no canvas). `placeIconOnInk(image, key,
 x, y, size)` puts a square icon in its box at a whole-pixel top and shifts its y origin so the art's centre is the
 box's centre: the Dragon type icon's art sits 0.44 px high at 8 px, about 2 screen px at zoom 5. The party screens'
-type, move-type and category icons use it.
+type, move-type and category icons use it. `outlinedTexture`, `inkBox`, `inkCentre` and `placeIconOnInk` are
+exported from the package: character's Pokédex uses them. It centres its list icons and sprites on their ink with
+`inkCentre`, and sizes its entry card's sprite by its `inkBox`, so a small Pokémon is drawn larger than a big one.
 
 ## Cursor maths (`ui/cursor.js`)
 

@@ -1,5 +1,5 @@
 import {
-  commandItems, commandPrompt, moveDetails, ppColor, bagItems, errorText, learnMovePrompt, giveUpPrompt,
+  commandItems, commandPrompt, moveDetails, ppColor, bagItems, errorText, learnMovePrompt, giveUpPrompt, confirmPrompt,
   abilityBarText, withCancel, hasBackButton, CANCEL_LABEL,
 } from './labels.js';
 import { GEN_3 } from '@spriteworld/data';
@@ -82,6 +82,11 @@ describe('learn-move prompts', () => {
   test('name the new move', () => {
     expect(learnMovePrompt({ moveName: 'ABSORB' })).toContain('ABSORB');
     expect(giveUpPrompt({ moveName: 'ABSORB' })).toContain('ABSORB');
+  });
+
+  test('confirmPrompt asks the SHIFT question, or about giving up the move', () => {
+    expect(confirmPrompt({ question: 'shift', player: 'RED' })).toBe('Will RED change POKéMON?');
+    expect(confirmPrompt({ question: 'giveUp', moveName: 'ABSORB' })).toBe(giveUpPrompt({ moveName: 'ABSORB' }));
   });
 });
 

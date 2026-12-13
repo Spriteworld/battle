@@ -21,9 +21,12 @@ export default class MessageBox extends Phaser.GameObjects.Container {
    * @param {import('../input/InputController.js').default} opts.input
    * @param {number} [opts.charDelay=20] ms per character (0 shows the whole line at once)
    * @param {number|null} [opts.autoAdvance=null] ms to wait before moving on by itself; null waits for confirm
+   * @param {((text: string) => string)|null} [opts.format=null] applied to every message before it is shown (the
+   *   game's placeholders, e.g. `{rival}`; launch data `formatText`)
    */
-  constructor(scene, rect, { theme, input, charDelay = 20, autoAdvance = null }) {
+  constructor(scene, rect, { theme, input, charDelay = 20, autoAdvance = null, format = null }) {
     super(scene, rect.x, rect.y);
+    this._format = typeof format === 'function' ? format : null;
     this._rect = rect;
     this._input = input;
     this.charDelay = charDelay;
@@ -84,8 +87,20 @@ export default class MessageBox extends Phaser.GameObjects.Container {
     return this;
   }
 
+  /** `text` through the `format` option (strings only; a format that throws leaves the text as it was). */
+  _formatted(text) {
+    if (!this._format || typeof text !== 'string') return text;
+    try {
+      const out = this._format(text);
+      return typeof out === 'string' ? out : text;
+    } catch {
+      return text;
+    }
+  }
+
   /** Show text at once and take no input (a prompt beside a menu, which has the input). */
   prompt(text) {
+    text = this._formatted(text);
     this._stopTyping();
     this._full = text;
     this._text.setText(text);
@@ -111,6 +126,7 @@ export default class MessageBox extends Phaser.GameObjects.Container {
    * @returns {Promise<void>}
    */
   show(text, { wait = true, autoAdvance = this.autoAdvance } = {}) {
+    text = this._formatted(text);
     this._stopTyping();
     this._full = text;
     this._text.setText('');
