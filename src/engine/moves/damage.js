@@ -1,5 +1,38 @@
 import { MOVE_TARGET, MOVE_FLAG, VOLATILE, SIDE_CONDITION, Mechanics, calcMoveDamage, rollDamageRandom, hasFlag } from '@spriteworld/data';
 
+
+/**
+ * Roll a critical hit for `user` hitting `target` (label 'crit'). The one place the
+ * crit inputs are built, so every path (normal hits, Beat Up) sees the same abilities.
+ * @param {import('../Battle.js').default} battle
+ * @param {import('../field/Battler.js').default} user
+ * @param {import('../field/Battler.js').default} target
+ * @param {object} move - MoveDef
+ * @param {number} [power] - effective power; defaults to the move's
+ * @returns {boolean}
+ */
+export function rollCritFor(battle, user, target, move, power = move.power) {
+  return Mechanics.rollCrit({
+    power,
+    focusEnergy: user.hasTag(VOLATILE.FOCUS_ENERGY),
+    highCrit: move.critStage,
+    holdEffect: user.holdEffect,
+    species: user.species.species,
+    baseSpeed: user.species.baseStats.speed,
+    attackerAbility: user.abilityKeys,
+    defenderAbility: target.abilityKeys,
+  }, battle.rng.port('crit'), battle.rules);
+}
+
+/**
+ * The random damage factor (label 'damageRoll'): a forced test value, else a fresh roll.
+ * @param {import('../Battle.js').default} battle
+ * @returns {number}
+ */
+export function rollDamageFor(battle) {
+  return battle.rng.takeForced('damageRoll') ?? rollDamageRandom(battle.rng.port('damageRoll'), battle.generation);
+}
+
 /**
  * Build a data/ `DamageInput` for one hit and run the generation's damage formula.
  * Rolls (crit, random factor) come from the battle rng; tests force them with the
@@ -30,20 +63,9 @@ export function computeDamage(battle, user, target, move, opts = {}) {
     dmgMultiplier = 1;
   }
 
-  const crit = !opts.noCrit && !opts.typeless && Mechanics.rollCrit({
-    power,
-    focusEnergy: user.hasTag(VOLATILE.FOCUS_ENERGY),
-    highCrit: move.critStage,
-    holdEffect: user.holdEffect,
-    species: user.species.species,
-    baseSpeed: user.species.baseStats.speed,
-    attackerAbility: user.abilityKeys,
-    defenderAbility: target.abilityKeys,
-  }, battle.rng.port('crit'), battle.rules);
+  const crit = !opts.noCrit && !opts.typeless && rollCritFor(battle, user, target, move, power);
 
-  const roll = opts.noRandom || opts.typeless
-    ? undefined
-    : battle.rng.takeForced('damageRoll') ?? rollDamageRandom(battle.rng.port('damageRoll'), gen);
+  const roll = opts.noRandom || opts.typeless ? undefined : rollDamageFor(battle);
 
   // The doubles rules (spread and screen cuts) apply whenever a side can field more than one battler.
   const doubles = battle.field.slotCount > 1;

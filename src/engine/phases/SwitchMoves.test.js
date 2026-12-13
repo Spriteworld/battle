@@ -336,4 +336,14 @@ describe('Beat Up', () => {
     expect(t).toContain("PIKACHU's attack!");
     expect(h.events('damage').filter(e => e.battlerIndex === 1)).toHaveLength(1);
   });
+
+  test('Gen 3: Beat Up crits use the attacker\'s ability (Mold Breaker ignores Battle Armor)', () => {
+    const crits = ability => {
+      const h = duel(3, ['beat up'], { species: 'kabutops', spec: { ability: 'BATTLE_ARMOR' } }, { spec: { ability } });
+      h.forceHit().forceCrit().fight(0);
+      return h.events('move:hit').filter(e => e.target === 1).map(e => e.crit);
+    };
+    expect(crits(undefined)).toEqual([false]);
+    expect(crits('MOLD_BREAKER')).toEqual([true]);
+  });
 });

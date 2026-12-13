@@ -68,6 +68,19 @@ describe('stat stages: Simple, Contrary, Defiant', () => {
     expect(h.player().stages.attack).toBe(-2);
   });
 
+  test('Contrary turns first, then Mist: a foe\'s Growl raises Attack through Mist (pokeemerald-expansion ChangeStatBuffs)', () => {
+    const h = duel(['mist'], 'CONTRARY', { moves: ['growl'] }, { features: modern });
+    h.forceHit().fight(0);
+    expect(h.player().stages.attack).toBe(1);
+    expect(has(h, 'protected by MIST')).toBe(false);
+  });
+
+  test('Contrary turns first, then Mist: Mist stops a foe\'s Swagger, which would lower Attack', () => {
+    const h = duel(['mist'], 'CONTRARY', { moves: ['swagger'] }, { features: modern });
+    h.forceHit().fight(0);
+    expect(h.player().stages.attack).toBe(0);
+  });
+
   test('Defiant: Attack +2 after a foe lowers a stat', () => {
     const h = duel(['splash'], 'DEFIANT', { moves: ['growl'] });
     h.forceHit().fight(0);

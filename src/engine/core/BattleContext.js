@@ -1,4 +1,4 @@
-import { STATUS, VOLATILE, SIDE_CONDITION, BATTLE_TERRAIN, Mechanics, rollDamageRandom, normalizeItemId } from '@spriteworld/data';
+import { STATUS, VOLATILE, SIDE_CONDITION, BATTLE_TERRAIN, Mechanics, normalizeItemId } from '@spriteworld/data';
 import { viewOf } from '../field/BattlerView.js';
 import { sideOfIndex } from '../field/BattleField.js';
 import { statName, isStatKey, WEATHER_TEXT, moveName, abilityName, itemName } from '../text/messages.js';
@@ -10,6 +10,7 @@ import BossBoostPhase from '../phases/BossBoostPhase.js';
 import { clampBossDamage, breakBossSegments } from '../field/bossSegments.js';
 import { getMoveDef } from '@spriteworld/data';
 import { moveRestriction } from '../moves/restrictions.js';
+import { rollCritFor, rollDamageFor } from '../moves/damage.js';
 import MoveSlot from '../field/MoveSlot.js';
 
 /**
@@ -276,6 +277,9 @@ export default class BattleContext {
       // Gen 1: one Special stat, stored in spAttack.
       if (this.generation === 1 && (stat === 'spDefense' || stat === 'special')) stat = 'spAttack';
       if (stat in applied) continue;
+      // Simple doubles, Contrary inverts (data abilityStatDelta reads abilityGen), before Mist and the
+      // drop-blocking abilities look at it (pokeemerald-expansion ChangeStatBuffs).
+      delta = Mechanics.abilityStatDelta(delta, abilityKeysArray(b), this.rules);
       if (delta < 0 && !opts.self && !opts.ignoreMist && this.misted(b, opts.source)) {
         applied[stat] = 0;
         if (!opts.fromSecondary && !mistShown) this.message('protectedByMist', { pokemon: v });
@@ -287,8 +291,6 @@ export default class BattleContext {
         applied[stat] = 0;
         continue;
       }
-      // Simple doubles, Contrary inverts (data abilityStatDelta reads abilityGen).
-      delta = Mechanics.abilityStatDelta(delta, abilityKeysArray(b), this.rules);
       const { stage, changed } = Mechanics.changeStage(b.stages[stat] ?? 0, delta);
       applied[stat] = changed;
       const params = { pokemon: v, stat: statName(stat, this.generation) };
@@ -558,21 +560,12 @@ export default class BattleContext {
 
   /** A critical-hit roll for `move` (label `crit`; Beat Up rolls one per strike). */
   rollCrit(uv, tv, move) {
-    const user = uv.battler;
-    return Mechanics.rollCrit({
-      power: move.power,
-      focusEnergy: user.hasTag(VOLATILE.FOCUS_ENERGY),
-      highCrit: move.critStage,
-      holdEffect: user.holdEffect,
-      species: user.species.species,
-      baseSpeed: user.species.baseStats.speed,
-      defenderAbility: tv.battler.abilityKeys,
-    }, this.battle.rng.port('crit'), this.rules);
+    return rollCritFor(this.battle, uv.battler, tv.battler, move);
   }
 
   /** The Gen 1/2 random damage factor, 217–255 (label `damageRoll`). */
   damageRoll() {
-    return this.battle.rng.takeForced('damageRoll') ?? rollDamageRandom(this.battle.rng.port('damageRoll'), this.generation);
+    return rollDamageFor(this.battle);
   }
 
   // ─── Battler changes ──────────────────────────────────────────────────────

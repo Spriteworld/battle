@@ -52,6 +52,23 @@ describe('physicalSpecialSplit', () => {
     expect(split.player().moves[0].def.category).toBe('SPECIAL');
     expect(hit(split)).toBeLessThan(hit(plain));
   });
+
+  test('Gen 2 with the split: Mirror Coat answers Shadow Ball (special by category, though Ghost is a physical type)', () => {
+    const duel = features => new BattleHarness({
+      generation: 2, type: 'wild', seed: 1, features,
+      player: [mon('wobbuffet', 50, ['mirror coat'])],
+      enemy: [mon('gengar', 30, ['shadow ball'])],
+    }).start();
+    const dealt = (h, i) => h.events('damage').filter(e => e.battlerIndex === i && e.cause === 'move').map(e => e.amount);
+    const split = duel({ physicalSpecialSplit: true });
+    const foeHp = split.enemy().hp;
+    split.forceHit(2).forceNoCrit().fight(0);
+    expect(split.messages()).not.toContain('But it failed!');
+    expect(dealt(split, 1)).toEqual([Math.min(foeHp, dealt(split, 0)[0] * 2)]);
+    const plain = duel();
+    plain.forceHit(2).forceNoCrit().fight(0);
+    expect(plain.messages()).toContain('But it failed!');
+  });
 });
 
 describe('useModernCritMultiplier', () => {

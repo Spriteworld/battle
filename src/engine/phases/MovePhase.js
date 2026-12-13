@@ -1,7 +1,7 @@
 import { lowHpLine } from '../field/trainerLines.js';
 import {
   Mechanics, getMoveDef, applyMoveAttrs, hasFlag, MOVE_FLAG, MOVE_TARGET, STATUS, VOLATILE, PROTECT_STREAK,
-  PHYSICAL_TYPES_GEN1_3, substituteBlock,
+  substituteBlock,
 } from '@spriteworld/data';
 import { runAbility, cureCheck } from '../abilities/abilities.js';
 import Phase from '../core/Phase.js';
@@ -64,9 +64,7 @@ const COUNTER_KIND = { COUNTER: 'physical', MIRROR_COAT: 'special' };
  * (pokeemerald IS_TYPE_PHYSICAL), by category from Gen 4.
  */
 export function damageKind(move, moveType, rules) {
-  // Before the physical/special split (Gen 1–3 unless the battle feature turns it on) the type decides.
-  if (!Mechanics.feature(rules, 'physicalSpecialSplit')) return PHYSICAL_TYPES_GEN1_3.has(moveType) ? 'physical' : 'special';
-  return move.category === 'PHYSICAL' ? 'physical' : 'special';
+  return Mechanics.isPhysicalMove(move.category, moveType, rules) ? 'physical' : 'special';
 }
 
 /** Moves usable while asleep (Snore, Sleep Talk): "fast asleep" shows, then the move runs. */

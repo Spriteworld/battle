@@ -1,6 +1,7 @@
 import { Mechanics, STATUS, VOLATILE } from '@spriteworld/data';
 import Phase from '../core/Phase.js';
 import { viewOf } from '../field/BattlerView.js';
+import { statusDamage, drainLeechSeed } from './residuals.js';
 
 /**
  * Gen 1/2 residual damage after each action (TurnStartPhase queues one after every move,
@@ -38,29 +39,17 @@ export default class ResidualPhase extends Phase {
 
     if (b.status === STATUS.POISON || toxic || b.status === STATUS.BURN) {
       const burn = b.status === STATUS.BURN;
-      let dmg;
-      if (toxic) {
-        b.summon.toxicCounter = Math.min(15, b.summon.toxicCounter + 1);
-        dmg = Mechanics.residualDamage('TOXIC', b.maxHp, battle.rules, b.summon.toxicCounter);
-      } else {
-        dmg = Mechanics.residualDamage(burn ? 'BURN' : 'POISON', b.maxHp, battle.rules);
-      }
+      const dmg = statusDamage(battle, b);
       ctx.message(burn ? 'hurtByBurn' : 'hurtByPoison', { pokemon: v });
       ctx.damage(v, dmg, { cause: burn ? 'burn' : 'poison' });
     }
 
     if (alive() && b.hasTag(VOLATILE.SEEDED)) {
       const seeder = battle.field.battler(b.getTag(VOLATILE.SEEDED).sourceIndex);
-      let dmg;
-      if (toxic && Mechanics.feature(battle.rules, 'faithfulBugsGen1')) { // the Leech Seed glitch
-        b.summon.toxicCounter = Math.min(15, b.summon.toxicCounter + 1);
-        dmg = Mechanics.residualDamage('TOXIC', b.maxHp, battle.rules, b.summon.toxicCounter);
-      } else {
-        dmg = Math.max(1, Math.floor(b.maxHp / (gen === 1 ? 16 : 8)));
-      }
-      const lost = ctx.damage(v, dmg, { cause: 'leechSeed', source: seeder ? viewOf(seeder) : undefined });
-      if (seeder && !seeder.isFainted()) ctx.heal(viewOf(seeder), lost, { cause: 'leechSeed', source: v, silent: true });
-      ctx.message('sappedBySeed', { pokemon: v });
+      const dmg = toxic && Mechanics.feature(battle.rules, 'faithfulBugsGen1') // the Leech Seed glitch
+        ? statusDamage(battle, b)
+        : Math.max(1, Math.floor(b.maxHp / (gen === 1 ? 16 : 8)));
+      drainLeechSeed(battle, b, seeder, dmg);
     }
 
     if (gen < 2) return;

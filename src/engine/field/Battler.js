@@ -1,4 +1,4 @@
-import { STATS, VOLATILE, NATURES, GROWTH, Mechanics, calcStat, getBattleSpecies, getHeldItem, normalizeItemId, hadPokerus, pokerusState, isShiny } from '@spriteworld/data';
+import { STATS, VOLATILE, NATURES, GROWTH, Mechanics, calcStats, gen12Dvs, getBattleSpecies, getHeldItem, normalizeItemId, hadPokerus, pokerusState, isShiny } from '@spriteworld/data';
 import BattleError from '../core/BattleError.js';
 import MoveSlot from './MoveSlot.js';
 
@@ -28,20 +28,6 @@ function statBlock(src, fallback) {
 function defaultGender(ratio) {
   if (ratio === -1) return 'GENDERLESS';
   return ratio === 100 ? 'FEMALE' : 'MALE';
-}
-
-/**
- * Gen 1/2 DVs: Special is one DV (both special stats) and the HP DV is built from the
- * low bits of the other four.
- */
-function gen12Dvs(ivs) {
-  const dv = k => Math.min(15, ivs[k]);
-  const atk = dv(STATS.ATTACK), def = dv(STATS.DEFENSE), spe = dv(STATS.SPEED), spc = dv(STATS.SPECIAL_ATTACK);
-  return {
-    [STATS.HP]: ((atk & 1) << 3) | ((def & 1) << 2) | ((spe & 1) << 1) | (spc & 1),
-    [STATS.ATTACK]: atk, [STATS.DEFENSE]: def, [STATS.SPEED]: spe,
-    [STATS.SPECIAL_ATTACK]: spc, [STATS.SPECIAL_DEFENSE]: spc,
-  };
 }
 
 /**
@@ -158,18 +144,12 @@ export default class Battler {
     this.boss = null;
   }
 
+  /** Its stats at its level, from data's `calcStats` (the same rules as the party screen). */
   computeStats(ivs = this.ivs) {
-    const bs = this.baseSpecies.baseStats;
-    const base = {
-      [STATS.HP]: bs.hp, [STATS.ATTACK]: bs.attack, [STATS.DEFENSE]: bs.defense,
-      [STATS.SPECIAL_ATTACK]: bs.special ?? bs.spAttack,
-      [STATS.SPECIAL_DEFENSE]: bs.special ?? bs.spDefense,
-      [STATS.SPEED]: bs.speed,
-    };
-    const out = {};
-    for (const [key, field] of STAT_FIELDS) {
-      out[field] = calcStat(key, this.level, this.nature ?? NATURES.HARDY.name, base, ivs, this.evs, this.generation);
-    }
+    const out = calcStats({
+      species: this.baseSpecies.species, baseStats: this.baseSpecies.baseStats, level: this.level,
+      nature: this.nature ?? NATURES.HARDY.name, ivs, evs: this.evs,
+    }, this.generation);
     if (this.generation === 1) out.special = out.spAttack;
     return out;
   }

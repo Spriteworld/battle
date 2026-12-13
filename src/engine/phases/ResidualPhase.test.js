@@ -12,6 +12,7 @@ const duel = (gen, player, enemy, o = {}) => new BattleHarness({
   enemy: [enemy, ...(o.foeBench ?? [])],
   enemySide: o.type === 'trainer' ? { name: 'BOB' } : {},
   seed: 1,
+  features: o.features,
 }).start();
 
 const fast = (moves, spec = {}) => mon('jolteon', 50, moves, spec);
@@ -79,6 +80,15 @@ describe('ResidualPhase', () => {
     expect(sap).toHaveLength(1);
     expect(sap[0].amount).toBe(Math.floor(h.enemy().maxHp / 8));
     expect(at(h, /SLOWPOKE's health is sapped/)).toBeGreaterThan(at(h, /SLOWPOKE used SPLASH/));
+  });
+
+  test('Gen 2 with abilities on: Liquid Ooze hurts the seeder, as in Gen 3', () => {
+    const h = duel(2, fast(['leech seed'], { hp: 100 }), slow(['splash'], { ability: 'LIQUID_OOZE' }), { features: { abilities: true } });
+    h.forceHit().fight(0);
+    const lost = damage(h, 'leechSeed')[0].amount;
+    expect(damage(h, 'liquidOoze')).toEqual([expect.objectContaining({ amount: lost })]);
+    expect(h.events('heal').filter(e => e.cause === 'leechSeed')).toHaveLength(0);
+    expect(at(h, /sucked up the LIQUID OOZE/)).toBeGreaterThan(at(h, /SLOWPOKE's health is sapped/));
   });
 
   test('Gen 1 Leech Seed glitch: a badly poisoned target loses 1/16 × the Toxic counter, which goes up again', () => {

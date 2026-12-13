@@ -1,6 +1,6 @@
 import { lowHpLine } from '../field/trainerLines.js';
 import {
-  Mechanics, Abilities, STATUS, VOLATILE, WEATHER, SIDE_CONDITION, MOVE_FLAG, hasFlag, getMoveDef, rollDamageRandom, applyDamageRandom,
+  Mechanics, Abilities, STATUS, VOLATILE, WEATHER, SIDE_CONDITION, MOVE_FLAG, hasFlag, getMoveDef, applyDamageRandom,
 } from '@spriteworld/data';
 import Phase from '../core/Phase.js';
 import ReplaceFaintedPhase from './ReplaceFaintedPhase.js';
@@ -10,6 +10,8 @@ import { endTurnItem, gen2EndTurnItems, focusBand } from '../items/heldItems.js'
 import { trapMoveName } from '../core/BattleContext.js';
 import { WEATHER_TEXT, moveName } from '../text/messages.js';
 import { hitSubstitute } from '../moves/substitute.js';
+import { rollDamageFor } from '../moves/damage.js';
+import { statusDamage, drainLeechSeed } from './residuals.js';
 import { byFieldOrder, byPlayerFirst, compareFieldIndex } from '../field/BattleField.js';
 
 /** Types that take no sandstorm / hail damage. */
@@ -171,7 +173,7 @@ export default class EndTurnPhase extends Phase {
         continue;
       }
 
-      const roll = battle.rng.takeForced('damageRoll') ?? rollDamageRandom(battle.rng.port('damageRoll'), gen);
+      const roll = rollDamageFor(battle);
       let dmg = applyDamageRandom(fx.damage, roll, gen);
       battle.emit('move:hit', { battlerIndex: fx.sourceIndex, target: index, moveId: move.id, moveType: move.type, crit: false, effectiveness: 1 });
       const sub = target.getTag(VOLATILE.SUBSTITUTE);
@@ -262,7 +264,6 @@ export default class EndTurnPhase extends Phase {
   /** Gen 3+: Ingrain, Leech Seed, poison / Toxic, burn, Nightmare, Curse (Gen 1/2: ResidualPhase). */
   damageResiduals(battle, b) {
     const ctx = battle.ctx;
-    const gen = battle.generation;
     const v = viewOf(b);
     const alive = () => !b.isFainted() && b.isActive();
 
@@ -278,17 +279,8 @@ export default class EndTurnPhase extends Phase {
 
     if (alive() && b.hasTag(VOLATILE.SEEDED)) {
       const seeder = battle.field.battler(b.getTag(VOLATILE.SEEDED).sourceIndex);
-      if (seeder && !seeder.isFainted()) {
-        ctx.message('sappedBySeed', { pokemon: v });
-        const lost = ctx.damage(v, Math.max(1, Math.floor(b.maxHp / (gen === 1 ? 16 : 8))), { cause: 'leechSeed', source: viewOf(seeder) });
-        // pokeemerald BattleScript_LeechSeedTurnDrain: Liquid Ooze hurts the seeder instead.
-        if (b.hasAbility('LIQUID_OOZE')) {
-          ctx.message('suckedUpOoze');
-          ctx.damage(viewOf(seeder), lost, { cause: 'liquidOoze', source: v });
-        } else {
-          ctx.heal(viewOf(seeder), lost, { cause: 'leechSeed', source: v, silent: true });
-        }
-      }
+      // pokeemerald ENDTURN_LEECHSEED: only while the seeder is still in battle.
+      if (seeder && !seeder.isFainted()) drainLeechSeed(battle, b, seeder, Math.max(1, Math.floor(b.maxHp / 8)), { textFirst: true });
     }
 
     // Poison Heal (Gen 4): poison heals maxHP/8 instead (the Toxic counter still climbs).
@@ -300,20 +292,14 @@ export default class EndTurnPhase extends Phase {
         ctx.heal(v, Math.max(1, Math.floor(b.maxHp / 8)), { cause: 'ability', silent: true });
       }
     } else if (alive() && (b.status === STATUS.POISON || b.status === STATUS.TOXIC)) {
-      let dmg;
-      if (b.status === STATUS.TOXIC) {
-        b.summon.toxicCounter = Math.min(15, b.summon.toxicCounter + 1);
-        dmg = Mechanics.residualDamage('TOXIC', b.maxHp, battle.rules, b.summon.toxicCounter);
-      } else {
-        dmg = Mechanics.residualDamage('POISON', b.maxHp, battle.rules);
-      }
+      const dmg = statusDamage(battle, b);
       ctx.message('hurtByPoison', { pokemon: v });
       ctx.damage(v, dmg, { cause: 'poison' });
     }
 
     if (alive() && b.status === STATUS.BURN) {
       ctx.message('hurtByBurn', { pokemon: v });
-      const burn = Mechanics.residualDamage('BURN', b.maxHp, battle.rules);
+      const burn = statusDamage(battle, b);
       // Heatproof (Gen 4) halves it.
       ctx.damage(v, b.hasAbility('HEATPROOF') ? Math.max(1, Math.floor(burn / 2)) : burn, { cause: 'burn' });
     }
