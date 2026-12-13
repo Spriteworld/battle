@@ -380,11 +380,6 @@ export function hpColor(theme, ratio) {
   return theme.colors.hpLow;
 }
 
-/** Parse a CSS hex colour to 0xRRGGBB. */
-export function cssToNumber(css) {
-  return parseInt(String(css).replace('#', ''), 16);
-}
-
 function isPlainObject(v) {
   return v != null && typeof v === 'object' && !Array.isArray(v);
 }

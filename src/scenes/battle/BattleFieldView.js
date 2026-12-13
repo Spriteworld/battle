@@ -1,4 +1,3 @@
-import Phaser from 'phaser';
 import { arenaTextures, pokemonSprite, ballSprite } from './assets.js';
 import { footOrigin } from './spriteFeet.js';
 

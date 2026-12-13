@@ -12,7 +12,7 @@
  * @typedef {object} Step
  * @property {string} kind `text`, `sendOut`, `recall`, `faint`, `moveUse`, `hit`, `hp`, `status`, `stat`,
  *   `refresh`, `ability`, `exp`, `levelUp`, `throw`, `shake`, `breakFree`, `caught`, `blocked`, `boss`, `weather`,
- *   `sound`, `end`, `request`
+ *   `sound`, `end`, `request`, `damageNumber`
  */
 
 const NO_STEPS = () => [];
@@ -71,9 +71,13 @@ export const EVENT_STEPS = {
   'move:slot': NO_STEPS,
 
   // ── HP ──
-  damage: (e, view) => [hpStep(e, view)],
-  heal: (e, view) => (onFieldBattler(e, view) ? [hpStep(e, view)] : []),
-  'substitute:damage': e => [{ kind: 'hit', battlerIndex: e.battlerIndex, substitute: true, sound: SOUNDS.hit }],
+  // The HP lost or gained splashes its number on the Pokémon (or on its Substitute) as the HP bar moves.
+  damage: (e, view) => [...damageNumber(e), hpStep(e, view)],
+  heal: (e, view) => (onFieldBattler(e, view) ? [...damageNumber(e, 'heal'), hpStep(e, view)] : []),
+  'substitute:damage': e => [
+    { kind: 'hit', battlerIndex: e.battlerIndex, substitute: true, sound: SOUNDS.hit },
+    ...damageNumber({ ...e, cause: 'move' }),
+  ],
   'boss:segment-break': e => [{ kind: 'boss', battlerIndex: e.battlerIndex, segments: e.segments,
     shieldsLeft: e.shieldsLeft }],
   'raid:turn-limit': NO_STEPS,
@@ -155,6 +159,18 @@ export function stepsForEvent(event, view) {
 }
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
+
+/** `damage` causes that are an attack landing on its target (docs/Events.md); recoil, poison and the like aren't. */
+export const ATTACK_DAMAGE_CAUSES = new Set(['move', 'futureSight']);
+
+/**
+ * The number for HP lost or gained, or nothing when none was. Its style: 'heal', 'attack' for an attack's damage
+ * (the scene takes its crit and effectiveness from the `move:hit`) or 'plain' for any other damage.
+ */
+function damageNumber(e, style = ATTACK_DAMAGE_CAUSES.has(e.cause ?? 'move') ? 'attack' : 'plain') {
+  if (!(e.amount > 0)) return [];
+  return [{ kind: 'damageNumber', battlerIndex: e.battlerIndex, amount: e.amount, style }];
+}
 
 function hpStep(e, view) {
   const before = view.battlers[e.battlerIndex];

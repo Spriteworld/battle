@@ -4,7 +4,7 @@ import { outlinedTexture, placeIconOnInk } from '../ui/outlineTexture.js';
 import { addText, centreTextOn, inkWidth, capsInk, capsCentreY } from '../ui/UiText.js';
 import { hpColor } from '../ui/themes.js';
 import { genderMark, expRatio, BADGE } from '../battle/infoBox.js';
-import { drawHpBar, drawExpBar, drawStatusBadge, drawPokerusMark } from '../battle/unitFrame.js';
+import { drawExpBar, drawStatusBadge, drawPokerusMark } from '../battle/unitFrame.js';
 import { pokemonSprite, typeIcon, categoryIcon } from '../battle/assets.js';
 import { ppColor } from '../battle/labels.js';
 import { statRows, ivMax, natureName, NATURE_COLORS } from './monView.js';
@@ -277,15 +277,13 @@ export default class SummaryScreen extends Phaser.GameObjects.Container {
     const ivBarX = valueRight + 14;
     const on = (x, cy, str, style = 'window', opts = {}) => this._textOn(x, cy, str, style, { size, ...opts });
     for (const r of statRows(mon, this.generation)) {
-      // The row's line (text, nature mark, IV bar, IV) sits at the top of the row: HP's bar goes under it.
+      // The row's line: label, value, nature mark, IV bar and IV.
       const cy = y + Math.round(size / 2) + 1;
       const label = on(page.x, cy, r.label, r.mark ? 'window' : 'windowDim');
       if (r.mark) label.setColor(NATURE_COLORS[r.mark]);
       if (r.key === 'hp') {
-        // One HP row: current / max over a thin HP bar, then the HP IV like the other stats.
+        // HP shows current / max, then the HP IV like the other stats.
         on(valueRight, cy, `${Math.max(0, mon.hp)}/${mon.maxHp}`, 'window', { originX: 1 });
-        drawHpBar(g, { x: page.x, y: y + size + 2, width: valueRight - page.x, height: 3 },
-          mon.maxHp ? mon.hp / mon.maxHp : 0, theme);
       } else if (r.value != null) on(valueRight, cy, String(r.value), 'window', { originX: 1 });
       if (r.mark) on(valueRight + 3, cy, r.mark === 'up' ? '▲' : '▼', 'window', { size: size - 2, own: true }).setColor(NATURE_COLORS[r.mark]);
       if (r.iv != null) {

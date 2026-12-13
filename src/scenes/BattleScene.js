@@ -24,6 +24,7 @@ import FightMenu from './battle/FightMenu.js';
 import SideHud from './battle/SideHud.js';
 import WeatherView from './battle/WeatherView.js';
 import SideEffectsView from './battle/SideEffectsView.js';
+import DamageNumbers from './battle/DamageNumbers.js';
 import Tooltip from './ui/Tooltip.js';
 import { trayBalls, conditionChips, sideSlotEffects } from './battle/indicators.js';
 import { itemName } from '../engine/text/messages.js';
@@ -76,6 +77,10 @@ export default class BattleScene extends Phaser.Scene {
     this.fov = clampFov(data.fov);
     this._pendingFov = null;
     this.textDelay = data.textDelay === undefined ? 900 : data.textDelay;
+    /** Launch data `damageNumbers`: splash the HP lost and gained on the Pokémon (on unless `false`). */
+    this.showDamageNumbers = data.damageNumbers !== false;
+    /** The last `move:hit` on each battler: its damage number's crit and effectiveness. */
+    this._lastHit = {};
     /** Launch data `formatText`: the game's text placeholders (`{rival}`, `{player}`, …), or null. */
     this._formatText = typeof data.formatText === 'function' ? data.formatText : null;
     const b = data.battle;
@@ -309,7 +314,21 @@ export default class BattleScene extends Phaser.Scene {
       case 'moveUse': return field.lunge(step.battlerIndex);
       case 'hit':
         this._sound(step.sound);
+        if (!step.substitute) this._lastHit[step.battlerIndex] = { crit: step.crit, effectiveness: step.effectiveness };
         return field.hit(step.battlerIndex);
+      case 'damageNumber': {
+        // An attack's number takes its crit and effectiveness from the hit just before it.
+        let hit = {};
+        if (step.style === 'attack') {
+          hit = this._lastHit[step.battlerIndex] ?? {};
+          delete this._lastHit[step.battlerIndex];
+        }
+        if (this.showDamageNumbers) {
+          this.damageNumbers?.pop(step.battlerIndex, field.sprites[step.battlerIndex],
+            { amount: step.amount, style: step.style, ...hit });
+        }
+        return undefined; // the HP bar drains while it shows
+      }
       case 'hp': return info?.setHp(step.to, { maxHp: step.maxHp, instant: step.instant });
       case 'substitute': return field.substitute(step.battlerIndex, step.on);
       case 'status':
@@ -385,6 +404,7 @@ export default class BattleScene extends Phaser.Scene {
     this.tooltip = new Tooltip(this, { theme: this.theme, bounds: this.layout.full });
     this.weatherView = new WeatherView(this, this.layout, { theme: this.theme, tooltip: this.tooltip });
     this.sideFx = new SideEffectsView(this, this.layout, { theme: this.theme, speed: this.speed });
+    this.damageNumbers = new DamageNumbers(this, this.theme, { speed: this.speed });
     for (const [bi, spot] of Object.entries(this.layout.infos)) {
       this.infos[bi] = new BattleInfo(this, spot, { theme: this.theme, speed: this.speed, generation: this.generation,
         tooltip: this.tooltip });
@@ -658,6 +678,7 @@ export default class BattleScene extends Phaser.Scene {
     }
     this.layout = this._battleLayout();
     this.field.setLayout(this.layout);
+    this.damageNumbers?.clear(); // they were placed on the old layout's sprites
     this.tooltip.hide().setBounds(this.layout.full);
     this.weatherView.setLayout(this.layout);
     this.sideFx.setLayout(this.layout);
@@ -688,6 +709,7 @@ export default class BattleScene extends Phaser.Scene {
     this.tooltip?.setTheme(this.theme);
     this.weatherView?.setTheme(this.theme);
     this.sideFx?.setTheme(this.theme);
+    if (this.damageNumbers) this.damageNumbers.theme = this.theme;
     for (const m of [this.commandMenu, this.listMenu, this.yesNo]) m?.setTheme(this.theme);
     this.backButton?.setTheme(this.theme);
     this.party?.setTheme(this.theme);
@@ -698,5 +720,6 @@ export default class BattleScene extends Phaser.Scene {
     this._bgm?.stop();
     this.controls?.destroy();
     this.scale.off('resize', this._fit, this);
+    this.damageNumbers?.destroy();
   }
 }

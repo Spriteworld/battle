@@ -7,6 +7,7 @@ import { VOLUME_KEY } from './audio/volume.js';
 import { itemName } from '../engine/text/messages.js';
 import { getTheme } from './ui/themes.js';
 import { attachFakeSystems } from './testing/fakeScene.testUtil.js';
+import DamageNumbers from './battle/DamageNumbers.js';
 
 const configFor = id => configFromSetup(presetById(id));
 
@@ -105,7 +106,7 @@ const SCRIPT = [
     { type: 'ability:show', battlerIndex: 1, ability: 'RUN_AWAY' },
     { type: 'move:use', battlerIndex: 0, targets: [1], moveType: 'NORMAL' },
     { type: 'move:hit', battlerIndex: 0, target: 1, effectiveness: 2 },
-    { type: 'damage', battlerIndex: 1, hp: 6, maxHp: 12 },
+    { type: 'damage', battlerIndex: 1, amount: 6, hp: 6, maxHp: 12, cause: 'move' },
     { type: 'stat:change', battlerIndex: 1, stat: 'ATK', stage: -1, delta: -1 },
     { type: 'status:set', battlerIndex: 1, status: 'POISON' },
     { type: 'volatile:add', battlerIndex: 0, tag: 'SUBSTITUTE' },
@@ -689,6 +690,47 @@ describe('BattleScene', () => {
     press('KeyX'); // the only trainer: cancel means don't throw
     expect((await playOut(h)).result).toEqual({ outcome: 'win' });
     expect(driver.responses[2]).toEqual({ catches: [{ owner: 'a', item: null }] });
+  });
+
+  test('damage numbers: every HP change splashes its number, an attack\'s with the hit\'s crit and effectiveness', async () => {
+    const pop = jest.spyOn(DamageNumbers.prototype, 'pop');
+    const turn = [
+      { type: 'move:use', battlerIndex: 0, targets: [1], moveType: 'NORMAL' },
+      { type: 'move:hit', battlerIndex: 0, target: 1, crit: true, effectiveness: 2 },
+      { type: 'damage', battlerIndex: 1, amount: 7, hp: 5, maxHp: 12, cause: 'move' },
+      { type: 'damage', battlerIndex: 0, amount: 2, hp: 8, maxHp: 20, cause: 'recoil' },
+      { type: 'damage', battlerIndex: 1, amount: 1, hp: 4, maxHp: 12, cause: 'poison' },
+      { type: 'heal', battlerIndex: 1, amount: 3, hp: 7, maxHp: 12, cause: 'item' },
+    ];
+    const batches = [
+      { events: [
+        { type: 'battle:start', generation: 3, format: 'single', battleType: 'wild', layout: { player: 1, enemy: 1 }, sides: [] },
+        { type: 'switch:in', ...B },
+        { type: 'switch:in', ...A },
+        ...turn,
+        { type: 'battle:end', outcome: 'win' },
+      ], request: { kind: 'end', result: { outcome: 'win' } } },
+    ];
+    try {
+      const h = launch({ battle: scripted(batches, PARTY), speed: 4 });
+      let shown = null;
+      await h.clock.run({ until: () => { shown ??= h.scene.damageNumbers?.count(1) ? 1 : null; return finished(h.scene); } });
+      expect(pop.mock.calls.map(([bi, sprite, hit]) => [bi, sprite === h.scene.field.sprites[bi], hit])).toEqual([
+        [1, true, { amount: 7, style: 'attack', crit: true, effectiveness: 2 }],
+        [0, true, { amount: 2, style: 'plain' }], // the recoil: no crit or effectiveness of its own
+        [1, true, { amount: 1, style: 'plain' }],
+        [1, true, { amount: 3, style: 'heal' }],
+      ]);
+      expect(shown).toBe(1);
+
+      pop.mockClear();
+      const off = launch({ battle: scripted(batches, PARTY), speed: 4, damageNumbers: false });
+      await off.clock.run({ until: () => finished(off.scene) });
+      expect(off.scene.status.error).toBeNull();
+      expect(pop).not.toHaveBeenCalled();
+    } finally {
+      pop.mockRestore();
+    }
   });
 
   test('waits for the theme font when there is a document', async () => {

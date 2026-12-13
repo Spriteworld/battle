@@ -143,7 +143,7 @@ theme's skin textures are not loaded on a switch, so use a theme whose textures 
 windows show the fallback frame.
 
 **Other helpers:** `hpColor(theme, ratio)` gives the HP bar colour (green above 1/2, yellow above 1/5, red below,
-as in the main games). `cssToNumber('#f8d030')` converts a CSS colour to 0xRRGGBB.
+as in the main games).
 
 ## Text (`ui/UiText.js`)
 
@@ -367,6 +367,7 @@ These are built from the kit. Each one takes the theme and the scene's InputCont
 | `Pill` | a Graphics, text (`pill` style, 8 px), a Zone | a small rounded label `{ label, tone, tooltip }`. Its fill is `indicators.screen[tone]`, else `indicators.pill[tone]`, else neutral (`pillFill`); a light fill gets dark text (`pillTextOn`). Used for stat stages and volatiles, side conditions and the weather |
 | `SideHud` | Window (`tray` role), a Graphics for 7×7 pixel balls (`ballPixels`), a Zone per ball, Pills | one per side at `layout.huds[side]`: the party's Poké Ball tray (fine, statused, fainted, empty slot; hover for name, level, HP), then a chip per side condition (`L.SCRN 5`, `SPIKES ×2`, `WISH`). The player's runs left from above their boxes. The enemy's tray shows in trainer battles only, led by the trainer's name (`name` option, `setTrainerName`; `info` text), with the row above the enemy's boxes (`battleLayout(…, { trainer: true })`); a wild side's chips run right from under its boxes. At the start the tray slides in (`slideIn`). Depth 50 |
 | `WeatherView` | a Rectangle tint, a particle emitter, a Pill | the weather's tint (depth 40), its particles (depth 41; rain, sand, snow, hail, sun glints, fog, wind, from `fieldFx.js`) and a chip at `layout.weather` (top right) with the turns left |
+| `DamageNumbers` | a Text per number (theme font, own colours, dark outline) | `pop(battlerIndex, sprite, { amount, style, crit, effectiveness })` splashes HP lost or gained on its sprite: pops up, hangs, floats off as it fades. An attack's crit is bigger and red, super effective orange, not very effective grey; other damage plain white, a heal green with a + (`damageNumberLook`); numbers on one Pokémon fan out (`damageNumberSpot`). `clear()` removes them. Depth 52; see [Scene.md](Scene.md#damage-numbers) |
 | `SideEffectsView` | a Container per effect: Graphics, particles | Light Screen / Reflect as shimmering panels in front of their side's Pokémon (stepped when both are up), Safeguard as a glow at their feet, Mist as drifting haze, Spikes on the ground, Gen 1's screens and Mist around one Pokémon. `sync(view)` diffs by id (`side:1:REFLECT`, `battler:0:LIGHT_SCREEN`); effects fade in and out |
 
 `BattleInfo` also shows the battler's **type icons** on its name row, just left of the level (`typeIconSpots`, outlined
@@ -459,7 +460,7 @@ Things to keep:
 The parts without Phaser have unit tests next to them: `screen.test.js`, `themes.test.js`, `cursor.test.js`,
 `UiText.test.js` (style maths) and `InputController.test.js`. So do the pure battle helpers (`commandFlow`, `labels`,
 `infoBox`, `layout`, `indicators`, `fieldFx`), and the widgets under the fake scene systems (`BattleInfo`, `Pill`,
-`SideHud`, `WeatherView`, `SideEffectsView`, `Tooltip`; see Testing.md). Window, Menu, MessageBox and the battle widgets are covered in the browser by the Playwright
+`SideHud`, `WeatherView`, `SideEffectsView`, `DamageNumbers`, `Tooltip`; see Testing.md). Window, Menu, MessageBox and the battle widgets are covered in the browser by the Playwright
 tests in `e2e/`, and they can be tried on the dev page (`npm run dev`, with **Theme** to switch themes live).
 
 ## Known gaps

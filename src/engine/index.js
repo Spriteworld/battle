@@ -2,7 +2,6 @@
  * Headless battle engine entry. Nothing under src/engine/ may import phaser
  * (enforced by src/engine/noPhaser.test.js).
  */
-export const ENGINE_VERSION = '0.1.0';
 
 export { default as Battle } from './Battle.js';
 export { default as ScriptedBattle, firstChoice } from './ScriptedBattle.js';

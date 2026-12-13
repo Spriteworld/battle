@@ -17,6 +17,7 @@ this.scene.start(SCENE_KEY, {
   theme: 'light',                     // a theme key ('dark', 'light'), 'auto' (per generation), a theme object; omitted = 'dark'
   speed: 1,                           // animation, tween and text speed multiplier
   textDelay: 900,                     // ms a battle message stays before moving on (null = wait for a key)
+  damageNumbers: true,                // splash the HP lost and gained on the Pokémon (false = off)
   music: { battle: 'battle-trainer', won: 'battle-trainer-won' }, // or false; omitted = by battle type
   volume: { music: 0.6, sfx: 1 },     // omitted = the game registry's `volume`, followed live
   fov: 0,                             // field of view 0–10 (character's option): 0 = the 384×216 screen
@@ -135,6 +136,31 @@ up: [double](screenshots/double-midfight.png), [triple](screenshots/triple-midfi
 [triple](screenshots/triple-fov10.png), [sextuple](screenshots/sextuple-fov10.png).
 
 The same in the `dark` theme: [single](screenshots/single-dark.png), [double](screenshots/double-dark.png), [triple](screenshots/triple-dark.png), [horde](screenshots/horde-dark.png), [boss](screenshots/boss-dark.png), [raid](screenshots/raid-dark.png), [sextuple](screenshots/sextuple-dark.png); mid-fight: [double](screenshots/double-midfight-dark.png), [triple](screenshots/triple-midfight-dark.png), [horde](screenshots/horde-midfight-dark.png), [boss](screenshots/boss-midfight-dark.png), [raid](screenshots/raid-midfight-dark.png), [sextuple](screenshots/sextuple-midfight-dark.png); FOV 10: [single](screenshots/single-fov10-dark.png), [triple](screenshots/triple-fov10-dark.png), [sextuple](screenshots/sextuple-fov10-dark.png).
+
+## Damage numbers
+
+When a Pokémon on the field loses or gains HP, the amount pops up on it, hangs for a moment and floats off as it fades.
+The HP bar moves at the same time (`DamageNumbers`, `src/scenes/battle/DamageNumbers.js`).
+
+- **Which numbers:** every `damage` and `heal` event on a Pokémon on the field, and a hit on a Substitute
+  (`substitute:damage`, the doll's HP lost). A change of 0 HP shows nothing, and neither does a heal on a Pokémon in
+  the party (bag medicine used on the bench).
+- **Styles** (`damageNumberLook`; the step's `style`):
+  - `attack`: damage whose cause is an attack landing (`move`, `futureSight`; `eventSteps.ATTACK_DAMAGE_CAUSES`) and
+    a Substitute hit. White with a dark outline; a critical hit is bigger and red, a super-effective hit orange and a
+    not-very-effective hit grey. The crit and effectiveness come from the `move:hit` before the damage: the scene keeps
+    the last hit on each battler.
+  - `plain`: any other damage (recoil, poison, burn, weather, confusion, Leech Seed …). White and a little smaller.
+  - `heal`: green with a +, the size of `plain`.
+
+  The colours are the same in every theme (`DAMAGE_NUMBER_COLORS`), since the number sits on the arena and not in a
+  window.
+- **Multi-hit moves:** each hit gets its own number. Numbers still showing on the same Pokémon fan out
+  (`damageNumberSpot`) instead of stacking.
+- **Steps:** the event becomes a `damageNumber` step (`battlerIndex, amount, style`) before its `hp` step. That step
+  doesn't wait, so the number and the HP bar move together. `speed` scales the animation. A FOV change clears the numbers still showing.
+- **Depth 52:** over the sprites and info boxes (50), under the ability bar (55), the message box and the menus.
+- **Off:** launch data `damageNumbers: false`.
 
 ## Field indicators
 

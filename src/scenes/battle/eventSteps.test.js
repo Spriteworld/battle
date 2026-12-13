@@ -1,6 +1,6 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { EVENT_STEPS, stepsForEvent } from './eventSteps.js';
+import { EVENT_STEPS, stepsForEvent, ATTACK_DAMAGE_CAUSES } from './eventSteps.js';
 import { createView, applyEvent, activeBattlers } from './viewState.js';
 import { playPreset } from './playthrough.testUtil.js';
 
@@ -347,5 +347,72 @@ describe('applyEvent (single events)', () => {
     expect(view.battlers[0]).toBeUndefined();
     applyEvent(view, { type: 'switch:shift', battlerIndex: 0, from: 4, slot: 0 });
     expect(view.battlers[0]).toBeUndefined();
+  });
+});
+
+describe('damage numbers', () => {
+  const view = () => {
+    const v = createView();
+    applyEvent(v, { type: 'switch:in', battlerIndex: 1, side: 1, slot: 0, partyIndex: 0, name: 'POOCHYENA', species: 261,
+      level: 3, hp: 12, maxHp: 12 });
+    return v;
+  };
+  const kinds = steps => steps.map(s => s.kind);
+
+  test('an attack\'s damage splashes its number, then drains the HP bar', () => {
+    const steps = stepsForEvent({ type: 'damage', battlerIndex: 1, amount: 5, hp: 7, maxHp: 12, cause: 'move' }, view());
+    expect(kinds(steps)).toEqual(['damageNumber', 'hp']);
+    expect(steps[0]).toMatchObject({ battlerIndex: 1, amount: 5, style: 'attack' });
+  });
+
+  test('Future Sight landing counts as an attack', () => {
+    expect(ATTACK_DAMAGE_CAUSES.has('futureSight')).toBe(true);
+    const steps = stepsForEvent({ type: 'damage', battlerIndex: 1, amount: 9, hp: 3, maxHp: 12, cause: 'futureSight' },
+      view());
+    expect(kinds(steps)).toEqual(['damageNumber', 'hp']);
+    expect(steps[0].style).toBe('attack');
+  });
+
+  test.each(['poison', 'burn', 'recoil', 'weather', 'confusion', 'leechSeed'])('a plain number for %s damage', (cause) => {
+    const steps = stepsForEvent({ type: 'damage', battlerIndex: 1, amount: 1, hp: 11, maxHp: 12, cause }, view());
+    expect(kinds(steps)).toEqual(['damageNumber', 'hp']);
+    expect(steps[0]).toMatchObject({ battlerIndex: 1, amount: 1, style: 'plain' });
+  });
+
+  test.each(['move', 'drain', 'item', 'ability'])('a heal number for a %s heal, then the HP bar fills', (cause) => {
+    const v = view();
+    v.battlers[1].hp = 4;
+    const steps = stepsForEvent({ type: 'heal', battlerIndex: 1, amount: 6, hp: 10, maxHp: 12, cause }, v);
+    expect(kinds(steps)).toEqual(['damageNumber', 'hp']);
+    expect(steps[0]).toMatchObject({ battlerIndex: 1, amount: 6, style: 'heal' });
+  });
+
+  test('no number for a heal that gained nothing, or one on a Pokémon in the party', () => {
+    expect(kinds(stepsForEvent({ type: 'heal', battlerIndex: 1, amount: 0, hp: 12, maxHp: 12 }, view()))).toEqual(['hp']);
+    expect(stepsForEvent({ type: 'heal', battlerIndex: 3, amount: 5, hp: 9, maxHp: 12, cause: 'item', side: 1,
+      partyIndex: 2 }, view())).toEqual([]);
+  });
+
+  test('no number when the attack took no HP', () => {
+    const steps = stepsForEvent({ type: 'damage', battlerIndex: 1, amount: 0, hp: 12, maxHp: 12, cause: 'move' }, view());
+    expect(kinds(steps)).toEqual(['hp']);
+  });
+
+  test('a hit on a Substitute shows the damage the doll took', () => {
+    const steps = stepsForEvent({ type: 'substitute:damage', battlerIndex: 1, amount: 4, hp: 2 }, view());
+    expect(kinds(steps)).toEqual(['hit', 'damageNumber']);
+    expect(steps[1]).toMatchObject({ amount: 4, style: 'attack' });
+  });
+
+  test('a played battle: one number per attack that took HP, each after the hit it belongs to', () => {
+    const { events, steps } = play('wild-gen3');
+    const attacks = events.filter(e => e.type === 'damage' && ATTACK_DAMAGE_CAUSES.has(e.cause) && e.amount > 0);
+    const numbers = steps.filter(s => s.kind === 'damageNumber' && s.style === 'attack');
+    expect(attacks.length).toBeGreaterThan(0);
+    expect(numbers.map(s => s.amount)).toEqual(attacks.map(e => e.amount));
+    for (const n of numbers) {
+      const before = steps.slice(0, steps.indexOf(n)).reverse().find(s => s.kind === 'hit');
+      expect(before.battlerIndex).toBe(n.battlerIndex);
+    }
   });
 });

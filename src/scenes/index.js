@@ -19,7 +19,7 @@ export {
 } from './ui/screen.js';
 export {
   registerTheme, getTheme, themeKeys, themeForGeneration, resolveTheme, mergeTheme, skinWindow, windowStyle,
-  themeTextures, hpColor, infoSelectedFill, cssToNumber, DEFAULT_THEME,
+  themeTextures, hpColor, infoSelectedFill, DEFAULT_THEME,
 } from './ui/themes.js';
 export { resolveVolume, DEFAULT_VOLUME, VOLUME_KEY } from './audio/volume.js';
 export {

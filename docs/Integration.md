@@ -295,6 +295,7 @@ this.scene.start(SCENE_KEY, {          // 'BattleScenePR'
   assets: { basePath: '/', background: 'field' },
   theme: 'auto',                       // per generation; or a key / theme object / { extends, windowSkin }
   speed: 1, textDelay: 900,
+  damageNumbers: true,                 // the HP lost and gained, splashed on the Pokémon (Scene.md); false = off
   music: undefined,                    // by battle type; an object or false overrides
   volume: undefined,                   // undefined = game.registry VOLUME_KEY, live
   fov: store.state.game.fov,           // character's FOV option (0–10): spreads the field on a big canvas

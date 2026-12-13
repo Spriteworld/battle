@@ -258,9 +258,6 @@ export function applyEvent(view, event) {
   return view;
 }
 
-/** Event types the view tracks. */
-export const VIEW_EVENT_TYPES = Object.keys(REDUCERS);
-
 /**
  * Battlers on the field, in field order.
  *
