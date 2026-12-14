@@ -45,18 +45,16 @@ export default class PartyScreen extends Phaser.GameObjects.Container {
    * @param {number} [opts.generation]
    * @param {string} [opts.basePath] asset root for icons and sprites not loaded yet
    * @param {boolean} [opts.shade] dim what is under the screen (the battle)
-   * @param {string} [opts.summaryHint] the summary's hint line
    * @param {boolean} [opts.add] add to the scene (false: the caller adds it to a container)
    */
   constructor(scene, { theme, input = null, screen = null, rect = null, generation = 3, basePath = '/', shade = true,
-    summaryHint, add = true }) {
+    add = true }) {
     super(scene, 0, 0);
     this._theme = theme;
     this._input = input;
     this.generation = generation;
     this._basePath = basePath;
     this._shadeOn = shade;
-    this._summaryHint = summaryHint;
     this._fixedRect = rect;
     this._party = [];
     this._index = 0;
@@ -418,8 +416,7 @@ export default class PartyScreen extends Phaser.GameObjects.Container {
     scene.children?.remove?.(this._menu);
     this._menu.setVisible(false);
     this.add(this._menu);
-    this._summary = new SummaryScreen(scene, this._rect, { theme, generation: this.generation, basePath: this._basePath,
-      ...(this._summaryHint ? { hint: this._summaryHint } : {}) });
+    this._summary = new SummaryScreen(scene, this._rect, { theme, generation: this.generation, basePath: this._basePath });
     this.add(this._summary);
     this._refresh();
     if (this.mode === 'menu') this._menu.setItems(this._opts.menu, this._menu.index).setVisible(true);

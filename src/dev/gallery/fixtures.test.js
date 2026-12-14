@@ -34,7 +34,9 @@ describe('galleryParty', () => {
     expect(lead.level).toBe(100);
     expect(tyranitar.level).toBe(1);
     expect(tyranitar.moves).toHaveLength(3);
-    expect([lead.otId, lead.ball, lead.shiny]).toEqual(['00042', 'GREAT BALL', false]);
+    expect([lead.otId, lead.ball, lead.shiny]).toEqual(['00042', 'great_ball', false]);
+    expect(lead).toMatchObject({ otName: 'RED', metLevel: 5, metLocation: 'ROUTE 102' });
+    expect(lead.evs).toMatchObject({ hp: 4, spAttack: 252, speed: 252 });
     expect([tyranitar.otId, tyranitar.ball]).toEqual([null, null]);
   });
 

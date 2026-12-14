@@ -240,21 +240,23 @@ describe('SummaryScreen', () => {
     return { ...f, s: new SummaryScreen(f.scene, { x: 0, y: 0, width: 384, height: 216 }, { theme }) };
   };
 
-  test('opens on MOVES and pages with left / right (wrapping)', () => {
+  test('opens on INFO and pages with left / right (wrapping)', () => {
     const { s } = make();
     s.open(party, 0);
     expect(s.visible).toBe(true);
-    expect(textsIn(s)).toEqual(expect.arrayContaining(['MON0', 'MOVES', 'STATS', 'INFO', 'POUND', 'PP 35/35', 'POWER 40', 'ACC 100']));
+    expect(s.page).toBe('info');
+    expect(textsIn(s)).toEqual(expect.arrayContaining(['MON0', 'No.252', 'INFO', 'STATS', 'MOVES', 'SPECIES', 'TREECKO',
+      'ABILITY', 'OVERGROW', 'Ups GRASS moves in a pinch.', 'TRAINER MEMO', 'ADAMANT nature.']));
     s.handle('right');
     expect(s.page).toBe('stats');
     expect(textsIn(s)).toEqual(expect.arrayContaining(['ATTACK', '11', 'EXP. POINTS', '120', 'NEXT LV.', '80']));
     s.handle('right');
-    expect(s.page).toBe('info');
-    expect(textsIn(s)).toEqual(expect.arrayContaining(['SPECIES', 'TREECKO', 'NATURE', 'ADAMANT', 'ABILITY']));
-    s.handle('right');
     expect(s.page).toBe('moves');
-    s.handle('left');
+    expect(textsIn(s)).toEqual(expect.arrayContaining(['POUND', 'PP 35/35', 'POWER 40', 'ACC 100']));
+    s.handle('right');
     expect(s.page).toBe('info');
+    s.handle('left');
+    expect(s.page).toBe('moves');
   });
 
   test('up / down skip empty slots and wrap; INFO shows host rows and Pokérus', () => {
@@ -269,13 +271,70 @@ describe('SummaryScreen', () => {
     expect(s.index).toBe(2);
   });
 
-  test('INFO shows the ID No. and BALL rows when the mon view has them', () => {
+  test('INFO shows OT/ with the name and ID No., and the trainer memo with where it was met', () => {
     const { s } = make();
-    s.open([monView(0, { otId: '00042', ball: 'GREAT BALL' }), monView(1)], 0, { page: 'info' });
-    expect(textsIn(s)).toEqual(expect.arrayContaining(['ID No.', '00042', 'BALL', 'GREAT BALL']));
+    const met = { otId: '00042', otName: 'Red', metLevel: 5, metLocation: 'ROUTE 1' };
+    s.open([monView(0, met), monView(1)], 0, { page: 'info' });
+    expect(textsIn(s)).toEqual(expect.arrayContaining(['OT/', 'RED', 'ID No.00042', 'ADAMANT nature,\nmet at Lv5,\nROUTE 1.']));
     s.handle('down');
-    expect(textsIn(s)).not.toContain('ID No.');
-    expect(textsIn(s)).not.toContain('BALL');
+    expect(textsIn(s)).not.toContain('OT/');
+    expect(textsIn(s)).toContain('ADAMANT nature.');
+  });
+
+  test('the left column shows the ball it was caught in, loading its icon', () => {
+    const { s, loaded, scene } = make({ textures: k => !k.startsWith('ball-great') });
+    s.open([monView(0, { ball: 'great_ball' }), monView(1)], 0);
+    expect(loaded.map(l => l.key)).toContain('ball-great');
+    scene.textures.exists = () => true;
+    scene.load.emit('filecomplete-image-ball-great');
+    expect(images(s)).toContain('ball-great');
+    s.handle('down');
+    expect(images(s)).not.toContain('ball-great');
+  });
+
+  test('STATS: confirm cycles the stats, IVs and EVs, each with the right hint', () => {
+    const { s } = make();
+    s.open([monView(0)], 0, { page: 'stats' });
+    expect(s.statView).toBe('stat');
+    expect(textsIn(s)).toEqual(expect.arrayContaining(['STATS', 'IVs', 'EVs', '20/20', '13', '◄► PAGE   ▲▼ POKéMON   Z IV/EV   X BACK']));
+    expect(s.handle('confirm')).toBe(true);
+    expect(s.statView).toBe('iv');
+    expect(textsIn(s)).toEqual(expect.arrayContaining(['31', '20', '15']));
+    expect(textsIn(s)).not.toContain('20/20');
+    s.handle('confirm');
+    expect(s.statView).toBe('ev');
+    expect(textsIn(s)).toEqual(expect.arrayContaining(['4', '255', '252']));
+    s.handle('confirm');
+    expect(s.statView).toBe('stat');
+  });
+
+  test('MOVES: confirm picks a move, ▲▼ move the pick and its description fills the message box', () => {
+    const { s } = make();
+    s.open([monView(0), monView(1)], 0, { page: 'moves' });
+    expect(s.moveCursor).toBeNull();
+    expect(textsIn(s)).toContain('◄► PAGE   ▲▼ POKéMON   Z DETAILS   X BACK');
+    s.handle('confirm');
+    expect(s.moveCursor).toBe(0);
+    expect(textsIn(s)).toContain('Pounds the foe with forelegs or tail.');
+    s.handle('down');
+    expect(s.moveCursor).toBe(1);
+    expect(textsIn(s)).toContain('Frightens the foe with a leer to lower DEFENSE.');
+    s.handle('down');
+    expect(s.moveCursor).toBe(0);
+    // While a move is picked, left / right and up / down don't leave it; cancel puts it down without closing.
+    s.handle('right');
+    expect([s.page, s.index]).toEqual(['moves', 0]);
+    s.handle('cancel');
+    expect(s.moveCursor).toBeNull();
+    expect(s.visible).toBe(true);
+    expect(textsIn(s)).toContain('◄► PAGE   ▲▼ POKéMON   Z DETAILS   X BACK');
+  });
+
+  test('MOVES: confirm does nothing for a Pokémon with no moves', () => {
+    const { s } = make();
+    s.open([monView(0, { moves: [] })], 0, { page: 'moves' });
+    expect(s.handle('confirm')).toBe(true);
+    expect(s.moveCursor).toBeNull();
   });
 
   test('STATS keeps the EXP rows at the level cap, with NEXT LV. 0', () => {

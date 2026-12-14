@@ -14,7 +14,7 @@ the same code.
 | `src/scenes/battle/unitFrame.js` | The unit-frame drawing shared by `BattleInfo` and `MonCard`: `drawHpBar`, `drawExpBar`, `drawStatusBadge` (returns the badge with its `width`), `drawPokerusMark` (the PKRS pill or the cured face; `POKERUS_MARK`). |
 | `src/scenes/party/MonCard.js` | One party card: a unit frame (info window, name, gender, level, HP bar and numbers, status badge) with the Pokémon's icon, aimed at `ICON_ART_SCALE` (1.35×) its box (`cardLayout`'s `icon.art`; the 68×56 icons' clear margins absorb it) but drawn at a whole number of canvas pixels per icon pixel (`iconScale`: the nearest to that size that fits the card's height, at least 1; the card reads the camera zoom times its containers' scale), so the pixel art stays even (2× in the battle at 1920×1080, 1× in character's pause menu), and its shiny icon (`pokemon/icons/shiny/<id>.png`) plus a ★ in the card's top-left corner when `shiny`. No Pokérus mark (only the summary shows it). |
 | `src/scenes/party/MonDetailPane.js` | The detail pane: name, gender (★ when shiny), level, types, item, HP, stats (value, nature ▲▼, IV bar), moves with PP, ability and nature. |
-| `src/scenes/party/SummaryScreen.js` | The summary: MOVES / STATS / INFO pages for one Pokémon; ◄► change page, ▲▼ change Pokémon. |
+| `src/scenes/party/SummaryScreen.js` | The summary: INFO / STATS / MOVES pages for one Pokémon, as the Emerald expansion and PokeRogue lay them out; ◄► change page, ▲▼ change Pokémon, confirm cycles STATS' IV / EV views or picks a move for its description. |
 | `src/scenes/party/PartyScreen.js` | The party screen: the six cards in a column, the detail pane, the prompt, the action sub-menu (SHIFT / SUMMARY / CANCEL in battle, SWITCH / SUMMARY / CANCEL in the pause menu), swapping and the summary. |
 | `src/scenes/party/textureLoader.js` | `ensureTexture(scene, {key, path}, done)`: a texture now or after a lazy load (party icons and front sprites that the scene has not loaded). |
 
@@ -31,23 +31,46 @@ Plain data; both projects build it. Missing optional fields hide their row.
   exp, expLevel, expNext,                       // optional: the EXP bar and STATS' EXP rows (expNext = expLevel, or null, at the cap: NEXT LV. 0)
   stats: { attack, defense, spAttack, spDefense, speed },   // optional (Gen 1 may give `special`)
   ivs: { hp, attack, defense, spAttack, spDefense, speed }, // optional; ivMax 15 (Gen 1/2) or 31
+  evs: { hp, attack, defense, spAttack, spDefense, speed }, // optional: STATS' EV view; evMax 65535 (Gen 1/2, `special`) or 255
   nature: 'ADAMANT' | null, ability: 'OVERGROW' | null, item: 'ORAN BERRY' | null,   // display text
-  moves: [{ name: 'POUND', type: 'NORMAL', category: 'physical', power: 40, accuracy: 100, pp: 35, maxPp: 35 }],
+  abilityDescription: 'Ups GRASS moves in a pinch.',  // optional: under the ability on INFO (data's abilityDescription)
+  moves: [{ name: 'POUND', type: 'NORMAL', category: 'physical', power: 40, accuracy: 100, pp: 35, maxPp: 35,
+    description: 'Pounds the foe with forelegs or tail.' }],   // description: shown when the move is picked
   selectable: true,                              // battle only: false dims the card (fainted / in battle)
   pokerus: 'infected' | 'cured' | null,
   speciesName: 'TREECKO',                        // optional: the summary's SPECIES row
-  otId: '00042', ball: 'POKé BALL',              // optional: the INFO page's ID No. and BALL (otIdText, itemText)
+  otId: '00042', otName: 'RED',                  // optional: the INFO page's OT/ line (otIdText)
+  ball: 'great_ball',                            // optional: the ball's item id, its icon in the left column
+  metLevel: 5, metLocation: 'ROUTE 1',           // optional: the trainer memo (trainerMemo)
   info: [{ label: 'HEIGHT', value: '0.5 m' }],   // optional: extra INFO page rows after the standard ones
 }
 ```
 
 Both projects fill the same fields from the same stored Pokémon, so the summary shows the same rows in the battle and
-in the pause menu. The INFO page lists SPECIES, TYPE, NATURE, ABILITY, ITEM, POKéRUS, ID No. and BALL, each when its
-field is set. The STATS page lists the stats, IVs and EXP. At the level cap the EXP rows still show, with NEXT LV. 0.
+in the pause menu. The pages follow the Emerald expansion's summary (INFO, SKILLS, BATTLE MOVES) and PokeRogue's
+(PROFILE, STATS, MOVES), and the summary opens on INFO:
+
+- **INFO**: `OT/` with the OT's name (blue) and `ID No.` on the right; SPECIES; ABILITY with its description under
+  it; the TRAINER MEMO in the expansion's words (`trainerMemo`: "ADAMANT nature,\nmet at Lv5,\nROUTE 1.", "… met
+  somewhere at Lv5." without a place, "ADAMANT nature." without a met level; Gen 1/2 have no nature); POKéRUS; then
+  the `info` rows. Type, item and ball are in the left column, the nature in the memo.
+- **STATS**: the stats with the nature's ▲ / ▼ (label coloured too), then EXP. POINTS and NEXT LV. (still shown at
+  the level cap, with 0) and the EXP bar. Confirm cycles the view, named at the top right: STATS → IVs → EVs (the
+  expansion's `P_SUMMARY_SCREEN_IV_EV_INFO`). The IV and EV views show the number and a bar against `ivMax` /
+  `evMax`; a maxed one is gold.
+- **MOVES**: per move, type, name and PP (coloured by `ppColor`), then category, POWER and ACC. Confirm picks the
+  first move (as PokeRogue's move cursor does): ▲ / ▼ move the pick, the message box shows its description instead
+  of the hint, cancel puts it down. ◄ / ► do nothing while a move is picked.
+
+The message box's hint follows the page (`SummaryScreen.hint`): `◄► PAGE   ▲▼ POKéMON   X BACK`, with `Z IV/EV` on
+STATS and `Z DETAILS` on MOVES, and `▲▼ MOVE   X BACK` while a move is picked.
 
 - **battle-pr**: `battlerToMonView(view, generation)` maps a `Battle.getState()` party entry. `Battler.view()`
   now carries `stats`, `ivs`, `nature`, `ability`, `item`, `pokerus` (data's `pokerusState` of `spec.pokerus`;
-  null in Gen 1), `otId` and `ball` (the stored Pokémon's `tid`, or `ot.tid`, and `ball`; null without), and its moves carry `category`, `power` and `accuracy`. The goldens only print `name L hp/maxHp` for `switch:in`, so they are unchanged.
+  null in Gen 1), `otId` and `ball` (the stored Pokémon's `tid`, or `ot.tid`, and `ball`; null without), `evs`
+  (`evSpec()`), `otName`, `metLevel` and `metLocation` (from the stored Pokémon; null without), and its moves carry
+  `category`, `power` and `accuracy`; `battlerToMonView` adds the ability's description and each move's
+  (`moveDetails`). The goldens only print `name L hp/maxHp` for `switch:in`, so they are unchanged.
 - **character**: `src/objects/menus/monViewAdapter.js` maps a stored Pokémon (data `StoredMon`) with the world's
   generation (`monStats`, `movePp`, `abilityName` …).
 
@@ -74,23 +97,23 @@ a bigger FOV screen) and character's menu (a 400×300 rect drawn at scale 2 in i
 ```
 
 The summary (`summaryLayout(rect)`) uses the same frame, so switching to it moves nothing: the left column (front
-sprite, name, level, types, status, item) sits exactly where the cards' column is, the page's window (tab bar
-MOVES / STATS / INFO, then the page) exactly where the detail pane is, and its hint (`◄► PAGE   ▲▼ POKéMON`) in the
+sprite, name, level, dex number, ball, types, status, item) sits exactly where the cards' column is, the page's
+window (tab bar INFO / STATS / MOVES, then the page) exactly where the detail pane is, and its hint in the
 message box at the prompt's place and size (`PARTY_METRICS.promptSize`). It has no backdrop of its own, like the
 list; `PartyScreen` hides the cards, pane and prompt under it. The cards' column is as tall as the pane: the pixels
 six whole card heights leave over widen the first gaps by one each.
 
 ```
 ┌──────────────┐┌─────────────────────────────┐
-│ NAME ♂   Lv7 ││ MOVES │ STATS │ INFO         │
-│              ││ [GR] POUND          PP 35/35 │
-│   sprite     ││ [PH] POWER 40       ACC 100  │
-│              ││ …                            │
+│ NAME ♂   Lv7 ││ INFO │ STATS │ MOVES         │
+│ No.252   (o) ││ OT/RED            ID No.00042│
+│   sprite     ││ SPECIES   TREECKO            │
+│              ││ ABILITY   OVERGROW  …memo    │
 │ [GR] PSN PKRS││                              │
 │ ITEM  NONE   ││                              │
 └──────────────┘└─────────────────────────────┘
 ┌──────────────────────────────────────────────┐
-│ ◄► PAGE   ▲▼ POKéMON                         │
+│ ◄► PAGE   ▲▼ POKéMON   X BACK                │
 └──────────────────────────────────────────────┘
 ```
 
@@ -107,7 +130,7 @@ centred on it:
 - **Texts are centred on their caps' ink** with `centreTextOn` (`ui/UiText.js`), which keeps the half pixel the
   floor would drop. Marks with their own shape (♂ ♀, ★, ▲ ▼, the empty move's `-`) centre on their own ink.
 - **Bars are centred on the line** too: the card's HP bar on `barRow` (the HP label sits on it), the pane's HP bar
-  and IV bars, the summary's IV bars. Status badges and the Pokérus pill centre their label on the badge.
+  and IV bars, the summary's IV and EV bars. Status badges and the Pokérus pill centre their label on the badge.
 - **The level has a fixed slot.** It is left-aligned where `LEVEL_SLOT_TEXT` (`'Lv100'`, `partyLayout.js`) would
   start if right-aligned to the slot's edge, so `Lv5`, `Lv50` and `Lv100` start at the same x and the type icons
   before it never move.
@@ -206,9 +229,12 @@ Diglett ♂, shiny Wailord ♀, Magnemite, Steelix ♂, shiny Natu ♀, Rayquaza
 [dark](screenshots/summary-large-shiny-dark.png), [dark](screenshots/summary-small-shiny-dark.png)).
 Four moves with the PP colours (team `moves`: Gardevoir at 0, 2, 9 and full PP, holding Leftovers; a level-1
 Tyranitar with three moves): the [list](screenshots/party-moves.png) ([dark](screenshots/party-moves-dark.png)) and
-the summary's [MOVES](screenshots/summary-moves-page.png) · [STATS](screenshots/summary-stats-page.png) ·
-[INFO](screenshots/summary-info-page.png) pages ([dark](screenshots/summary-moves-page-dark.png),
-[dark](screenshots/summary-stats-page-dark.png), [dark](screenshots/summary-info-page-dark.png)). In character's
+the summary's [INFO](screenshots/summary-info-page.png) · [STATS](screenshots/summary-stats-page.png) ·
+[MOVES](screenshots/summary-moves-page.png) pages ([dark](screenshots/summary-info-page-dark.png),
+[dark](screenshots/summary-stats-page-dark.png), [dark](screenshots/summary-moves-page-dark.png)), STATS'
+[IV](screenshots/summary-stats-iv.png) · [EV](screenshots/summary-stats-ev.png) views and a
+[picked move](screenshots/summary-moves-detail.png) ([dark](screenshots/summary-stats-iv-dark.png),
+[dark](screenshots/summary-stats-ev-dark.png), [dark](screenshots/summary-moves-detail-dark.png)). In character's
 400×300 party rect: [list](screenshots/party-character.png) · [summary](screenshots/summary-character.png)
 ([dark](screenshots/party-character-dark.png), [dark](screenshots/summary-character-dark.png)).
 A preview of the cards with front battle sprites in place of the icons (the test swaps the textures; the game still

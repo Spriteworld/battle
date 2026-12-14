@@ -15,6 +15,8 @@ export const test = e2e.extend({
       open: state => openGallery(page, { ...state, theme }),
       /** Show another state (merged over the current one). */
       show: state => showGallery(page, state),
+      /** Send a UI action (confirm, cancel, up …) and wait for it to draw. */
+      handle: action => page.evaluate(a => window.__gallery.handle(a), action),
       /** Save the canvas as `name`. */
       shot: name => page.locator('canvas').screenshot({ path: `${OUT}/${name}${suffix}.png` }),
     });

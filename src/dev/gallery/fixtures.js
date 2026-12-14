@@ -20,7 +20,8 @@ const team = rows => rows.map(([name, level, move, extra = '']) => `${name}\nLev
  * - `status`: status badges and Pokérus marks: an infected lead with no status (the PKRS pill in the status slot),
  *   PAR + infected (both pills), PSN + cured (the face after the badge), BRN, SLP + cured and a fainted Slakoth.
  * - `moves`: up to four moves of mixed types and categories, a level 100 and a level 1, a held item; the lead's PP
- *   run from empty to full (`PP_LEFT`), for the PP colours, and it has an OT ID and a ball (`SPEC_EXTRA`).
+ *   run from empty to full (`PP_LEFT`), for the PP colours, and it has EVs, an OT name and ID, a ball and where it
+ *   was met (`SPEC_EXTRA`), for the INFO page's OT/ line and trainer memo.
  */
 export const GALLERY_TEAMS = Object.freeze({
   sizes: team([
@@ -33,15 +34,17 @@ export const GALLERY_TEAMS = Object.freeze({
     ['Spheal (M)', 11, '- Powder Snow', 'Status: slp\nPokerus: Cured'], ['Slakoth (F)', 7, '- Scratch', 'HP: 0'],
   ]),
   moves: team([
-    ['Gardevoir (F) @ Leftovers', 100, '- Psychic\n- Thunderbolt\n- Calm Mind\n- Shadow Ball'],
+    ['Gardevoir (F) @ Leftovers', 100, '- Psychic\n- Thunderbolt\n- Calm Mind\n- Shadow Ball', 'EVs: 4 HP / 252 SpA / 252 Spe'],
     ['Salamence (M)', 55, '- Dragon Claw\n- Flamethrower\n- Aerial Ace\n- Earthquake'],
     ['Gengar (M)', 42, '- Shadow Punch\n- Sludge Bomb\n- Hypnosis\n- Dream Eater'],
     ['Tyranitar (F)', 1, '- Crunch\n- Rock Slide\n- Dragon Dance'],
   ]),
 });
 
-/** Stored-Pokémon fields the Showdown text can't carry (the INFO page's ID No. and BALL), by team and party position. */
-const SPEC_EXTRA = Object.freeze({ moves: { 0: { tid: 42, ball: 'GREAT_BALL' } } });
+/** Stored-Pokémon fields the Showdown text can't carry (OT, ball, met level and place), by team and party position. */
+const SPEC_EXTRA = Object.freeze({
+  moves: { 0: { tid: 42, otName: 'RED', ball: 'GREAT_BALL', metLevel: 5, metLocation: 'ROUTE 102' } },
+});
 
 /** PP left per move, by team and party position (the rest are full). */
 const PP_LEFT = Object.freeze({ moves: { 0: [0, 2, 9, 20] } });

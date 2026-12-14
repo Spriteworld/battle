@@ -1,4 +1,6 @@
-import { natureEffect, ivMax, natureName, statRows, battlerToMonView, otIdText, itemText, STAT_LABELS } from './monView.js';
+import {
+  natureEffect, ivMax, evMax, natureName, statRows, battlerToMonView, otIdText, trainerMemo, STAT_LABELS,
+} from './monView.js';
 
 describe('natureEffect', () => {
   test('gives the raised and lowered stat fields', () => {
@@ -18,6 +20,10 @@ describe('ivMax / natureName', () => {
     expect([ivMax(1), ivMax(2), ivMax(3), ivMax()]).toEqual([15, 15, 31, 31]);
   });
 
+  test('Gen 1/2 stat exp tops out at 65535, later EVs at 255', () => {
+    expect([evMax(1), evMax(2), evMax(3), evMax()]).toEqual([65535, 65535, 255, 255]);
+  });
+
   test('upper-cases a nature', () => {
     expect([natureName('bold'), natureName(null)]).toEqual(['BOLD', null]);
   });
@@ -25,12 +31,14 @@ describe('ivMax / natureName', () => {
 
 describe('statRows', () => {
   const mon = { maxHp: 40, nature: 'ADAMANT', stats: { attack: 20, defense: 15, spAttack: 10, spDefense: 12, speed: 18 },
-    ivs: { hp: 31, attack: 30, defense: 1, spAttack: 2, spDefense: 3, speed: 4 } };
+    ivs: { hp: 31, attack: 30, defense: 1, spAttack: 2, spDefense: 3, speed: 4 },
+    evs: { hp: 252, attack: 6, defense: 0, spAttack: 0, spDefense: 0, speed: 252 } };
 
   test('lists HP and the five stats with values, IVs and nature marks', () => {
     const rows = statRows(mon, 3);
     expect(rows.map(r => r.key)).toEqual(['hp', 'attack', 'defense', 'spAttack', 'spDefense', 'speed']);
-    expect(rows[0]).toEqual({ key: 'hp', label: STAT_LABELS.hp, value: 40, iv: 31, mark: null });
+    expect(rows[0]).toEqual({ key: 'hp', label: STAT_LABELS.hp, value: 40, iv: 31, ev: 252, mark: null });
+    expect(rows[5].ev).toBe(252);
     expect(rows[1].mark).toBe('up');
     expect(rows[3].mark).toBe('down');
   });
@@ -39,7 +47,13 @@ describe('statRows', () => {
     const rows = statRows(mon, 1);
     expect(rows.map(r => r.label)).toEqual(['HP', 'ATTACK', 'DEFENSE', 'SPECIAL', 'SPEED']);
     expect(rows[3]).toMatchObject({ value: 10, iv: 2, mark: null });
-    expect(statRows({}, 3)[1]).toMatchObject({ value: null, iv: null });
+    expect(statRows({}, 3)[1]).toMatchObject({ value: null, iv: null, ev: null });
+  });
+
+  test('Gen 1/2 stat exp: one Special for SP. ATK and SP. DEF', () => {
+    const gen2 = { ...mon, evs: { hp: 100, attack: 200, defense: 300, special: 400, speed: 500 } };
+    expect(statRows(gen2, 2).map(r => r.ev)).toEqual([100, 200, 300, 400, 400, 500]);
+    expect(statRows(gen2, 1).map(r => r.ev)).toEqual([100, 200, 300, 400, 500]);
   });
 });
 
@@ -70,20 +84,38 @@ describe('battlerToMonView', () => {
     expect([m.gender, m.ability, m.item, m.status, m.selectable]).toEqual([null, null, null, null, true]);
   });
 
-  test('the OT ID and ball become the INFO page\'s ID No. and BALL (null without)', () => {
-    expect(battlerToMonView({ ...view, otId: 42, ball: 'GREAT_BALL' }, 3)).toMatchObject({ otId: '00042', ball: 'GREAT BALL' });
+  test('the OT ID becomes the INFO page\'s ID No.; the ball stays its item id (null without)', () => {
+    expect(battlerToMonView({ ...view, otId: 42, ball: 'GREAT_BALL' }, 3)).toMatchObject({ otId: '00042', ball: 'great_ball' });
     expect(battlerToMonView(view, 3)).toMatchObject({ otId: null, ball: null });
+  });
+
+  test('carries the OT name, met level and place, EVs, and the ability and move descriptions', () => {
+    const m = battlerToMonView({ ...view, otName: 'RED', metLevel: 5, metLocation: 'ROUTE 1', evs: { hp: 4 } }, 3);
+    expect(m).toMatchObject({ otName: 'RED', metLevel: 5, metLocation: 'ROUTE 1', evs: { hp: 4 },
+      abilityDescription: 'Ups GRASS moves in a pinch.' });
+    expect(m.moves[0].description).toBe('Pounds the foe with forelegs or tail.');
+    expect(battlerToMonView(view, 3)).toMatchObject({ otName: null, metLevel: null, metLocation: null, evs: null });
+    expect(battlerToMonView({ ...view, ability: null }, 3).abilityDescription).toBe('');
   });
 });
 
-describe('otIdText / itemText', () => {
+describe('otIdText', () => {
   test('pads a trainer ID to five digits', () => {
     expect([otIdText(42), otIdText(0), otIdText(61234), otIdText(null)]).toEqual(['00042', '00000', '61234', null]);
   });
+});
 
-  test('names an item or ball, and shows an unknown id as itself', () => {
-    expect(itemText('oran_berry', 3)).toMatch(/ORAN BERRY/);
-    expect(itemText('not_an_item', 3)).toBe('NOT AN ITEM');
-    expect(itemText(null, 3)).toBeNull();
+describe('trainerMemo', () => {
+  test('says the nature, the met level and the place, in the Emerald expansion\'s words', () => {
+    expect(trainerMemo({ nature: 'ADAMANT', metLevel: 5, metLocation: 'Route 1' }, 3))
+      .toBe('ADAMANT nature,\nmet at Lv5,\nROUTE 1.');
+    expect(trainerMemo({ nature: 'ADAMANT', metLevel: 5 }, 3)).toBe('ADAMANT nature,\nmet somewhere at Lv5.');
+    expect(trainerMemo({ nature: 'ADAMANT' }, 3)).toBe('ADAMANT nature.');
+  });
+
+  test('Gen 1/2 have no nature: only where it was met, or nothing', () => {
+    expect(trainerMemo({ nature: 'ADAMANT', metLevel: 5, metLocation: 'ROUTE 1' }, 2)).toBe('Met at Lv5,\nROUTE 1.');
+    expect(trainerMemo({ metLevel: 5 }, 1)).toBe('Met somewhere at Lv5.');
+    expect(trainerMemo({ nature: 'ADAMANT' }, 2)).toBe('');
   });
 });

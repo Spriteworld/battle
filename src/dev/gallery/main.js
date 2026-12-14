@@ -11,7 +11,7 @@ import { alignmentReport, measureItems, recordGraphicsRects } from './alignment.
 // gallery.html: the shared party UI (PartyScreen, its SummaryScreen) mounted straight from fixture Pokémon
 // (fixtures.js), with no battle to boot and no keys to press. URL parameters pick what it shows:
 //
-//   ?ui=party|summary  &team=sizes|status|moves  &mon=0…5  &page=moves|stats|info  &theme=dark|light
+//   ?ui=party|summary  &team=sizes|status|moves  &mon=0…5  &page=info|stats|moves  &theme=dark|light
 //   &layout=battle|character  &gen=3
 //
 // Once the textures and the font are in and the screen has drawn, `window.__shotReady` is true. `window.__gallery`
@@ -35,7 +35,7 @@ function stateFromParams() {
     ui: params.get('ui') ?? 'party',
     team: params.get('team') ?? 'sizes',
     mon: Number(params.get('mon') ?? 0),
-    page: params.get('page') ?? 'moves',
+    page: params.get('page') ?? 'info',
     theme: params.get('theme') ?? DEFAULT_THEME,
     layout: params.get('layout') ?? 'battle',
   };

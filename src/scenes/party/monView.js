@@ -1,4 +1,4 @@
-import { NATURES, STATS } from '@spriteworld/data';
+import { NATURES, STATS, Abilities } from '@spriteworld/data';
 import { moveDetails } from '../battle/labels.js';
 import { itemName, abilityName } from '../../engine/text/messages.js';
 
@@ -25,12 +25,17 @@ import { itemName, abilityName } from '../../engine/text/messages.js';
  * @property {object} [ivs] hp … speed (Gen 1/2: DVs, 0–15)
  * @property {string|null} [nature] e.g. 'ADAMANT'
  * @property {string|null} [ability] display text
+ * @property {string} [abilityDescription] the ability's summary line, under it on the INFO page
  * @property {string|null} [item] display text
  * @property {MonMove[]} moves
  * @property {boolean} [selectable] battle only: false dims the card
  * @property {'infected'|'cured'|null} [pokerus]
  * @property {string|null} [otId] the OT's trainer ID, five digits ('00042'): the INFO page's ID No.
- * @property {string|null} [ball] the ball it was caught in, display text: the INFO page's BALL
+ * @property {string|null} [ball] the ball it was caught in, its item id ('great_ball'): the icon in the left column
+ * @property {object} [evs] hp … speed (Gen 1/2: stat exp, Special in `special`): the STATS page's EV view
+ * @property {string|null} [otName] the original trainer's name: the INFO page's OT/
+ * @property {number|null} [metLevel] the level it was met at: the trainer memo
+ * @property {string|null} [metLocation] the place it was met at ('ROUTE 1'): the trainer memo
  * @property {{label: string, value: string}[]} [info] extra INFO-page rows, after the standard ones
  */
 
@@ -43,6 +48,7 @@ import { itemName, abilityName } from '../../engine/text/messages.js';
  * @property {number|null} accuracy
  * @property {number} pp
  * @property {number} maxPp
+ * @property {string} [description] the move's summary text, shown when it is picked on the MOVES page
  */
 
 /** Stat display names on the party screens. */
@@ -78,17 +84,31 @@ export function ivMax(generation = 3) {
   return generation <= 2 ? 15 : 31;
 }
 
+/** The highest EV the generation stores (Gen 1/2 stat exp is 0–65535). */
+export function evMax(generation = 3) {
+  return generation <= 2 ? 65535 : 255;
+}
+
+/**
+ * The INFO page's trainer memo, in the Emerald expansion's wording (src/strings.c): the nature (Gen 3+), then where and
+ * at what level it was met. Without a met level only the nature is said ('' in Gen 1/2).
+ *
+ * @param {MonView} mon
+ * @param {number} [generation]
+ * @returns {string} lines joined with '\n'
+ */
+export function trainerMemo(mon, generation = 3) {
+  const nature = generation >= 3 ? natureName(mon?.nature) : null;
+  const level = mon?.metLevel;
+  if (level == null) return nature ? `${nature} nature.` : '';
+  const place = mon?.metLocation ? String(mon.metLocation).toUpperCase() : null;
+  if (!nature) return place ? `Met at Lv${level},\n${place}.` : `Met somewhere at Lv${level}.`;
+  return place ? `${nature} nature,\nmet at Lv${level},\n${place}.` : `${nature} nature,\nmet somewhere at Lv${level}.`;
+}
+
 /** A trainer ID as the INFO page shows it: five digits ('00042'), or null. */
 export function otIdText(tid) {
   return tid == null ? null : String(tid).padStart(5, '0');
-}
-
-/** A held item's or ball's display text ('ORAN BERRY', 'POKé BALL'), or null; an unknown id shows as itself. */
-export function itemText(id, generation = 3) {
-  if (!id) return null;
-  let name = null;
-  try { name = itemName(id, generation); } catch { /* not a held item */ }
-  return String(name || id).replace(/_/g, ' ').toUpperCase();
 }
 
 /** A nature's display text on the screens: 'ADAMANT' (null for none). */
@@ -97,11 +117,12 @@ export function natureName(nature) {
 }
 
 /**
- * The stat rows of a mon view: HP, then the others (Gen 1: one SPECIAL), each with its value, IV and nature mark.
+ * The stat rows of a mon view: HP, then the others (Gen 1: one SPECIAL), each with its value, IV, EV and nature mark.
  *
  * @param {MonView} mon
  * @param {number} [generation]
- * @returns {{key: string, label: string, value: number|null, iv: number|null, mark: 'up'|'down'|null}[]}
+ * @returns {{key: string, label: string, value: number|null, iv: number|null, ev: number|null,
+ *   mark: 'up'|'down'|null}[]}
  */
 export function statRows(mon, generation = 3) {
   const keys = generation === 1
@@ -110,14 +131,18 @@ export function statRows(mon, generation = 3) {
   const nat = generation >= 3 ? natureEffect(mon?.nature) : null;
   const stats = mon?.stats ?? null;
   const ivs = mon?.ivs ?? null;
+  const evs = mon?.evs ?? null;
+  // Gen 1/2 keep one Special: the stored `special`, or SP. ATK standing in for it.
+  const special = (o) => o?.special ?? o?.spAttack ?? null;
   return keys.map((key) => {
     let value;
     if (key === 'hp') value = mon?.maxHp ?? null;
-    else if (key === 'special') value = stats?.special ?? stats?.spAttack ?? null;
+    else if (key === 'special') value = special(stats);
     else value = stats?.[key] ?? null;
-    const iv = key === 'special' ? (ivs?.special ?? ivs?.spAttack ?? null) : (ivs?.[key] ?? null);
+    const iv = key === 'special' ? special(ivs) : (ivs?.[key] ?? null);
+    const ev = key === 'special' || (generation <= 2 && (key === 'spAttack' || key === 'spDefense')) ? special(evs) : (evs?.[key] ?? null);
     const mark = nat?.up === key ? 'up' : nat?.down === key ? 'down' : null;
-    return { key, label: STAT_LABELS[key], value, iv, mark };
+    return { key, label: STAT_LABELS[key], value, iv, ev, mark };
   });
 }
 
@@ -147,17 +172,23 @@ export function battlerToMonView(v, generation = 3) {
     ivs: v.ivs ?? null,
     nature: v.nature ?? null,
     ability: v.ability ? abilityName(v.ability) : null,
+    abilityDescription: v.ability ? Abilities.abilityDescription(v.ability) : '',
     item: v.item ? itemName(v.item, generation) : null,
     moves: (v.moves ?? []).map((m) => {
       const d = moveDetails(m, generation);
       return {
         name: d.name, type: d.type, category: m.category ? String(m.category).toLowerCase() : d.category,
         power: m.power ?? d.power, accuracy: m.accuracy ?? d.accuracy, pp: m.pp, maxPp: m.maxPp,
+        description: d.description,
       };
     }),
     selectable: v.selectable !== false,
     pokerus: v.pokerus ?? null,
     otId: otIdText(v.otId),
-    ball: itemText(v.ball, generation),
+    ball: v.ball ? String(v.ball).toLowerCase() : null,
+    evs: v.evs ?? null,
+    otName: v.otName ?? null,
+    metLevel: v.metLevel ?? null,
+    metLocation: v.metLocation ?? null,
   };
 }

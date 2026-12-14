@@ -5,39 +5,53 @@ import { addText, centreTextOn, inkWidth, capsInk, capsCentreY } from '../ui/UiT
 import { hpColor } from '../ui/themes.js';
 import { genderMark, expRatio, BADGE } from '../battle/infoBox.js';
 import { drawExpBar, drawStatusBadge, drawPokerusMark } from '../battle/unitFrame.js';
-import { pokemonSprite, typeIcon, categoryIcon } from '../battle/assets.js';
+import { pokemonSprite, typeIcon, categoryIcon, ballSprite } from '../battle/assets.js';
 import { ppColor } from '../battle/labels.js';
-import { statRows, ivMax, natureName, NATURE_COLORS } from './monView.js';
+import { statRows, ivMax, evMax, trainerMemo, NATURE_COLORS } from './monView.js';
 import { summaryLayout, LEVEL_SLOT_TEXT, PARTY_METRICS } from './partyLayout.js';
 import { ensureTexture } from './textureLoader.js';
 
-/** The summary's pages, in order. */
-export const SUMMARY_PAGES = Object.freeze(['moves', 'stats', 'info']);
+/** The summary's pages, in order (the Emerald expansion's: INFO, SKILLS, BATTLE MOVES; PokeRogue's PROFILE, STATS, MOVES). */
+export const SUMMARY_PAGES = Object.freeze(['info', 'stats', 'moves']);
 const PAGE_LABELS = { moves: 'MOVES', stats: 'STATS', info: 'INFO' };
 
+/** The STATS page's views, cycled by confirm: the stats, then IVs, then EVs (the expansion's IV/EV view). */
+export const STAT_VIEWS = Object.freeze(['stat', 'iv', 'ev']);
+const STAT_VIEW_LABELS = { stat: 'STATS', iv: 'IVs', ev: 'EVs' };
+
+/** The OT's name colour (the expansion's and PokeRogue's blue). */
+const OT_COLOR = '#5890f8';
+/** An IV or EV at its maximum (PokeRogue's gold for a 31 IV). */
+const MAX_COLOR = '#e8b828';
+
 /**
- * The summary of one party Pokémon: a left column (front sprite, name, gender, level, types, status, Pokérus, item) and a
- * page with a tab bar: MOVES (type, PP, power, accuracy, category), STATS (HP, stats with nature ▲ / ▼ and IVs,
- * EXP) and INFO (species, type, nature, ability, item, Pokérus, ID No., ball, and any `info` rows the mon view brings). ◄ / ► change the page,
- * ▲ / ▼ the Pokémon, cancel closes it. Driven through `handle(action)`. Each row's texts, icons and bars are centred
- * on one line (`centreTextOn`), and the level is left-aligned in a slot wide enough for Lv100.
+ * The summary of one party Pokémon, laid out like the Emerald expansion's and PokeRogue's: a left column (front sprite,
+ * name, gender, level, dex number, ball, types, status, Pokérus, item) and a page with a tab bar:
+ * - INFO: OT name and ID No., species, the ability with its description, the trainer memo (nature, met level and
+ *   place), Pokérus and any `info` rows the mon view brings;
+ * - STATS: HP and the stats with nature ▲ / ▼, EXP; confirm cycles stats → IVs → EVs, each with a bar;
+ * - MOVES: type, PP, category, power, accuracy; confirm picks a move, ▲ / ▼ move the pick and the message box shows its
+ *   description, cancel puts it down.
+ * ◄ / ► change the page, ▲ / ▼ the Pokémon, cancel closes it. Driven through `handle(action)`. Each row's texts, icons
+ * and bars are centred on one line (`centreTextOn`), and the level is left-aligned in a slot wide enough for Lv100.
  */
 export default class SummaryScreen extends Phaser.GameObjects.Container {
   /**
    * @param {Phaser.Scene} scene
    * @param {{x: number, y: number, width: number, height: number}} rect
-   * @param {{theme: object, generation?: number, basePath?: string, hint?: string}} opts
+   * @param {{theme: object, generation?: number, basePath?: string}} opts
    */
-  constructor(scene, rect, { theme, generation = 3, basePath = '/', hint = '◄► PAGE   ▲▼ POKéMON' }) {
+  constructor(scene, rect, { theme, generation = 3, basePath = '/' }) {
     super(scene, 0, 0);
     this._rect = rect;
     this._theme = theme;
     this.generation = generation;
     this._basePath = basePath;
-    this._hint = hint;
     this._party = [];
     this._index = 0;
     this._page = 0;
+    this._statView = 0;
+    this._moveCursor = null;
     this._onClose = null;
     this._parts = [];
     this.setVisible(false);
@@ -45,8 +59,19 @@ export default class SummaryScreen extends Phaser.GameObjects.Container {
 
   /** The Pokémon shown (party position). */
   get index() { return this._index; }
-  /** The page shown: 'moves' | 'stats' | 'info'. */
+  /** The page shown: 'info' | 'stats' | 'moves'. */
   get page() { return SUMMARY_PAGES[this._page]; }
+  /** The STATS page's view: 'stat' | 'iv' | 'ev'. */
+  get statView() { return STAT_VIEWS[this._statView]; }
+  /** The picked move on the MOVES page (its slot), or null when none is picked. */
+  get moveCursor() { return this._moveCursor; }
+
+  /** The message box's key hint for the page and mode shown. */
+  get hint() {
+    if (this.page === 'moves' && this._moveCursor != null) return '▲▼ MOVE   X BACK';
+    const action = this.page === 'stats' ? '   Z IV/EV' : this.page === 'moves' ? '   Z DETAILS' : '';
+    return `◄► PAGE   ▲▼ POKéMON${action}   X BACK`;
+  }
 
   setTheme(theme) {
     this._theme = theme;
@@ -71,6 +96,8 @@ export default class SummaryScreen extends Phaser.GameObjects.Container {
     this._party = party;
     this._index = Math.max(0, Math.min(index, party.length - 1));
     if (page) this._page = Math.max(0, SUMMARY_PAGES.indexOf(page));
+    this._statView = 0;
+    this._moveCursor = null;
     this._onClose = onClose;
     this.setVisible(true);
     this._render();
@@ -88,17 +115,29 @@ export default class SummaryScreen extends Phaser.GameObjects.Container {
   }
 
   /**
-   * A UI action: left / right page, up / down Pokémon, cancel closes.
+   * A UI action: left / right page, up / down Pokémon, confirm the page's action (STATS: the next view; MOVES: pick a
+   * move), cancel closes (or puts a picked move down).
    *
    * @param {string} action
    * @returns {boolean} whether it was used
    */
   handle(action) {
     if (!this.visible) return false;
+    if (this._moveCursor != null) return this._handleMovePick(action);
     const n = SUMMARY_PAGES.length;
     if (action === 'left' || action === 'right') {
       this._page = (this._page + (action === 'right' ? 1 : n - 1)) % n;
       this._render();
+      return true;
+    }
+    if (action === 'confirm') {
+      if (this.page === 'stats') {
+        this._statView = (this._statView + 1) % STAT_VIEWS.length;
+        this._render();
+      } else if (this.page === 'moves' && this._moveCount() > 0) {
+        this._moveCursor = 0;
+        this._render();
+      }
       return true;
     }
     if (action === 'up' || action === 'down') {
@@ -118,7 +157,25 @@ export default class SummaryScreen extends Phaser.GameObjects.Container {
       this.close();
       return true;
     }
-    return action === 'confirm';
+    return false;
+  }
+
+  /** How many moves the Pokémon shown knows. */
+  _moveCount() {
+    return (this._party[this._index]?.moves ?? []).filter(Boolean).length;
+  }
+
+  /** A picked move: up / down move the pick (wrapping), cancel puts it down; the rest is swallowed. */
+  _handleMovePick(action) {
+    if (action === 'up' || action === 'down') {
+      const n = this._moveCount();
+      this._moveCursor = (this._moveCursor + (action === 'down' ? 1 : n - 1)) % n;
+      this._render();
+    } else if (action === 'cancel') {
+      this._moveCursor = null;
+      this._render();
+    }
+    return true;
   }
 
   // ─── Drawing ──────────────────────────────────────────────────────────────
@@ -151,7 +208,17 @@ export default class SummaryScreen extends Phaser.GameObjects.Container {
     const level = this._textOn(sx + sw - 2, head, LEVEL_SLOT_TEXT, 'info', { size });
     level.x = sx + sw - 2 - inkWidth(level);
     level.setText(`Lv${mon.level}`);
-    if (mon.shiny) this._textOn(level.x, head + size + 2, '★', 'info', { size, own: true }).setColor('#f8d030');
+    // Under them: the national dex number, then the ball it was caught in (and a shiny's ★ beside it) on the right.
+    const line2 = head + size + 3;
+    const dexNo = Number(mon.species);
+    if (Number.isInteger(dexNo) && dexNo > 0) this._textOn(sx + 2, line2, `No.${String(dexNo).padStart(3, '0')}`, 'infoDim', { size: size - 1 });
+    let starRight = sx + sw - 2;
+    if (mon.ball) {
+      const ballSize = size + 2;
+      this._ball(mon, sx + sw - 2 - ballSize / 2, line2, ballSize);
+      starRight -= ballSize + 2;
+    }
+    if (mon.shiny) this._textOn(starRight, line2, '★', 'info', { size, own: true, originX: 1 }).setColor('#f8d030');
     this._sprite(mon, sx + sw / 2, sy + size + 4 + L.sprite / 2, L.sprite);
     let y = sy + size + 8 + L.sprite;
     // Types, then the status badge and the Pokérus mark, centred on the icons' middle.
@@ -203,7 +270,19 @@ export default class SummaryScreen extends Phaser.GameObjects.Container {
     const msg = add(new Window(scene, m.x, m.y, m.width, m.height, { theme, role: 'message', add: false }));
     const promptSize = PARTY_METRICS.promptSize;
     const hintY = Math.round(capsCentreY(capsInk(scene, theme, 'message', promptSize), m.height, msg.inner.y));
-    text(m.x + msg.inner.x + 2, m.y + hintY, this._hint, 'message', { size: promptSize });
+    // A picked move's description takes the hint's place (smaller when it needs two lines).
+    const picked = this._moveCursor != null ? mon.moves?.filter(Boolean)[this._moveCursor] : null;
+    if (picked?.description) {
+      const width = m.width - msg.inner.x * 2 - 4;
+      const desc = text(m.x + msg.inner.x + 2, m.y + hintY, picked.description, 'message', { size: promptSize });
+      if (desc.displayWidth > width) {
+        desc.destroy();
+        this._parts.pop();
+        text(m.x + msg.inner.x + 2, m.y + msg.inner.y, picked.description, 'message', { size: 9, wrap: width });
+      }
+    } else {
+      text(m.x + msg.inner.x + 2, m.y + hintY, this.hint, 'message', { size: promptSize });
+    }
 
     // ── Page ──────────────────────────────────────────────────────────────
     const pageTop = tabs.y + tabs.height + 2;
@@ -226,6 +305,20 @@ export default class SummaryScreen extends Phaser.GameObjects.Container {
     return centreTextOn(t, badgeY + 1 + BADGE.height / 2, { scene: this.scene, theme: this._theme, style: 'info', size: 8 });
   }
 
+  /** The ball icon, centred on (cx, cy) and `size` across; the Poké Ball's when the ball has no sprite. */
+  _ball(mon, cx, cy, size) {
+    const tex = ballSprite(mon.ball);
+    const img = this._add(new Phaser.GameObjects.Image(this.scene, cx, cy, '__DEFAULT').setVisible(false));
+    const show = (key = tex.key) => {
+      if (!img.scene || this._party[this._index] !== mon || !this.scene.textures.exists(key)) return;
+      img.setTexture(key).setVisible(true);
+      const src = this.scene.textures.get(key)?.getSourceImage?.();
+      img.setScale(size / Math.max(src?.width || size, src?.height || size));
+    };
+    if (ensureTexture(this.scene, tex, { basePath: this._basePath, done: show })) show();
+    else if (this.scene.textures.exists(tex.fallback)) show(tex.fallback);
+  }
+
   _sprite(mon, cx, cy, size) {
     const tex = pokemonSprite(mon.species, { shiny: !!mon.shiny });
     const img = this._add(new Phaser.GameObjects.Image(this.scene, cx, cy, '__DEFAULT').setVisible(false));
@@ -238,12 +331,13 @@ export default class SummaryScreen extends Phaser.GameObjects.Container {
     if (ensureTexture(this.scene, tex, { basePath: this._basePath, done: show })) show();
   }
 
-  _moves({ scene, add, page, size, mon }) {
+  _moves({ scene, theme, add, g, page, size, mon }) {
     const rowH = Math.floor(page.height / 4);
     const iconSize = Math.max(9, size);
     const right = page.x + page.width;
+    const moves = (mon.moves ?? []).filter(Boolean);
     for (let i = 0; i < 4; i++) {
-      const m = mon.moves?.[i];
+      const m = moves[i];
       const y = Math.round(page.y + i * rowH);
       // Two lines, each centred on its icon (whole-pixel tops: roundPixels floors an image's y): type, name, PP;
       // category, power, accuracy.
@@ -252,13 +346,19 @@ export default class SummaryScreen extends Phaser.GameObjects.Container {
         this._textOn(page.x + iconSize + 4, cy, '-', 'windowDim', { size, own: true });
         continue;
       }
+      const cy2 = cy + Math.round(Math.max(size, iconSize) + 2);
+      const picked = i === this._moveCursor;
+      if (picked) {
+        // The picked move: a highlight behind both its lines.
+        const top = y - 1;
+        g.fillStyle(theme.colors.highlight, 1).fillRect(page.x - 2, top, page.width + 4, Math.round(cy2 + iconSize / 2 + 2 - top));
+      }
       const tk = typeIcon(m.type).key;
       if (scene.textures.exists(tk)) placeIconOnInk(add(new Phaser.GameObjects.Image(scene, 0, 0, outlinedTexture(scene, tk))), tk, page.x, cy - iconSize / 2, iconSize);
-      this._textOn(page.x + iconSize + 4, cy, m.name, 'window', { size });
+      this._textOn(page.x + iconSize + 4, cy, m.name, picked ? 'windowSelected' : 'window', { size });
       const pp = this._textOn(right, cy, `PP ${m.pp}/${m.maxPp}`, 'window', { size, originX: 1 });
       const col = ppColor(m.pp, m.maxPp);
       if (col) pp.setColor(col);
-      const cy2 = cy + Math.round(Math.max(size, iconSize) + 2);
       const ck = categoryIcon(m.category).key;
       if (scene.textures.exists(ck)) placeIconOnInk(add(new Phaser.GameObjects.Image(scene, 0, 0, ck)), ck, page.x, cy2 - iconSize / 2, iconSize);
       const small = Math.max(8, size - 2);
@@ -268,31 +368,44 @@ export default class SummaryScreen extends Phaser.GameObjects.Container {
   }
 
   _stats({ theme, g, page, size, mon }) {
-    const row = Math.floor(page.height / 9);
+    const row = Math.floor(page.height / 10);
     const right = page.x + page.width;
-    let y = page.y;
-    const max = ivMax(this.generation);
-    const labelW = Math.round(page.width * 0.3);
-    const valueRight = page.x + labelW + Math.round(page.width * 0.14);
-    const ivBarX = valueRight + 14;
+    const view = this.statView;
     const on = (x, cy, str, style = 'window', opts = {}) => this._textOn(x, cy, str, style, { size, ...opts });
+    // The views, the shown one selected: STATS  IVs  EVs.
+    let y = page.y;
+    let hx = right;
+    const small = Math.max(8, size - 2);
+    for (const v of [...STAT_VIEWS].reverse()) {
+      const t = on(hx, y + Math.round(small / 2) + 1, STAT_VIEW_LABELS[v], v === view ? 'windowSelected' : 'windowDim', { size: small, originX: 1 });
+      hx -= t.displayWidth + 8;
+    }
+    y += row;
+    const max = view === 'ev' ? evMax(this.generation) : ivMax(this.generation);
+    const labelW = Math.round(page.width * 0.3);
+    const valueRight = page.x + labelW + Math.round(page.width * 0.16);
+    const barX = valueRight + 14;
     for (const r of statRows(mon, this.generation)) {
-      // The row's line: label, value, nature mark, IV bar and IV.
+      // The row's line: label, then the view's value: the stat (with the nature mark), or the IV / EV with its bar.
       const cy = y + Math.round(size / 2) + 1;
       const label = on(page.x, cy, r.label, r.mark ? 'window' : 'windowDim');
       if (r.mark) label.setColor(NATURE_COLORS[r.mark]);
-      if (r.key === 'hp') {
-        // HP shows current / max, then the HP IV like the other stats.
-        on(valueRight, cy, `${Math.max(0, mon.hp)}/${mon.maxHp}`, 'window', { originX: 1 });
-      } else if (r.value != null) on(valueRight, cy, String(r.value), 'window', { originX: 1 });
-      if (r.mark) on(valueRight + 3, cy, r.mark === 'up' ? '▲' : '▼', 'window', { size: size - 2, own: true }).setColor(NATURE_COLORS[r.mark]);
-      if (r.iv != null) {
-        const w = Math.max(10, right - 18 - ivBarX);
-        const by = cy - 1.5;
-        g.fillStyle(theme.colors.hpBack, 1).fillRect(ivBarX, by, w, 3);
-        const fill = Math.round(w * Math.min(1, r.iv / max));
-        if (fill > 0) g.fillStyle(hpColor(theme, r.iv / max), 1).fillRect(ivBarX, by, fill, 3);
-        on(right, cy, String(r.iv), 'windowDim', { size: size - 1, originX: 1 });
+      if (view === 'stat') {
+        // HP shows current / max.
+        if (r.key === 'hp') on(valueRight, cy, `${Math.max(0, mon.hp)}/${mon.maxHp}`, 'window', { originX: 1 });
+        else if (r.value != null) on(valueRight, cy, String(r.value), 'window', { originX: 1 });
+        if (r.mark) on(valueRight + 3, cy, r.mark === 'up' ? '▲' : '▼', 'window', { size: size - 2, own: true }).setColor(NATURE_COLORS[r.mark]);
+      } else {
+        const v = view === 'iv' ? r.iv : r.ev;
+        if (v != null) {
+          const t = on(valueRight, cy, String(v), 'window', { originX: 1 });
+          if (v >= max) t.setColor(MAX_COLOR);
+          const w = Math.max(10, right - barX);
+          const by = cy - 1.5;
+          g.fillStyle(theme.colors.hpBack, 1).fillRect(barX, by, w, 3);
+          const fill = Math.round(w * Math.min(1, v / max));
+          if (fill > 0) g.fillStyle(hpColor(theme, v / max), 1).fillRect(barX, by, fill, 3);
+        }
       }
       y += row;
     }
@@ -312,24 +425,49 @@ export default class SummaryScreen extends Phaser.GameObjects.Container {
   }
 
   _info({ scene, theme, add, page, size, mon }) {
+    const bottom = page.y + page.height;
+    const small = Math.max(8, size - 1);
+    const line = size + 3;
     const text = (x, y, str, style = 'window', opts = {}) => add(addText(scene, x, y, str, theme, style, { size, add: false, ...opts }));
-    const rows = [];
-    if (mon.speciesName) rows.push({ label: 'SPECIES', value: String(mon.speciesName).toUpperCase() });
-    rows.push({ label: 'TYPE', value: (mon.types ?? []).map(t => String(t).toUpperCase()).join(' / ') || '—' });
-    if (mon.nature) rows.push({ label: 'NATURE', value: natureName(mon.nature) });
-    if (mon.ability !== undefined && (mon.ability || this.generation >= 3)) rows.push({ label: 'ABILITY', value: mon.ability ?? '—' });
-    if (mon.item !== undefined) rows.push({ label: 'ITEM', value: mon.item ?? 'NONE' });
-    if (mon.pokerus) rows.push({ label: 'POKéRUS', value: mon.pokerus === 'infected' ? 'INFECTED' : 'CURED' });
-    if (mon.otId) rows.push({ label: 'ID No.', value: mon.otId });
-    if (mon.ball) rows.push({ label: 'BALL', value: mon.ball });
-    for (const extra of mon.info ?? []) rows.push(extra);
-    const row = Math.max(size + 3, Math.floor(page.height / Math.max(8, rows.length)));
     const valueX = page.x + Math.round(page.width * 0.36);
-    rows.forEach((r, i) => {
-      const y = page.y + i * row;
-      if (y + size > page.y + page.height) return;
-      text(page.x, y, r.label, 'windowDim');
-      text(valueX, y, String(r.value ?? '—'), 'window', { wrap: page.width - (valueX - page.x) });
-    });
+    let y = page.y;
+    const fits = (h = size) => y + h <= bottom;
+    const row = (label, value, style = 'window') => {
+      if (!fits()) return null;
+      text(page.x, y, label, 'windowDim');
+      const t = text(valueX, y, String(value ?? '—'), style, { wrap: page.width - (valueX - page.x) });
+      y += Math.max(line, Math.round(t.displayHeight) + 3);
+      return t;
+    };
+    // OT/ name, and the ID No. on the right (PokeRogue's profile line). No name, no OT/ label.
+    if (mon.otName || mon.otId) {
+      if (mon.otName) {
+        const ot = text(page.x, y, 'OT/', 'windowDim');
+        text(page.x + ot.displayWidth + 2, y, String(mon.otName).toUpperCase(), 'window').setColor(OT_COLOR);
+      }
+      if (mon.otId) text(page.x + page.width, y, `ID No.${mon.otId}`, 'window').setOrigin(1, 0);
+      y += line;
+    }
+    if (mon.speciesName) row('SPECIES', String(mon.speciesName).toUpperCase());
+    // The ability, and its description under it.
+    if (mon.ability !== undefined && (mon.ability || this.generation >= 3)) {
+      y += 3;
+      row('ABILITY', mon.ability ?? '—');
+      if (mon.abilityDescription && fits(small)) {
+        const d = text(page.x, y, mon.abilityDescription, 'windowDim', { size: small, wrap: page.width });
+        y += Math.round(d.displayHeight) + 3;
+      }
+    }
+    // The trainer memo: nature, met level and place.
+    const memo = trainerMemo(mon, this.generation);
+    if (memo && fits(size + small)) {
+      y += 3;
+      text(page.x, y, 'TRAINER MEMO', 'windowDim');
+      y += line;
+      const t = text(page.x, y, memo, 'window', { size: small, wrap: page.width });
+      y += Math.round(t.displayHeight) + 3;
+    }
+    if (mon.pokerus) row('POKéRUS', mon.pokerus === 'infected' ? 'INFECTED' : 'CURED');
+    for (const extra of mon.info ?? []) row(extra.label, extra.value);
   }
 }

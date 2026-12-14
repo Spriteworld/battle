@@ -6,7 +6,7 @@ import { test, expect, openGallery, describeFailures } from './fixtures.js';
 // within a canvas pixel). `npx playwright test --grep @align` runs just these.
 
 const TEAMS = { sizes: 6, status: 6, moves: 4 };
-const PAGES = ['moves', 'stats', 'info'];
+const PAGES = ['info', 'stats', 'moves'];
 
 test('opens on the state its URL names', { tag: '@gallery' }, async ({ page, errors }) => {
   await openGallery(page, { ui: 'summary', team: 'status', mon: 2, page: 'stats', theme: 'light' });

@@ -82,6 +82,7 @@ export function moveDetails(move, generation) {
     pp: move.pp,
     maxPp: move.maxPp,
     ppColor: ppColor(move.pp, move.maxPp),
+    description: def?.instance?.description ?? '',
   };
 }
 

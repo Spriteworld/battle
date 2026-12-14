@@ -423,7 +423,8 @@ export default class Battler {
   /**
    * What the party and summary screens show beyond the info box: stats (no HP), IVs (Gen 1/2: DVs), nature,
    * ability and held item, camelCase-keyed like the spec, Pokérus (`'infected'` / `'cured'` / null; Gen 1 has none), and
-   * the OT's trainer ID and the ball it was caught in (a stored Pokémon's `tid` (or `ot.tid`) and `ball`; null without).
+   * the OT's trainer ID and the ball it was caught in (a stored Pokémon's `tid` (or `ot.tid`) and `ball`; null without),
+   * EVs (`evSpec()`), and the stored OT name and met level / place for the trainer memo (null without).
    */
   summaryView() {
     const stats = {};
@@ -436,6 +437,8 @@ export default class Battler {
     return {
       stats, ivs, nature: this.nature, ability: this.ability, item: this.item, pokerus,
       otId: this.spec.tid ?? this.spec.ot?.tid ?? null, ball: this.spec.ball ?? null,
+      evs: this.evSpec(), otName: this.spec.otName ?? null,
+      metLevel: this.spec.metLevel ?? null, metLocation: this.spec.metLocation ?? null,
     };
   }
 

@@ -49,7 +49,7 @@ test('party list with front sprites for icons (preview)', { tag: '@party' }, asy
   }
 });
 
-test('summary: moves page of small, large and shiny Pokémon', { tag: '@summary' }, async ({ gallery, errors }) => {
+test('summary: info page of small, large and shiny Pokémon', { tag: '@summary' }, async ({ gallery, errors }) => {
   await gallery.open({ ui: 'summary', team: 'sizes' });
   for (const [mon, name] of [[0, 'summary-small'], [1, 'summary-large-shiny'], [5, 'summary-large'], [4, 'summary-small-shiny']]) {
     await gallery.show({ mon });
@@ -65,12 +65,24 @@ test('summary: status badges and Pokérus', { tag: '@summary' }, async ({ galler
   }
 });
 
-test('summary: stats and info pages', { tag: '@summary' }, async ({ gallery, errors }) => {
+test('summary: info, stats and moves pages', { tag: '@summary' }, async ({ gallery, errors }) => {
   await gallery.open({ ui: 'summary', team: 'moves' });
-  for (const page of ['moves', 'stats', 'info']) {
+  for (const page of ['info', 'stats', 'moves']) {
     await gallery.show({ page });
     await gallery.shot(`summary-${page}-page`);
   }
+});
+
+test('summary: the IV and EV views, and a picked move', { tag: '@summary' }, async ({ gallery, errors }) => {
+  await gallery.open({ ui: 'summary', team: 'moves', page: 'stats' });
+  for (const view of ['iv', 'ev']) {
+    await gallery.handle('confirm');
+    await gallery.shot(`summary-stats-${view}`);
+  }
+  await gallery.show({ page: 'moves' });
+  await gallery.handle('confirm');
+  await gallery.handle('down');
+  await gallery.shot('summary-moves-detail');
 });
 
 test('summary in character\'s 400×300 rect', { tag: ['@summary', '@character'] }, async ({ gallery, errors }) => {
