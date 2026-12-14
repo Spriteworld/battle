@@ -16,16 +16,42 @@
  * - `lastLowHp`: the trainer's last Pokémon able to battle is at a quarter of its HP or less, checked after each
  *   move and at the end of the turn (TRAINER_SLIDE_LAST_LOW_HP).
  *
- * Each line is said at most once a battle. A line is a string or a list of pages, and each page is one message.
+ * Each line is said at most once a battle. A line is a string or a list of them. Each is cut into messages of at
+ * most two lines, as the message box holds (`toPages`): a blank line ends a message, as FRLG's `\p` does.
  */
 
 /** Every key `enemy.text` takes. */
 export const TRAINER_LINE_KEYS = ['start', 'firstDown', 'lastSwitchIn', 'lastLowHp', 'defeat', 'victory'];
 
-/** The pages of a line (empty when it isn't set). */
+/**
+ * Cut text into pages of at most two lines (`\n` breaks a line); a blank line ends the page early, so the next
+ * one starts on the top line. Blank lines alone make no page.
+ * @param {string} text
+ * @returns {string[]}
+ */
+export function toPages(text) {
+  const pages = [];
+  let page = [];
+  const flush = () => {
+    if (page.length) pages.push(page.join('\n'));
+    page = [];
+  };
+  for (const line of text.split('\n')) {
+    if (!line.trim()) {
+      flush();
+      continue;
+    }
+    page.push(line);
+    if (page.length === 2) flush();
+  }
+  flush();
+  return pages;
+}
+
+/** The pages of a line, one message each (empty when it isn't set). */
 export function linePages(battle, key) {
   const text = battle.config.enemy.text?.[key];
-  return [text].flat().filter(p => typeof p === 'string' && p.trim());
+  return [text].flat().filter(p => typeof p === 'string').flatMap(toPages);
 }
 
 /** Say a line as plain messages (the trainer is already on screen). */

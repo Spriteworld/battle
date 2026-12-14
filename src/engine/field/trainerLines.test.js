@@ -1,4 +1,5 @@
 import BattleHarness, { mon } from '../testing/BattleHarness.js';
+import { toPages } from './trainerLines.js';
 
 /** The enemy trainer's mid-battle lines (trainerLines.js): start, firstDown, lastSwitchIn, lastLowHp. */
 const battle = (o = {}) => new BattleHarness({
@@ -109,5 +110,28 @@ describe('trainerLines: no lines', () => {
   test('enemy.text takes the mid-battle keys', () => {
     expect(() => battle({ text: ALL })).not.toThrow();
     expect(() => battle({ text: { midFight: 'x' } })).toThrow('enemy.text.midFight: unknown');
+  });
+});
+
+describe('trainerLines: toPages', () => {
+  test('two lines a page', () => {
+    // The rival's first defeat line: three lines used to fill the two-line box as one message.
+    expect(toPages('WHAT?\nUnbelievable!\nI picked the wrong POKéMON!')).toEqual(['WHAT?\nUnbelievable!', 'I picked the wrong POKéMON!']);
+    expect(toPages('Yeah!\nAm I great or what?')).toEqual(['Yeah!\nAm I great or what?']);
+  });
+
+  test('a blank line ends the page; blank lines alone make none', () => {
+    expect(toPages('One.\n\nTwo\nthree\nfour')).toEqual(['One.', 'Two\nthree', 'four']);
+    expect(toPages('\nHi!\n\n\n')).toEqual(['Hi!']);
+    expect(toPages('  ')).toEqual([]);
+  });
+
+  test('a three-line defeat line is said as two messages', () => {
+    const h = battle({ text: { defeat: 'WHAT?\nUnbelievable!\nI picked the wrong POKéMON!' } });
+    ko(h); ko(h);
+    const m = h.messages();
+    const at = m.indexOf('WHAT?\nUnbelievable!');
+    expect(at).toBeGreaterThan(-1);
+    expect(m[at + 1]).toBe('I picked the wrong POKéMON!');
   });
 });
