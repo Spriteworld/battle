@@ -47,7 +47,7 @@ default, Z (cycling the arrows past a disabled move). `untilScreen(h, kind)` wai
 (`scene.status.screen`). For screens no preset reaches (learn a move, a PP item, the catch prompt), a `scripted`
 driver feeds the scene hand-written event batches and requests, and records the responses. A test fails rather than
 hangs: `clock.run` stops when nothing is scheduled, and `playOut` has a press limit.
-- Browser tests read `window.__battleGame.scene.getScene('BattleScenePR').status` and mostly launch with `speed=20` (the ability-bar test uses `speed=2`, so the bar stays
+- Browser tests read `window.__battleGame.scene.getScene('BattleScene').status` and mostly launch with `speed=20` (the ability-bar test uses `speed=2`, so the bar stays
   out long enough to read).
   The battle test harness page and its jsdom/Playwright tests are described in [TestHarness.md](TestHarness.md).
 
@@ -163,7 +163,7 @@ Moves that behave differently between Gens 1–3 are listed in data's `src/moves
 2. **data `moves/genDifferences.test.js`**: every move whose attrs or priority differ between generations is in the
    registry, as is every move using an attr that branches on the generation inside `apply()` (`GEN_BRANCHING`,
    with the generations each attr changes at; add an attr there when you give it a generation branch).
-3. **battle-pr `phases/GenDifferences.test.js`**: a scenario per entry (keyed by its first move) and generation.
+3. **battle `phases/GenDifferences.test.js`**: a scenario per entry (keyed by its first move) and generation.
    A coverage test fails when an entry without `pending` lacks a scenario for one of its gens, or a scenario has no entry.
 
 When a pending behaviour is implemented, drop `pending` from its entry and add the scenarios.
@@ -184,7 +184,7 @@ npm run docs:check  # fail if a page is stale or a row is invalid; also runs Eve
 | Page | Checks per row (❌ fails the check, ⚠️ is reported) |
 |---|---|
 | `gen<N>/moves.md` | **Decomp**: type, power, accuracy, PP and category against pokered / pokecrystal / pokeemerald (data `moves/testing/decompMoves.js`, shared with `decompMoves.test.js`). **Wired**: the effect has attrs in data's registry and the move is marked implemented (`partial` ⚠️). **Battle test**: a test in `EveryMove`'s `MOVE_TESTS` (read from the file's source; a `PENDING` move ❌), plus the `GenDifferences` scenario and its rule when the move behaves differently in that generation |
-| `gen3/abilities.md` | **Decomp**: the ability is in pokeemerald under the same name (data `abilities/testing/decompAbilities.js`; Cacophony, which no Pokémon has, is left out). **Wired**: `getAbility(key, 3)` has attrs; the kind (`attrs`, `formula`, `no battle effect`) and where a formula reads it. **Tests**: test files in battle-pr and data naming the ability; none ⚠️ (a name search, so a hit shows where to look rather than proving coverage) |
+| `gen3/abilities.md` | **Decomp**: the ability is in pokeemerald under the same name (data `abilities/testing/decompAbilities.js`; Cacophony, which no Pokémon has, is left out). **Wired**: `getAbility(key, 3)` has attrs; the kind (`attrs`, `formula`, `no battle effect`) and where a formula reads it. **Tests**: test files in battle and data naming the ability; none ⚠️ (a name search, so a hit shows where to look rather than proving coverage) |
 | `gen1/abilities.md`, `gen2/abilities.md` | `getAbility` returns null for every ability (the `abilities` feature is off before Gen 3) |
 | `gen4/abilities.md`, `gen5/abilities.md` | **Decomp**: the ability is in pokeplatinum's / pokebw2's `generated/abilities.txt` (data `loadDecompAbilityKeys`). **Wired**: attrs that work under `abilityGen` = that generation (`later:` names an attr a later one adds). **Tests**: as for Gen 3. A second table lists the older abilities with an attr starting or stopping in that generation (`since` / `until`) or a formula note naming it |
 

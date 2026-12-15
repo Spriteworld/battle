@@ -73,7 +73,7 @@ for (const button of document.querySelectorAll('#touchpad [data-action]')) {
 
 // ─── Volume ─────────────────────────────────────────────────────────────────
 
-const VOLUME_STORAGE_KEY = 'battle-pr:volume';
+const VOLUME_STORAGE_KEY = 'battle:volume';
 const savedVolume = () => {
   try {
     return JSON.parse(localStorage.getItem(VOLUME_STORAGE_KEY) || 'null');

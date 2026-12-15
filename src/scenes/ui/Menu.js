@@ -6,6 +6,8 @@ import { isCancelPress } from '../input/pointer.js';
 
 /** Cursor offsets from `Menu#_cursorDy`, by theme, cursor glyph and text size: one measure per kind of menu. */
 const CURSOR_DY = new Map();
+/** How far in from the window's right edge the ▲ / ▼ scroll markers start. */
+const MARKER_INSET = 10;
 
 /**
  * A themed window with a grid of options and a cursor: the command menu, the move list, the bag, yes / no.
@@ -204,6 +206,9 @@ export default class Menu extends Phaser.GameObjects.Container {
     if (columns === 1) this._top = scrollTop(this._index, this._top, visible);
     const first = columns === 1 ? this._top : 0;
     const last = columns === 1 ? Math.min(this._items.length, first + visible) : this._items.length;
+    const scrolls = columns === 1 && this._items.length > visible;
+    // Details end clear of the ▲ / ▼ markers when the list scrolls.
+    const detailRight = scrolls ? Math.min(inner.x + inner.width, this._rect.width - MARKER_INSET - 1) : inner.x + inner.width;
     for (let i = first; i < last; i++) {
       const item = this._items[i];
       const row = Math.floor((i - first) / columns);
@@ -215,7 +220,7 @@ export default class Menu extends Phaser.GameObjects.Container {
       this._cells.push(label);
       this.add(label);
       if (item.detail) {
-        const d = addText(this.scene, inner.x + inner.width, y, item.detail, this._theme, style,
+        const d = addText(this.scene, detailRight, y, item.detail, this._theme, style,
           { size: this._opts.textSize, add: false });
         d.setOrigin(1, 0);
         this._cells.push(d);
@@ -232,7 +237,7 @@ export default class Menu extends Phaser.GameObjects.Container {
     for (const zone of this._hits.slice(Math.max(0, last - first))) zone.setVisible(false);
     this._cursor.setVisible(this._items.length > 0);
     // More above / below in a scrolling list (clicking one scrolls a row).
-    if (columns === 1 && this._items.length > visible) {
+    if (scrolls) {
       if (first > 0) this._marker('▲', inner.y - 4, first - 1);
       if (last < this._items.length) this._marker('▼', inner.y + inner.height - 6, last);
     }
@@ -257,7 +262,7 @@ export default class Menu extends Phaser.GameObjects.Container {
   }
 
   _marker(char, y, index) {
-    const t = addText(this.scene, this._rect.width - 10, y, char, this._theme, 'window', { size: 8, add: false });
+    const t = addText(this.scene, this._rect.width - MARKER_INSET, y, char, this._theme, 'window', { size: 8, add: false });
     t.setInteractive({ useHandCursor: true });
     t.on('pointerdown', () => { if (this._listening) this.setIndex(index); });
     this._cells.push(t);

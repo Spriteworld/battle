@@ -570,12 +570,30 @@ export default class BattleContext {
 
   // ─── Battler changes ──────────────────────────────────────────────────────
 
-  /** Conversion / Camouflage: replace a battler's types until it leaves the field. */
+  /**
+   * Conversion / Camouflage: replace a battler's types until it leaves the field. A Terastallized battler keeps
+   * its types: nothing happens and it returns false (Showdown setType), else true.
+   */
   setTypes(v, types, opts = {}) {
     const b = v.battler;
+    if (b.teraType) return false;
     b.types = [...types];
     this.battle.emit('types:change', { battlerIndex: b.battlerIndex, types: [...b.types] });
     if (!opts.silent) this.message('transformedType', { pokemon: v, type: types.join('/') });
+    return true;
+  }
+
+  /**
+   * Terastallize a battler into `type` (a data type key, or 'STELLAR'). It keeps the Tera type for the rest of
+   * the battle; Stellar keeps its types. Emits `tera:activate`, then the message.
+   */
+  terastallize(v, type) {
+    const b = v.battler;
+    b.teraType = type;
+    b.summon.preTeraTypes = [...b.types];
+    if (type !== 'STELLAR') b.types = [type];
+    this.battle.emit('tera:activate', { battlerIndex: b.battlerIndex, teraType: type, types: [...b.types] });
+    this.message('terastallized', { pokemon: v, type });
   }
 
   /** Belly Drum / Psych Up: set stages directly (no per-stat text). */

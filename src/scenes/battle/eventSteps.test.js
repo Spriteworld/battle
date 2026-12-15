@@ -236,6 +236,8 @@ describe('stepsForEvent (single events)', () => {
     expect(stepsForEvent({ type: 'stat:set', battlerIndex: 1 }, view))
       .toEqual([{ kind: 'stat', battlerIndex: 1, up: true, sound: 'stat_up' }]);
     expect(stepsForEvent({ type: 'types:change', battlerIndex: 1 }, view)).toEqual([{ kind: 'refresh', battlerIndex: 1 }]);
+    expect(stepsForEvent({ type: 'tera:activate', battlerIndex: 1, teraType: 'FIRE', types: ['FIRE'] }, view))
+      .toEqual([{ kind: 'tera', battlerIndex: 1, teraType: 'FIRE' }]);
     expect(stepsForEvent({ type: 'form:change', battlerIndex: 1 }, view)).toEqual([{ kind: 'sprite', battlerIndex: 1 }]);
     expect(stepsForEvent({ type: 'transform', battlerIndex: 1 }, view)).toEqual([{ kind: 'sprite', battlerIndex: 1 }]);
   });
@@ -297,6 +299,8 @@ describe('applyEvent (single events)', () => {
     expect(view.battlers[0].types).toEqual(['WATER']);
     applyEvent(view, { type: 'types:change', battlerIndex: 0 });
     expect(view.battlers[0].types).toEqual([]);
+    applyEvent(view, { type: 'tera:activate', battlerIndex: 0, teraType: 'FIRE', types: ['FIRE'] });
+    expect(view.battlers[0]).toMatchObject({ teraType: 'FIRE', types: ['FIRE'] });
     applyEvent(view, { type: 'form:change', battlerIndex: 1, form: 'SUNNY' });
     expect(view.battlers[1].form).toBe('SUNNY');
     applyEvent(view, { type: 'transform', battlerIndex: 1, species: 132, types: ['NORMAL'], stages: { ATK: 1 } });

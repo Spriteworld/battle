@@ -133,11 +133,11 @@ export default class MonCard extends Phaser.GameObjects.Container {
     }
 
     this._name.setText(mon.name ?? '');
-    const g = genderMark(mon.gender);
+    const g = genderMark(mon.gender, mon.name);
     this._gender.setText(g ? g.char : '');
     if (g) this._gender.setColor(g.color);
     this._gender.x = this._name.x + this._name.displayWidth + 1;
-    if (g) centreTextOn(this._gender, L.head, { scene: this.scene, theme, style: 'info', size: L.nameSize, own: true });
+    if (g) centreTextOn(this._gender, L.head, { scene: this.scene, theme, style: 'info', size: L.nameSize });
     this._level.setText(`Lv${mon.level}`);
     this._shiny.setVisible(!!mon.shiny);
 

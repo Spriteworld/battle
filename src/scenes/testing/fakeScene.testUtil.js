@@ -169,8 +169,9 @@ export function attachFakeSystems(scene, { textures = () => true, audio = () => 
   Object.assign(scene, {
     add: {
       existing: put,
-      image: (x, y, key) => put(new G.Image(scene, x, y, key)),
-      sprite: (x, y, key) => put(new G.Sprite(scene, x, y, key)),
+      image: (x, y, key, frame) => put(new G.Image(scene, x, y, key, frame)),
+      sprite: (x, y, key, frame) => put(new G.Sprite(scene, x, y, key, frame)),
+      tileSprite: (x, y, w, h, key, frame) => put(new G.TileSprite(scene, x, y, w, h, key, frame)),
       rectangle: (x, y, w, h, color, alpha) => put(new G.Rectangle(scene, x, y, w, h, color, alpha)),
       text: (x, y, text, style) => put(new G.Text(scene, x, y, text, style)),
       graphics: options => put(new G.Graphics(scene, options)),
@@ -191,11 +192,19 @@ export function attachFakeSystems(scene, { textures = () => true, audio = () => 
     textures: {
       exists: key => !!key && textures(key),
       get: () => ({ getSourceImage: () => ({ width: 64, height: 64 }), setFilter() {} }),
+      getPixelAlpha: () => 255,
+    },
+    anims: {
+      created: {},
+      exists(key) { return key in this.created; },
+      create(config) { this.created[config.key] = config; return config; },
+      generateFrameNames: (key, { start = 0, end = 0 } = {}) => Array.from({ length: end - start + 1 }, (_, i) => ({ key, frame: String(start + i) })),
     },
     load: Object.assign(new Phaser.Events.EventEmitter(), {
       image: (key, url) => loaded.push({ kind: 'image', key, url }),
       audio: (key, url) => loaded.push({ kind: 'audio', key, url }),
       spritesheet: (key, url) => loaded.push({ kind: 'spritesheet', key, url }),
+      atlas: (key, url, json) => loaded.push({ kind: 'atlas', key, url, json }),
       start() {},
     }),
     cache: { audio: { exists: key => audio(key) } },
@@ -210,6 +219,9 @@ export function attachFakeSystems(scene, { textures = () => true, audio = () => 
         return track;
       },
       play(key) { played.push(key); return true; },
+      paused: false,
+      pauseAll() { this.paused = true; },
+      resumeAll() { this.paused = false; },
     },
     tweens: createTweens(clock),
     time: {
@@ -233,6 +245,13 @@ export function attachFakeSystems(scene, { textures = () => true, audio = () => 
     scene: Object.assign(scene.scene && typeof scene.scene === 'object' ? scene.scene : {}, {
       bringToTop() {}, stop() { scene.stopped = true; }, start() {}, launch() {},
     }),
+  });
+  // Phaser's scene pause, as a flag (the fake clock doesn't stop for it).
+  scene.sys = Object.assign(scene.sys ?? {}, {
+    _paused: false,
+    pause() { this._paused = true; },
+    resume() { this._paused = false; },
+    isPaused() { return this._paused; },
   });
   const press = code => keyboard.emit('keydown', { code, preventDefault() {} });
   return { scene, clock, press, loaded, played, tracks, displayList, camera };

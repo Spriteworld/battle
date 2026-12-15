@@ -73,6 +73,18 @@ describe('seedView', () => {
     expect(view.parties[1][0]).toMatchObject({ partyIndex: 0, name: state.sides[1].party[0].name, fainted: false });
   });
 
+  test('a side\'s teamSize past its party adds unrevealed, unseen members', () => {
+    const state = { sides: [
+      { index: 0, teamSize: 3, party: [{ name: 'A', species: 1, level: 5, hp: 10, maxHp: 10 }] },
+      { index: 1, teamSize: 2, party: [{ name: 'B', species: 4, level: 5, hp: 10, maxHp: 10 }] },
+    ] };
+    const view = seedView(createView(), state);
+    expect(view.parties[0].map(p => [p.partyIndex, p.seen, !!p.unrevealed]))
+      .toEqual([[0, true, false], [1, false, true], [2, false, true]]);
+    expect(view.parties[1].map(p => [p.partyIndex, p.seen, !!p.unrevealed])).toEqual([[0, false, false], [1, false, true]]);
+    expect(view.parties[0][1]).toMatchObject({ fainted: false, caught: false, status: null });
+  });
+
   test('takes the weather the battle starts with', () => {
     const state = new Battle(configFromSetup(presetById('weather-sandstorm'))).getState();
     expect(seedView(createView(), state).weather).toBe('SANDSTORM');

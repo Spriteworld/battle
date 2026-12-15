@@ -113,7 +113,14 @@ class GameObject extends EventEmitter {
   setTint(color) { this.tint = color; this.tintFill = false; return this; }
   setTintFill(color) { this.tint = color; this.tintFill = true; return this; }
   clearTint() { this.tint = null; this.tintFill = false; return this; }
-  setTexture(key) { this.texture = { key }; return this; }
+  setTexture(key, frame) { this.texture = { key }; if (frame !== undefined) this.frame = { name: frame }; return this; }
+  setFrame(frame) { this.frame = { name: frame }; return this; }
+  setMask(mask) { this.mask = mask; return this; }
+  clearMask() { this.mask = null; return this; }
+  createBitmapMask(maskObject = this) { return { bitmapMask: maskObject, destroyed: false, destroy() { this.destroyed = true; } }; }
+  setPostPipeline(name) { (this.postPipelines ??= []).push({ name, teraColor: null }); return this; }
+  getPostPipeline(name) { return (this.postPipelines ?? []).find(p => p.name === name) ?? null; }
+  removePostPipeline(name) { this.postPipelines = (this.postPipelines ?? []).filter(p => p.name !== name); return this; }
 
   setData(key, value) {
     if (typeof key === 'object') Object.assign(this._data, key);
@@ -182,13 +189,26 @@ class Container extends GameObject {
 }
 
 class Image extends GameObject {
-  constructor(scene, x, y, texture) {
+  constructor(scene, x, y, texture, frame) {
     super(scene, x, y);
     this.texture = { key: texture };
+    this.frame = { name: frame ?? '__BASE' };
   }
 }
 
-class Sprite extends Image {}
+class Sprite extends Image {
+  play(key) { this.anim = key; return this; }
+}
+
+class TileSprite extends Image {
+  constructor(scene, x, y, width, height, texture, frame) {
+    super(scene, x, y, texture, frame);
+    this.width = width;
+    this.height = height;
+    this.tilePositionX = 0;
+    this.tilePositionY = 0;
+  }
+}
 
 class NineSlice extends Image {
   constructor(scene, x, y, texture, frame, width = 0, height = 0, ...slices) {
@@ -283,7 +303,7 @@ const Phaser = {
     Linear: (a, b, t) => a + (b - a) * t,
     FloatBetween: (min, max) => min + (max - min) * 0.5,
   },
-  GameObjects: { GameObject, Container, Image, Sprite, NineSlice, Graphics, Rectangle, Text, Zone,
+  GameObjects: { GameObject, Container, Image, Sprite, TileSprite, NineSlice, Graphics, Rectangle, Text, Zone,
     Particles: { ParticleEmitter } },
   Geom: {
     Rectangle: class GeomRectangle {

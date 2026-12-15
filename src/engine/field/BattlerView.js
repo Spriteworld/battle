@@ -26,6 +26,8 @@ export default class BattlerView {
   get hp() { return this.battler.hp; }
   get maxHp() { return this.battler.maxHp; }
   get types() { return this.battler.types; }
+  /** The type it Terastallized into ('STELLAR' too), or null. */
+  get teraType() { return this.battler.teraType; }
   get ability() { return this.battler.ability; }
   get passive() { return this.battler.passive; }
   /** Held item id ('kings_rock') or null. */

@@ -11,7 +11,7 @@ test.use({ viewport: { width: 1920, height: 1080 } });
 test.setTimeout(300_000);
 
 const status = page => page.evaluate(() => {
-  const s = window.__battleGame?.scene.getScene('BattleScenePR');
+  const s = window.__battleGame?.scene.getScene('BattleScene');
   if (!s?.status) return null;
   const down = Object.values(s.infos ?? {}).filter(i => !i.visible).length;
   return { ...JSON.parse(JSON.stringify(s.status)), down };
@@ -19,7 +19,7 @@ const status = page => page.evaluate(() => {
 
 async function waitCommand(page) {
   await page.waitForFunction(() => {
-    const s = window.__battleGame?.scene.getScene('BattleScenePR')?.status;
+    const s = window.__battleGame?.scene.getScene('BattleScene')?.status;
     return s?.phase === 'input' && s.screen === 'command';
   }, null, { timeout: 150_000, polling: 500 });
 }
@@ -46,12 +46,12 @@ async function openConfig(page, preset, edit, query = '') {
 async function useMove(page, name) {
   await page.keyboard.press('z');
   await page.waitForFunction(() => {
-    const s = window.__battleGame.scene.getScene('BattleScenePR');
+    const s = window.__battleGame.scene.getScene('BattleScene');
     return s.status.screen === 'fight' && s.fight.menu.visible && s.fight.menu.items.length > 0;
   }, null, { polling: 200 });
   await page.waitForTimeout(400);
   const menu = () => page.evaluate(() => {
-    const m = window.__battleGame.scene.getScene('BattleScenePR').fight.menu;
+    const m = window.__battleGame.scene.getScene('BattleScene').fight.menu;
     return { index: m.index, labels: m.items.map(i => i.label.toUpperCase()) };
   });
   const target = (await menu()).labels.findIndex(l => l.includes(name));
@@ -78,7 +78,7 @@ async function useMove(page, name) {
 /** Point the mouse at a game object's centre (an expression over `scene`). */
 async function hover(page, getter) {
   const pt = await page.evaluate((src) => {
-    const scene = window.__battleGame.scene.getScene('BattleScenePR');
+    const scene = window.__battleGame.scene.getScene('BattleScene');
     const obj = new Function('scene', 'return ' + src)(scene);
     let x = obj.x - (obj.originX ?? 0) * obj.displayWidth + obj.displayWidth / 2;
     let y = obj.y - (obj.originY ?? 0) * obj.displayHeight + obj.displayHeight / 2;
@@ -168,7 +168,7 @@ for (const [name, preset, np, ne, doomP, doomE] of MIDFIGHT) {
 test('ability-bar-passive', async ({ page }) => {
   await page.goto(`./?preset=passives-gen3&speed=1${T}`, { timeout: 60_000 });
   await page.waitForFunction(() => {
-    const b = window.__battleGame?.scene.getScene('BattleScenePR')?.abilityBars;
+    const b = window.__battleGame?.scene.getScene('BattleScene')?.abilityBars;
     return b?.[1]?.visible && b[1].x === b[1]._spot.x;
   }, null, { timeout: 150_000, polling: 100 });
   await shot(page, 'ability-bar-passive');
@@ -190,7 +190,7 @@ test('indicators-screens', async ({ page }) => {
   await useMove(page, 'REFLECT');
   await useMove(page, 'LIGHT SCREEN');
   await page.waitForTimeout(1200);
-  console.log('FX', JSON.stringify(await page.evaluate(() => window.__battleGame.scene.getScene('BattleScenePR').sideFx.ids)));
+  console.log('FX', JSON.stringify(await page.evaluate(() => window.__battleGame.scene.getScene('BattleScene').sideFx.ids)));
   await shot(page, 'indicators-screens');
 });
 
@@ -203,7 +203,7 @@ test('indicators-seed', async ({ page }) => {
   await useMove(page, 'SPIKES');
   await useMove(page, 'LEECH SEED');
   await page.waitForTimeout(1200);
-  console.log('PILLS', JSON.stringify(await page.evaluate(() => Object.values(window.__battleGame.scene.getScene('BattleScenePR').infos).map(i => i.pills.map(p => p.label)))));
+  console.log('PILLS', JSON.stringify(await page.evaluate(() => Object.values(window.__battleGame.scene.getScene('BattleScene').infos).map(i => i.pills.map(p => p.label)))));
   await shot(page, 'indicators-seed');
 });
 

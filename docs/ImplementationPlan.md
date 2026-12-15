@@ -1,4 +1,4 @@
-# battle-pr Implementation Plan
+# battle Implementation Plan
 
 > Copied from the approved plan (2026-11-29). Tick milestones off as they land.
 
@@ -9,7 +9,7 @@
 - [x] data/ refactor (2026-11-29): decomp data folded into the existing move/type/dex files (data/docs/DecompIntegration.md). RefactorPlan Phase 1 fixes landed before M2 (see "data/ refactor" below)
 - [x] M2 Engine core (2026-11-30): BattleRng (labelled streams + forcing), EventLog, PhaseQueue, Battler/MoveSlot/BattleSide/BattleField, Battle facade (start/submit/getState/serialize/replay), phases Encounter → BattleEnd, plain damage via getMoveDef + calcMoveDamage, run, faint/replace, random AI, BattleHarness, determinism/replay, fuzz and two goldens (Gen 3 and Gen 1 wild single). Moved to M3: BattleContext (ctx port) and Struggle recoil; turn order is fixed in TurnStartPhase, so a separate MovePhaseQueue waits until a generation needs dynamic order (Gen 8+)
 - [x] M3 Attr v2 + core effects (2026-11-30): effect-keyed attr registry in data/ (`getMoveDef` attaches `attrs`), `confusionDamage`; engine BattleContext + BattlerView, keyed volatile tags, MovePhase canceller order and charge/accuracy/hits/damage/hit/afterMove triggers, Protect, semi-invulnerability, locked commands and trapping, EndTurn residuals + weather, ReplaceFaintedPhase; 46 harness move tests in `phases/MovePhase.test.js`; goldens updated; fuzz covers the M3 moves. Moves with `attrs === null` (Disable, Mimic, Metronome, Transform, Counter, Substitute, Reflect, Bide …) report `notImplemented` until M4
-- [x] EvolutionScene (2026-11-30, ahead of M12): drop-in for the `EvolutionScene` character already launches (same key and start data); character builds cleanly with battle-pr linked. See docs/Integration.md
+- [x] EvolutionScene (2026-11-30, ahead of M12): drop-in for the `EvolutionScene` character already launches (same key and start data); character builds cleanly with battle linked. See docs/Integration.md
 - [x] Battle test harness (2026-11-30): `harness.html` drives the engine by hand (setup, commands, forcing, undo, logs,
   replays with forced rolls) plus jsdom and Playwright tests. See docs/TestHarness.md
   - 2026-11-30: 17 more presets in categories (weather, status, volatile effects, field), a setup weather option
@@ -338,10 +338,10 @@
       `catch-exp-gen3` preset. Gen 4+ absorb abilities (Storm Drain, Motor Drive, Sap Sipper, Dry Skin) left for later.
 - [x] M12 Character wiring (2026-12-03). Plan and record: `../character/docs/BattleWiring.md` (stored Pokémon shape in data,
       vitamins / PP Up / Pokérus / shiny, adapter, result handling). Play-tested by character's `e2e/battles.spec.js`
-      through the real `BattleScenePR`: wild battle, catch into the box, white-out, level-up evolution, trainer
+      through the real `BattleScene`: wild battle, catch into the box, white-out, level-up evolution, trainer
       (sight → prize money → defeated flag), the Old Man tutorial, nuzlocke zones, overworld encounters (8/8 pass).
-      Unit suites green: character 318, battle-pr 1961, data 18 233.
-      Validated again 2026-12-04: e2e 9/9 (trainer lines added), character 321, battle-pr 1976, data 18 237, plus a
+      Unit suites green: character 318, battle 1961, data 18 233.
+      Validated again 2026-12-04: e2e 9/9 (trainer lines added), character 321, battle 1976, data 18 237, plus a
       headless run of character's builders through the real engine for Gen 1–3. It found data's `buildMon` giving
       Gen 1 Pokémon FRLG moves, which the engine rejects; fixed in data's Gen 1 learnset. Still open (BattleWiring.md
       "Not wired yet"): no `format`/ruleset passed, so all battles are singles; Gen 3 prize money in every generation.
@@ -374,10 +374,9 @@
 
 ## Context
 
-The character app needs a battle engine that we own, understand and can test. The plan is a fresh port of PokeRogue's battle architecture (TypeScript, renderer-coupled, with `globalScene` used 5k times) into a new **plain-JS** Vite project, `battle-pr/`.
+The character app needs a battle engine that we own, understand and can test. The plan is a fresh port of PokeRogue's battle architecture (TypeScript, renderer-coupled, with `globalScene` used 5k times) into a new **plain-JS** Vite project, `battle/`.
 
 **Hard constraints:**
-- Nothing in `battle/` is read or referenced. The new code is written from scratch.
 - All Pokémon-specific data lives in `data/` (`@spriteworld/data`).
 - Every calculation function takes a `generation` param, defaulting to GEN_3.
 - JavaScript only; no TypeScript.
@@ -425,7 +424,7 @@ The character app needs a battle engine that we own, understand and can test. Th
 ```
 data/       rules: species, move table (latest-gen base + per-gen overrides) → MoveDefs (+attrs), abilities (+attrs), held-item effects,
             per-gen mechanics (damage/crit/acc/catch/exp/status/turn-order), enums, ctx port typedef
-battle-pr/  engine (state + orchestration, renderer-free, deterministic, synchronous)
+battle/  engine (state + orchestration, renderer-free, deterministic, synchronous)
             scenes (Phaser BattleScene replays engine events with animations)
 character/  consumer (wired in M12, 2026-12-03; character docs/BattleWiring.md)
 ```
@@ -433,12 +432,12 @@ character/  consumer (wired in M12, 2026-12-03; character docs/BattleWiring.md)
 **Attr behaviour lives in data/**, but attrs act only through an injected **context port** (`ctx`):
 - `ctx.damage`, `ctx.heal`, `ctx.trySetStatus`, `ctx.changeStatStages`, `ctx.addTag`, `ctx.setWeather`, `ctx.addSideCondition`, `ctx.forceSwitch`, `ctx.queueMove`, `ctx.rng`, `ctx.message`, plus `BattlerView` getters.
 
-battle-pr's `BattleContext` and `Battler` implement the port, and data/ ships a `FakeBattleContext` for unit tests. This keeps "Pokémon data in data/, orchestration in battle-pr" while staying close to PokeRogue's MoveAttr/AbAttr design.
+battle's `BattleContext` and `Battler` implement the port, and data/ ships a `FakeBattleContext` for unit tests. This keeps "Pokémon data in data/, orchestration in battle" while staying close to PokeRogue's MoveAttr/AbAttr design.
 
-## battle-pr layout (mirrors character/)
+## battle layout (mirrors character/)
 
 ```
-battle-pr/
+battle/
   package.json      type:module, scripts dev/build/preview/test; dep "@spriteworld/data": "../data";
                     peerDep phaser ^3.90 (devDep too); exports ".", "./engine", "./scenes" → src
   vite.config.js    port 8087, public/ = symlinks to ../character/worlds/_base asset dirs, phaser dedupe+alias,
@@ -518,7 +517,7 @@ battle.getState(); battle.serialize(); Battle.replay(config, commandLog);
 
 Two data/ documents drive this work:
 - `data/docs/DecompIntegration.md` (**done**). The M1 parallel tables (`moves/meta/`, `types/matchups/`, `pokedex/battle/`) were folded into the existing files and deleted. The generators now write into those files.
-- `data/docs/RefactorPlan.md`, a phased cleanup. Its phases are scheduled alongside the battle-pr milestones:
+- `data/docs/RefactorPlan.md`, a phased cleanup. Its phases are scheduled alongside the battle milestones:
 
 | RefactorPlan phase | When | Content |
 |---|---|---|
@@ -554,7 +553,7 @@ roll `move.effectChance` once per target via `rollEffectChance` (label `effectCh
 | `hit` | per target after a successful hit, or after a status move lands | `damage` | status, stat stages, flinch, confuse, drain, heal, Rest, protect/endure, weather, Haze, Focus Energy, Leech Seed, bind |
 | `afterMove` | once, after all targets | `totalDamage`, `anyHit`, `targetFainted` | recoil, recharge, rampage, explosion |
 
-**Engine (`battle-pr`):**
+**Engine (`battle`):**
 - `core/BattleContext.js` implements the ctx port over Battle; `field/BattlerView.js` gives attrs read-only views.
   Every ctx change emits its event (`status:set`, `stat:change`, `volatile:add`, `heal`, `damage` with a cause, `weather:set` …).
 - `ctx.rng.int(n, label)` / `chance(num, den, label)` take an optional label so tests can force single effects
@@ -571,7 +570,7 @@ roll `move.effectChance` once per target via `rollEffectChance` (label `effectCh
 **Not in M3 (M4):** screens/Mist/Safeguard/Spikes (ArenaTags), Disable/Encore/Taunt, Counter/Bide, Metronome/Mirror Move,
 Transform/Substitute, crash damage, Dream Eater/Snore/Sleep Talk preconditions, Baton Pass/Roar, Gen 1/2 quirks.
 
-**Verify:** data attr tests against FakeBattleContext; battle-pr harness tests translated from PokeRogue's move tests
+**Verify:** data attr tests against FakeBattleContext; battle harness tests translated from PokeRogue's move tests
 (Gen 3 expectations); goldens updated on purpose; fuzz still green.
 
 ## M4 detailed plan (2026-11-30)
@@ -989,7 +988,7 @@ Done 2026-12-02 (see the progress entry).
 | M7b-4 Horde (done) | 1v5 layout, intro, catch restriction (once M6c lands) | harness tests; golden "wild horde" |
 | M7b-5 Boss (done) | boss segments, `boss:segment-break`, `boss` format, `actionsPerTurn` | segment unit tests; golden "wild boss" |
 | M7b-6 Raid (done) | `player.trainers`, controllers, `owner` on requests, `setController`, per-trainer result, raid rules and events | harness tests (1 human + 3 AI, 2 humans + 2 AI, drop-out); golden "raid" |
-| M7b-7 Coverage and docs (done) | fuzz over every format and generation with a permissive ruleset; BattleTypes.md, Integration.md, Events.md, Generations.md, data BattleRules.md | full suites in battle-pr, data and character |
+| M7b-7 Coverage and docs (done) | fuzz over every format and generation with a permissive ruleset; BattleTypes.md, Integration.md, Events.md, Generations.md, data BattleRules.md | full suites in battle, data and character |
 
 ### Dependencies and risks
 
@@ -1071,7 +1070,7 @@ The deviations of `gen_1`, `trainer`, `gym_leader`, `elite_four` and `champions`
 | M8-2 Scoring | `moveScoring.js`, `checkBadMove`, `tryToFaint`, target choice, Gen 1 type bug (data helper on the Gen 1 MATCHUPS order) | scoring tests (super-effective beats resisted, no status on statused, KO preferred, ally never hit); data helper tests |
 | M8-3 Switching | `ai/switching.js`: matchup score, dampener, boss threshold, replacement choice | harness tests (switches to the counter, not when trapped, counter dampens) |
 | M8-4 Trainer items | `enemy.items`, `ai/trainerItems.js`, enemy `ItemPhase` (same item events, `side: 1`) | harness tests for each item rule; golden "trainer items" |
-| M8-5 Coverage and docs | harness AI preset / flags / items fields; smart-vs-smart fuzz over every format and Gen 1–3; Integration.md, BattleTypes.md, Events.md, AI.md (new) | full suites in battle-pr, data and character |
+| M8-5 Coverage and docs | harness AI preset / flags / items fields; smart-vs-smart fuzz over every format and Gen 1–3; Integration.md, BattleTypes.md, Events.md, AI.md (new) | full suites in battle, data and character |
 
 **Progress:**
 - M8-1 and M8-2 are done:
@@ -1175,13 +1174,13 @@ abilities became a list (`summon.abilityPending`), so a Trace ability and an Int
 
 ## M11 detailed plan (2026-12-03): docs and release build
 
-No approval needed: battle-pr only, no data/ or character/ code changes.
+No approval needed: battle only, no data/ or character/ code changes.
 
 | Step | Work | Verify |
 |---|---|---|
 | M11-1 | Mechanical doc checks: relative links resolve, every `src/…` path named in a doc exists (here, in data/ or character/), no milestone tags or "not yet" left on finished work | scripted check, no misses |
 | M11-2 | Content audit of every doc against the code: config and options, exports, events (emitted vs documented), scene and harness fields, test files and counts. Fix what is wrong | each finding checked in the code before the doc is changed |
-| M11-3 | Package name: the package is `@spriteworld/battle` (so the npm link into character is a drop-in for the old package); the docs' `@spriteworld/battle-pr` imports are corrected | grep finds no `@spriteworld/battle-pr` import |
+| M11-3 | Package name: the package is `@spriteworld/battle` (so the npm link into character is a drop-in for the old package); the docs' imports of the old package name are corrected | grep finds no import of the old package name |
 | M11-4 | Lib build: `dist-lib/` imports only `phaser` and `@spriteworld/data` from outside, the engine chunk has no phaser and no `Math.random`, its exports equal src's, and the built `Battle` plays the same event log as src's | a throwaway Jest check over every format × Gen 1–3 × passives, two seeds each |
 | M11-5 | README and CLAUDE.md: doc list, snippets run, Plan "Docs" and "Risks" brought up to date | README engine snippet run in Jest |
 | M11-6 | Full gate | `npx jest`, `npm run build`, `npm run build:lib`, `npm run test:e2e` (and `E2E_PREVIEW=1` on dist/) |
@@ -1221,7 +1220,7 @@ reach a battle through a PokeRogue passive, a spec's `ability` or harness team t
   while frozen from 5, Plus / Minus with each other from 5, Shadow Tag not trapping Shadow Tag from 4, Synchronize
   passing Toxic from 5, Stench flinch from 5, Trace's untraceable list from 4, Pressure's switch-in text from 4.
 
-**battle-pr:**
+**battle:**
 - Mold Breaker / Teravolt / Turboblaze: while the user's move runs, the other battlers' ignorable abilities are
   off (`Battler.ability` / `passive` read through the suppression).
 - MovePhase: Normalize, No Guard against semi-invulnerable targets, Magic Bounce at the Magic Coat step, Gen 5 Sturdy
@@ -1233,16 +1232,16 @@ reach a battle through a PokeRogue passive, a spec's `ability` or harness team t
 - TurnStartPhase: Prankster, Stall. Held items: Klutz, Gluttony, Unnerve, Harvest.
 
 **Tests:** data unit tests per attr and per formula ability (with `abilityGen` cases for the changed Gen 3
-abilities); battle-pr harness tests for each engine hook; presets for the harness.
+abilities); battle harness tests for each engine hook; presets for the harness.
 
-**Docs:** data BattleRules.md (hooks, attrs, formula table); battle-pr BattleFeatures.md, Generations.md,
+**Docs:** data BattleRules.md (hooks, attrs, formula table); battle's BattleFeatures.md, Generations.md,
 BattleTypes.md, Testing.md, the generated `docs/gen*/abilities.md`.
 
 **Status (2026-12-05): done.**
 - data: all 88 abilities, the new hooks (`afterStatDrop`, `afterAttack`, `afterFlinch`; `afterHit` gets `crit` /
   `physical`) and the Gen 3 `since` / `until` changes; `abilities/gen45Abilities.test.js`, plus Skill Link
   (`moves/attrs/attrs.test.js`) and Gluttony (`items/held/heldItems.test.js`).
-- battle-pr: Mold Breaker goes through `runAbility`'s `moldBreaker` param (it skips `IGNORABLE_ABILITIES`) rather
+- battle: Mold Breaker goes through `runAbility`'s `moldBreaker` param (it skips `IGNORABLE_ABILITIES`) rather
   than suppressing `Battler.ability`. The rest is in the list above, plus No Guard against semi-invulnerable targets,
   Klutz / Unnerve in `itemWorks`, and Illusion's name through `battlerName`. Tests: `abilities/gen45.test.js`.
 - Harness: the Ability gen field (`abilityGen`) and the `abilities-gen45` preset.
@@ -1253,7 +1252,7 @@ BattleTypes.md, Testing.md, the generated `docs/gen*/abilities.md`.
 ## Later-generation weather (2026-12-07)
 
 **Status: done (2026-12-07).** Everything below is in, except the out-of-scope list. Tests: data
-`src/weather.test.js`, battle-pr `engine/phases/Weather.test.js` and the later-weather presets in
+`src/weather.test.js`, battle `engine/phases/Weather.test.js` and the later-weather presets in
 `dev/harness/presets.test.js`. The harness setup form now offers Gens 4–9 and each gen's weathers. The AI's weather
 move scoring reads `iceWeather` and the primal block. No golden changed.
 
@@ -1316,7 +1315,7 @@ snowy form). A Utility Umbrella holder ignores sun and rain (expansion `GetAttac
   gated by `abilityGen` like any ability.
 - `items/held/later.js`: the four rocks, Safety Goggles and Utility Umbrella, each from its generation.
 
-**battle-pr:**
+**battle:**
 - `BattleContext.setWeather`: only a primal weather replaces a primal weather.
 - `EncounterPhase`: the start line for every weather. `EndTurnPhase.weather`: the tick and end lines of the new
   weathers, plus Safety Goggles.
@@ -1334,7 +1333,7 @@ snowy form). A Utility Umbrella holder ignores sun and rain (expansion `GetAttac
 - Gen 9's overworld weather that can't be replaced (`B_OVERWORLD_WEATHER_OVERRIDE`).
 - Safety Goggles against powder moves.
 
-**Tests:** data unit tests per rule; battle-pr harness tests for the primal flow (set, block, move failure, end on
+**Tests:** data unit tests per rule; battle harness tests for the primal flow (set, block, move failure, end on
 switch-out), fog, snow and the rocks; goldens only if the event stream changes.
 
 **Docs:** BattleFeatures.md (the three features), Generations.md (a weather section), Integration.md (`field.weather`
@@ -1392,7 +1391,7 @@ With extras off, the event log must be identical to a run without extras.
 
 | # | Deliverable | Verify |
 |---|---|---|
-| M0 Scaffold | battle-pr config, harness canvas, empty exports, CLAUDE.md, README, docs skeletons, `docs/ImplementationPlan.md` (this plan) | `npm install`, `npm test` (smoke + no-phaser-in-engine), `npm run dev` on port 8087 shows a background asset, `npm run build` → dist/ loads standalone in a browser; `npm run build:lib` → dist-lib/ with phaser external |
+| M0 Scaffold | battle config, harness canvas, empty exports, CLAUDE.md, README, docs skeletons, `docs/ImplementationPlan.md` (this plan) | `npm install`, `npm test` (smoke + no-phaser-in-engine), `npm run dev` on port 8087 shows a background asset, `npm run build` → dist/ loads standalone in a browser; `npm run build:lib` → dist-lib/ with phaser external |
 | M1 data foundations | enums, gen config fields, mechanics/*, ctx port + FakeBattleContext, Gen 1–3 move meta, getMoveDef, getBattleSpecies, bug fixes | `npx jest --watchAll=false` in data/; character `npm test` + `npm run build` |
 | M2 Engine core | rng, EventLog, PhaseQueue, MovePhaseQueue, Battler/Side/Field, Battle facade, singles with plain damage, run, faint/replace, random AI | PhaseQueue suite, determinism/replay tests, golden "wild single" |
 | M3 Attr v2 + core effects | about 40 attrs (status, stages, recoil, drain, heal, flinch, confuse, multi-hit, two-turn, recharge, fixed, OHKO, protect), core tags, per-gen status, weather, pre-move checks, end-turn order | data attr tests; about 40 translated PokeRogue move tests |
@@ -1426,7 +1425,7 @@ Doubles data structures (battlerIndex 0–3, slot arrays, targetSpec) are used f
 
 ## Docs
 
-**battle-pr:**
+**battle:**
 - `CLAUDE.md`: commands, conventions, the no-phaser rule, the data/ compatibility rule (character/ must keep working) and regression gate, the no-touch rule for `battle/`, and how to add a move, ability or item.
 - `README.md`
 - `docs/Architecture.md`
@@ -1448,7 +1447,7 @@ Doubles data structures (battlerIndex 0–3, slot arrays, targetSpec) are used f
 ## Risks and open points
 
 1. **Licence.** PokeRogue is AGPL-3.0. The approach is architecture-only plus decomp-derived numbers, with attr and hook names kept for mapping; no code bodies are translated line for line. The one table taken from PokeRogue is the passive ability list (M10), on the user's decision (the data is Nintendo's).
-2. **Hidden consumer of data/.** The old battle package can't be inspected under the no-look rule. Since 2026-11-29 only character/ has to keep working, so the character test gate is the safeguard. data/ is still uncommitted; the user commits it.
+2. **Consumers of data/.** Since 2026-11-29 only character/ and battle/ have to keep working, so their test suites are the safeguard. data/ is still uncommitted; the user commits it.
 3. **Scale.** About 110 attrs, 76 abilities and around 60 items. Coverage tests and the `implemented` flag track progress.
 4. **Learnsets.** ~~There is no RSE learnset~~ Resolved: data has the pokeemerald Gen 3 level-up learnsets (`src/learnsets/levelUp/gen3.js`, read by `getLevelUpMoves`).
 5. **Gen 1 Special.** If the rby dex has SpAtk different from SpDef, Special = SPECIAL_ATTACK.

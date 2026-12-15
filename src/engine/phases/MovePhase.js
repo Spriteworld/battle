@@ -881,8 +881,11 @@ export default class MovePhase extends Phase {
         if (!p.ignoreImmunity && Mechanics.getTypeEffectiveness(moveType, target.types, battle.rules) === 0) return this.noEffect(battle, user, target, move, 'TYPE', p);
         dmg = p.fixedDamage;
       } else {
+        // Stellar: the first move of a type gets the boost on every hit and target (Showdown move.stellarBoosted).
+        const stellarBoost = user.teraType === 'STELLAR' && (!user.stellarBoosted.has(moveType) || this.stellarType === moveType);
         const result = computeDamage(battle, user, target, move, {
           ...opts, power: p.power, moveType, dmgMultiplier: p.dmgMultiplier, rageMultiplier: p.rageMultiplier, noRandom: p.noRandom, noCrit: p.noCrit,
+          stellarBoost,
         });
         if (result.immune) return this.noEffect(battle, user, target, move, result.immuneBy, p);
         if (result.missed || result.damage <= 0) {
@@ -892,6 +895,10 @@ export default class MovePhase extends Phase {
         dmg = result.damage;
         crit = result.crit;
         p.crit = crit;
+        if (stellarBoost) {
+          this.stellarType = moveType;
+          user.stellarBoosted.add(moveType);
+        }
         // pokeemerald-expansion PRE_ANIM_STRONG_WINDS: once per move, before the first hit it weakened.
         if (result.weakenedByWinds && !this.windsShown) {
           this.windsShown = true;

@@ -60,6 +60,8 @@ export default class Battler {
    * @param {{strain:number, days:number}|boolean|null} [spec.pokerus] - Pokérus (data StoredMon): has or had it
    *   doubles EVs / stat exp (data hadPokerus); a plain `true` still counts
    * @param {string} [spec.ball] - Ball it was caught in (Gen 3 Luxury Ball friendship)
+   * @param {string} [spec.teraType] - Its Tera type ('Fire', 'STELLAR' …; default: its species' first type), for
+   *   Terastallization (the terastallization battle feature)
    * @param {number|object} rules - The generation, or a withFeatures object (battle.rules) with battle features
    */
   constructor(spec, rules) {
@@ -95,6 +97,16 @@ export default class Battler {
      */
     this.partyItem = held;
     this.types = [...species.types];
+    /**
+     * The type it Terastallized into, or null. It lasts the whole battle, through switching: its types are
+     * [teraType] from then on (Stellar keeps the species' types). Set by BattleContext.terastallize (a fight
+     * command's `terastallize`, TerastallizePhase; the Showdown replay page).
+     */
+    this.teraType = null;
+    /** The type it can Terastallize into: the spec's `teraType`, else its species' first type. */
+    this.ownTeraType = spec.teraType ? String(spec.teraType).trim().toUpperCase() : species.types[0];
+    /** Stellar: the move types that have had their one-time boost (mechanics/tera.js teraStabMod). */
+    this.stellarBoosted = new Set();
     this.gender = spec.gender ?? defaultGender(species.genderRatio);
     this.friendship = spec.friendship ?? 70;
 
@@ -169,14 +181,15 @@ export default class Battler {
      * - form: battle form (Castform)
      * - participants: on an enemy battler, the player party indexes that faced it (EXP; BattleField.place)
      * - badgeBoost: badge boost counts changed by the Gen 1 stacking bug; null = badgeBoostBase
-     * Types changed in battle (Conversion, Camouflage) go back to the species' types.
+     * - preTeraTypes: its types as it Terastallized (Tera STAB); null = the species' types
+     * Types changed in battle (Conversion, Camouflage) go back to the species' types, or to the Tera type.
      */
     this.restoreSummonChanges();
-    this.types = [...this.species.types];
+    this.types = this.teraType && this.teraType !== 'STELLAR' ? [this.teraType] : [...this.species.types];
     this.summon = {
       stages: freshStages(), tags: {}, turnsOnField: 0, toxicCounter: 0, lastCommand: null, lastHitMoveType: null,
       lastMoveId: null, lastTakenMoveId: null, saved: null, badgeBoost: null,
-      firstTurn: 2, abilityPending: [], synchronize: null, form: null, participants: new Set(),
+      firstTurn: 2, abilityPending: [], synchronize: null, form: null, participants: new Set(), preTeraTypes: null,
     };
   }
 
@@ -232,8 +245,9 @@ export default class Battler {
     return this.summon.tags[tag];
   }
 
+  /** Nickname, else the species' shown name (NIDORAN♀, MR. MIME), in capitals. */
   get name() {
-    return (this.nickname ?? this.baseSpecies.species).toUpperCase();
+    return (this.nickname ?? this.baseSpecies.displayName ?? this.baseSpecies.species).toUpperCase();
   }
 
   get maxHp() {
@@ -396,6 +410,7 @@ export default class Battler {
     if (this.generation === 1) stages.special = stages.spAttack;
     return {
       stats, stages, types: this.types, ability: this.abilityKeys, holdEffect: this.holdEffect, holdParam: this.holdParam,
+      ...(this.teraType ? { teraType: this.teraType, baseTypes: this.summon.preTeraTypes ?? this.species.types } : {}),
       species: this.species.species, status: this.status, hp: this.hp, maxHp: this.maxHp,
       badgeBoost: this.badgeBoost, gender: this.gender, slowStart: this.hasTag(VOLATILE.SLOW_START),
     };
@@ -405,7 +420,7 @@ export default class Battler {
   view() {
     return {
       battlerIndex: this.battlerIndex, side: this.side?.index ?? -1, partyIndex: this.partyIndex,
-      name: this.name, species: this.species.id, speciesName: this.species.species, level: this.level,
+      name: this.name, species: this.species.id, speciesName: this.species.displayName ?? this.species.species, level: this.level,
       gender: this.gender, shiny: this.shiny, ...this.expView(),
       hp: this.hp, maxHp: this.maxHp, status: this.status, types: [...this.types],
       stages: { ...this.stages },
@@ -417,6 +432,7 @@ export default class Battler {
       ...this.summaryView(),
       ...(this.boss ? { boss: { ...this.boss } } : {}),
       ...(this.passive ? { passive: this.passive } : {}),
+      ...(this.teraType ? { teraType: this.teraType } : {}),
     };
   }
 

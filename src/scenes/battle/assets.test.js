@@ -72,12 +72,15 @@ describe('bagBalls', () => {
 
 describe('preloadBattle', () => {
   function fakeScene(existing = []) {
-    const loaded = { image: [], audio: [] };
+    const loaded = { image: [], audio: [], spritesheet: [], atlas: [] };
     return {
       loaded,
       textures: { exists: k => existing.includes(k) },
       cache: { audio: { exists: k => existing.includes(k) } },
-      load: { image: (k, u) => loaded.image.push([k, u]), audio: (k, u) => loaded.audio.push([k, u]) },
+      load: {
+        image: (k, u) => loaded.image.push([k, u]), audio: (k, u) => loaded.audio.push([k, u]),
+        spritesheet: (k, u, frame) => loaded.spritesheet.push([k, u, frame]), atlas: (k, u, json) => loaded.atlas.push([k, u, json]),
+      },
     };
   }
 
@@ -95,11 +98,19 @@ describe('preloadBattle', () => {
     const audio = Object.fromEntries(scene.loaded.audio);
     expect(Object.keys(audio)).toHaveLength(Object.keys(SOUND_FILES).length + 2);
     expect(audio['bgm-battle-wild']).toBe('/assets/bgm/battle-wild.ogg');
+    expect(scene.loaded.spritesheet).toEqual([
+      ['fx-battle-stats', '/assets/battlescene/effects/battle_stats.png', { frameWidth: 32, frameHeight: 32 }],
+      ['fx-terastallize', '/assets/battlescene/effects/terastallize.png', { frameWidth: 96, frameHeight: 96 }],
+    ]);
+    expect(images['fx-tera']).toBe('/assets/battlescene/effects/tera.png');
+    expect(scene.loaded.atlas).toEqual([
+      ['fx-tera-sparkle', '/assets/battlescene/effects/tera_sparkle.png', '/assets/battlescene/effects/tera_sparkle.json']]);
   });
 
   test('skips what is already loaded', () => {
-    const scene = fakeScene(['battle-bg-field', 'se-hit']);
+    const scene = fakeScene(['battle-bg-field', 'se-hit', 'fx-battle-stats']);
     preloadBattle(scene, {});
+    expect(scene.loaded.spritesheet.map(([k]) => k)).toEqual(['fx-terastallize']);
     expect(scene.loaded.image.map(([k]) => k)).not.toContain('battle-bg-field');
     expect(scene.loaded.audio.map(([k]) => k)).not.toContain('se-hit');
   });

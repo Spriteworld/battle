@@ -8,6 +8,7 @@ import { itemName } from '../engine/text/messages.js';
 import { getTheme } from './ui/themes.js';
 import { attachFakeSystems } from './testing/fakeScene.testUtil.js';
 import DamageNumbers from './battle/DamageNumbers.js';
+import BattleFieldView from './battle/BattleFieldView.js';
 
 const configFor = id => configFromSetup(presetById(id));
 
@@ -475,6 +476,34 @@ describe('BattleScene', () => {
     await untilScreen(h, 'command');
   });
 
+  test('a horde\'s five Pokémon slide in together; a trainer\'s come out one at a time', async () => {
+    const peakSendOuts = async (preset) => {
+      let inFlight = 0;
+      let peak = 0;
+      const real = BattleFieldView.prototype.sendOut;
+      const spy = jest.spyOn(BattleFieldView.prototype, 'sendOut').mockImplementation(async function (...args) {
+        peak = Math.max(peak, ++inFlight);
+        try {
+          return await real.apply(this, args);
+        } finally {
+          inFlight--;
+        }
+      });
+      try {
+        const h = launch({ preset, speed: 8 });
+        await untilScreen(h, 'command');
+        return { peak, h };
+      } finally {
+        spy.mockRestore();
+      }
+    };
+    const horde = await peakSendOuts('horde-gen3');
+    expect(horde.peak).toBe(5);
+    const enemyBoxes = Object.entries(horde.h.scene.infos).filter(([bi]) => Number(bi) % 2 === 1);
+    expect(enemyBoxes.filter(([, box]) => box.visible)).toHaveLength(5);
+    expect((await peakSendOuts('double-gen3')).peak).toBe(1);
+  });
+
   test('the formats with boss bars, raids, hordes and triples all play out', async () => {
     for (const preset of ['boss-gen3', 'raid-gen3', 'horde-catch-any-gen3', 'triple-gen3']) {
       const h = launch({ preset, speed: 8 });
@@ -508,6 +537,18 @@ describe('BattleScene', () => {
     expect(scene.huds[0].trainerName).toBe(null);
     expect(scene.infos[0].types).toEqual(['WATER', 'ICE']);
     expect(scene.infos[1].types).toEqual(['FIRE']);
+    await playOut(h);
+  });
+
+  test('launch data playerName leads the player\'s tray too (formatted like the trainer\'s)', async () => {
+    const h = launch({ preset: 'weather-rain', speed: 8, playerName: 'Alice {x}', formatText: t => t.replace('{x}', 'B.') });
+    await untilScreen(h, 'command');
+    expect(h.scene.huds[0].trainerName).toBe('Alice B.');
+    expect(h.scene.huds[1].trainerName).toBe('SWIMMER');
+    const hud = h.scene.huds[0];
+    // The player's tray runs left, so the name pushes it further left; the balls stay after the name.
+    expect(hud.tray.x).toBe(-hud._window.windowWidth);
+    expect(hud._ballAt(0)[0]).toBeGreaterThan(hud._name.displayWidth);
     await playOut(h);
   });
 
@@ -569,6 +610,33 @@ describe('BattleScene', () => {
     expect(h.scene.weatherView.chip._theme.key).toBe(other.key);
     expect(h.scene.tooltip._theme.key).toBe(other.key);
     await playOut(h);
+  });
+
+  test('setSpeed: scales the scene clock and tweens from the launch speed; a restart starts from its own', async () => {
+    const h = launch({ preset: 'trainer-gen3', speed: 2 });
+    await untilScreen(h, 'command');
+    expect(h.scene.currentSpeed).toBe(2);
+    h.scene.setSpeed(8);
+    expect([h.scene.time.timeScale, h.scene.tweens.timeScale, h.scene.currentSpeed]).toEqual([4, 4, 8]);
+    h.scene.setSpeed(1);
+    expect([h.scene.time.timeScale, h.scene.tweens.timeScale]).toEqual([0.5, 0.5]);
+    h.scene.setSpeed(0).setSpeed('fast');
+    expect(h.scene.currentSpeed).toBe(1);
+    h.scene.create();
+    expect([h.scene.time.timeScale, h.scene.tweens.timeScale, h.scene.currentSpeed]).toEqual([1, 1, 2]);
+  });
+
+  test('setPaused: pauses the scene and its sound, resumes both; a shutdown while paused gives the sound back', async () => {
+    const h = launch({ preset: 'trainer-gen3', speed: 4 });
+    await untilScreen(h, 'command');
+    expect(h.scene.paused).toBe(false);
+    h.scene.setPaused(true).setPaused(true);
+    expect([h.scene.paused, h.scene.sys.isPaused(), h.scene.sound.paused]).toEqual([true, true, true]);
+    h.scene.setPaused(false);
+    expect([h.scene.paused, h.scene.sound.paused]).toEqual([false, false]);
+    h.scene.setPaused(true);
+    h.scene.events.emit('shutdown');
+    expect(h.scene.sound.paused).toBe(false);
   });
 
   test('volume: setVolume changes the music at once; the registry drives a scene launched without one', async () => {
@@ -731,6 +799,34 @@ describe('BattleScene', () => {
     } finally {
       pop.mockRestore();
     }
+  });
+
+  test('a Terastallized Pokémon\'s box shows its Tera type and a TERA pill in that type\'s colour, on both sides', async () => {
+    const batches = [
+      { events: [
+        { type: 'battle:start', generation: 3, format: 'single', battleType: 'wild', layout: { player: 1, enemy: 1 }, sides: [] },
+        { type: 'switch:in', ...B, types: ['DARK'] },
+        { type: 'switch:in', ...A, types: ['GRASS'] },
+        { type: 'tera:activate', battlerIndex: 0, teraType: 'FIRE', types: ['FIRE'] },
+        { type: 'message', text: 'TREECKO has Terastallized into the FIRE type!' },
+        { type: 'tera:activate', battlerIndex: 1, teraType: 'STELLAR', types: ['DARK'] },
+        { type: 'message', text: 'Foe POOCHYENA has Terastallized into the STELLAR type!' },
+        { type: 'battle:end', outcome: 'win' },
+      ], request: { kind: 'end', result: { outcome: 'win' } } },
+    ];
+    const h = launch({ battle: scripted(batches, PARTY), speed: 4 });
+    const { infos } = h.scene;
+    const tera = bi => infos[bi].pills.find(p => p.label === 'TERA');
+    let seen = null;
+    await h.clock.run({ ms: 60000, until: () => {
+      if (!seen && tera(0) && tera(1)) seen = { types: [infos[0].types, infos[1].types], pills: [tera(0), tera(1)] };
+      return finished(h.scene);
+    } });
+    expect(h.scene.status.error).toBeNull();
+    expect(seen.types).toEqual([['FIRE'], ['DARK']]);
+    expect(seen.pills.map(p => [p.color, p.tooltip])).toEqual([
+      [0xf08030, 'Terastallized: Fire type'], [0xffffff, 'Terastallized: Stellar type']]);
+    expect(infos[0]._pillObjs[0].visible).toBe(true);
   });
 
   test('waits for the theme font when there is a document', async () => {

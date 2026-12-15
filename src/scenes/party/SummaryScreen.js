@@ -203,8 +203,8 @@ export default class SummaryScreen extends Phaser.GameObjects.Container {
     // Name ♂ … Lv (left-aligned in a Lv100-wide slot), on one line; a shiny's ★ under the level.
     const head = sy + Math.round((size + 1) / 2) + 1;
     const name = this._textOn(sx + 2, head, mon.name ?? '', 'info', { size: size + 1 });
-    const gm = genderMark(mon.gender);
-    if (gm) this._textOn(sx + 3 + name.displayWidth, head, gm.char, 'info', { size: size + 1, own: true }).setColor(gm.color);
+    const gm = genderMark(mon.gender, mon.name);
+    if (gm) this._textOn(sx + 3 + name.displayWidth, head, gm.char, 'info', { size: size + 1 }).setColor(gm.color);
     const level = this._textOn(sx + sw - 2, head, LEVEL_SLOT_TEXT, 'info', { size });
     level.x = sx + sw - 2 - inkWidth(level);
     level.setText(`Lv${mon.level}`);

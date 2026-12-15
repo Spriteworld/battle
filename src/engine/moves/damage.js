@@ -47,16 +47,22 @@ export function rollDamageFor(battle) {
  * @param {import('../field/Battler.js').default} target
  * @param {object} move - MoveDef
  * `lastToMove` (Analytic): the user moves after every other battler this turn.
+ * Terastallized users: their moves of their types under 60 power hit with 60, and the damage formula takes Tera
+ * STAB (data mechanics/tera.js). `stellarBoost` (Stellar): whether the move gets the type's one-time boost; by
+ * default whether the type hasn't had it yet (MovePhase passes it, so every hit of the move gets it).
  *
  * @param {{targetCount?: number, powerMultiplier?: number, power?: number, moveType?: string,
  *   dmgMultiplier?: number, rageMultiplier?: number, noRandom?: boolean, noCrit?: boolean, typeless?: boolean,
- *   lastToMove?: boolean}} [opts]
+ *   lastToMove?: boolean, stellarBoost?: boolean}} [opts]
  * @returns {import('@spriteworld/data').DamageResult & {crit:boolean, roll:number}}
  */
 export function computeDamage(battle, user, target, move, opts = {}) {
   const gen = battle.generation;
   const moveType = opts.moveType ?? move.type;
-  let power = (opts.power ?? move.power ?? 0) * (opts.powerMultiplier ?? 1);
+  const basePower = Mechanics.teraPowerFloor(opts.power ?? move.power ?? 0, user, {
+    moveType, priority: move.priority, multiHit: !!move.multiHit, variablePower: !(move.power > 1) || move.power === 150,
+  });
+  let power = basePower * (opts.powerMultiplier ?? 1);
   let dmgMultiplier = opts.dmgMultiplier ?? 1;
   if (gen !== 3 && dmgMultiplier !== 1) {
     power *= dmgMultiplier;
@@ -77,6 +83,7 @@ export function computeDamage(battle, user, target, move, opts = {}) {
   attacker.flashFire = user.hasTag(VOLATILE.FLASH_FIRE);
   attacker.plusMinus = plusMinus(battle, user, active);
   attacker.allyAbilities = allyAbilities(battle, user);
+  if (user.teraType === Mechanics.STELLAR) attacker.stellarBoost = opts.stellarBoost ?? !user.stellarBoosted.has(moveType);
   const defender = target.damageSide();
   defender.foresight = target.hasTag(VOLATILE.FORESIGHT);
   defender.allyAbilities = allyAbilities(battle, target);

@@ -45,7 +45,7 @@ src/dev/                              harness page (harness/), UI gallery (galle
 | `phases/AbilityCheckPhase.js` | Queued after each Gen 3+ action: pending Intimidate / Trace, battler 0's held item, then Forecast |
 | `ai/` | AI on the `ai` stream ([AI.md](AI.md)): `presets.js` (presets and flags), `EnemyAI.js` (switch → item → move, move and target picks), `moveScoring.js`, `switching.js` (matchup switching and replacements), `trainerItems.js` (pokeemerald ShouldUseItem) |
 | `text/messages.js` | English message templates (Gen 3, with Gen 1/2 wording keys) and battler naming ("Wild X" / "Foe X") |
-| `phases/` | Encounter, TurnInit, Command, EnemyCommand, TurnStart, Move, Item, Capture, Shift, Switch, BatonPass, AttemptRun, Residual (Gen 1/2), AbilityCheck (Gen 3+), Faint, Exp, BossBoost, EndTurn, ReplaceFainted, FaintSwitch, ShiftOffer, RaidCatch, BattleEnd |
+| `phases/` | Encounter, TurnInit, Command, EnemyCommand, TurnStart, Terastallize, Move, Item, Capture, Shift, Switch, BatonPass, AttemptRun, Residual (Gen 1/2), AbilityCheck (Gen 3+), Faint, Exp, BossBoost, EndTurn, ReplaceFainted, FaintSwitch, ShiftOffer, RaidCatch, BattleEnd |
 | `items/` | `heldItems.js` (held-item hooks over data's attrs), `bagItems.js` (bag items used in battle), `bag.js` (the player's bag counts) |
 | `field/bossSegments.js`, `field/raid.js` | Boss HP segments and raid rules ([BattleTypes.md](BattleTypes.md)) |
 | `field/MoveSlot.js`, `moves/substitute.js`, `core/BattleError.js` | A move with its PP; Substitute's damage soak; the error thrown on a bad config or response |
@@ -75,7 +75,9 @@ TurnInit (turn++, reset turn data)
   → TurnStart (orders every action with Mechanics.orderActions: run / switch / item / ball get NON_MOVE_PRIORITY,
                a shift priority 0, moves their own; Quick Claw; "tightening its focus" for Focus Punch users;
                Gen 2+ clears Rage unless Rage was chosen; queues AttemptRun / Item / Capture / Switch / Shift / Move,
-               each followed by Residual (Gen 1/2) or AbilityCheck (Gen 3+), then EndTurn)
+               each followed by Residual (Gen 1/2) or AbilityCheck (Gen 3+), then EndTurn; fight commands with
+               `terastallize` queue Terastallize phases, fastest first, after the switches and items and before
+               the first move)
       Move → (Faint)…
   → EndTurn (side conditions, Wish; weather; per battler: Ingrain, abilities, items, Leech Seed, poison/toxic, burn,
              Nightmare, Curse, binding, Uproar, Disable, Encore, Lock-On/Charge, Taunt, Yawn, items again, Gen 2 thaw;

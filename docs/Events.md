@@ -142,6 +142,7 @@ Each has its own text (ours: no Gen 1–3 game has raids).
 | Type | Payload |
 |---|---|
 | `types:change` | `battlerIndex, types` (Conversion, Conversion 2, Camouflage, Castform); species types come back on switch-out |
+| `tera:activate` | `battlerIndex, teraType, types` (`BattleContext.terastallize`; `teraType` is a type key or `STELLAR`, `types` its types after, unchanged for Stellar). It lasts the battle: `switch:in` carries `teraType` from then on. From a fight command's `terastallize` (`TerastallizePhase`), and the Showdown replay page |
 | `form:change` | `battlerIndex, form` (Castform: `SUNNY`, `RAINY`, `SNOWY`, `NORMAL`); a `types:change` comes just before it; reverts on switch-out |
 | `transform` | `battlerIndex, target, species, types, stages, moves: [{ id, pp, maxPp }]` (Transform; reverts on switch-out) |
 | `ability:change` | `battlerIndex, ability` (Role Play, Skill Swap, Trace: one per battler changed; reverts on switch-out) |

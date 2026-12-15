@@ -5,8 +5,8 @@ import { pillFill, pillTextOn } from './indicators.js';
 
 /**
  * A small rounded label: a stat stage or volatile beside an info box, a side condition in a side's HUD row, the
- * weather. Its fill comes from its tone (`theme.indicators.pill` / `.screen`), its text from `text.pill` (dark on a
- * light fill). With a tooltip, hovering it shows the descriptor's `tooltip`.
+ * weather, a Terastallized battler's TERA. Its fill is the descriptor's `color` when it has one (the Tera type's),
+ * else its tone's (`theme.indicators.pill` / `.screen`); its text is `text.pill` (dark on a light fill). With a tooltip, hovering it shows the descriptor's `tooltip`.
  *
  * ```js
  * const pill = new Pill(scene, { theme, tooltip }).set({ label: 'ATK+2', tone: 'up', tooltip: 'Attack +2 stages' });
@@ -40,7 +40,7 @@ export default class Pill extends Phaser.GameObjects.Container {
   /**
    * Show a descriptor.
    *
-   * @param {{label: string, tone: string, tooltip?: string|null}} desc
+   * @param {{label: string, tone: string, tooltip?: string|null, color?: number}} desc
    */
   set(desc) {
     this._desc = desc;
@@ -64,7 +64,7 @@ export default class Pill extends Phaser.GameObjects.Container {
 
   _draw() {
     if (!this._desc) return;
-    const fill = pillFill(this._theme, this._desc.tone);
+    const fill = pillFill(this._theme, this._desc.tone, this._desc.color);
     const w = this.pillWidth;
     this._bg.clear().fillStyle(fill, this._theme.indicators.pillAlpha ?? 1).fillRoundedRect(0, 0, w, PILL.height, 2);
     const dark = pillTextOn(fill);

@@ -205,6 +205,7 @@ export const MESSAGES = {
   electricityWeakened: "Electricity's power was weakened!",
   fireWeakened: "Fire's power was weakened!",
   transformedType: '{pokemon} transformed into the {type} type!',
+  terastallized: '{pokemon} has Terastallized into the {type} type!',
   learnedMove: '{pokemon} learned {move}!',
   // EXP and level-up (pokeemerald battle_message.c; {boosted} is '' or ' a boosted')
   gainedExp: '{pokemon} gained{boosted} {exp} EXP. Points!',

@@ -17,6 +17,7 @@ Every move and ability per generation, each with a validity check, is in the gen
 | Special stat | single | split | split | split | generation |
 | Abilities | no | no | yes | yes | `abilities` |
 | Held items | no | yes | yes | yes | `heldItems` |
+| Terastallization | no | no | no | Gen 9+ | `terastallization` |
 | Residual damage (psn/brn) | after each move | after each move | end of turn | end of turn | generation |
 | Burn damage | 1/16 | 1/8 | 1/8 | 1/8 (1/16 Gen 7+) | `useModernBurnDamage` |
 | Paralysis Speed | ×1/4 | ×1/4 | ×1/4 | ×1/4 (×1/2 Gen 7+) | `useModernParalysisSpeed` |

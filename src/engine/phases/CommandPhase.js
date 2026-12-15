@@ -9,15 +9,20 @@ import { positionOf, sideOfIndex, slotOfIndex } from '../field/BattleField.js';
 import { bagCounts } from '../items/bag.js';
 import { abilityName } from '../text/messages.js';
 import { chooseCommand } from '../ai/EnemyAI.js';
+import { teraOption } from './TerastallizePhase.js';
 
 /**
  * Asks the player for one command per active battler (`request.kind === 'commands'`).
  *
  * Response: `{ commands: [cmd, …] }`, or a single `cmd` in singles.
- *   { type: 'fight', slot, moveIndex, target? }   moveIndex -1 = Struggle (only when no move can be chosen:
+ *   { type: 'fight', slot, moveIndex, target?, terastallize? }
+                                                  moveIndex -1 = Struggle (only when no move can be chosen:
                                                   PP, Disable, Torment, Taunt, Imprison, Encore).
                                                   A slot with `continuing` (Gen 1 partial trapping) ignores
                                                   moveIndex / target: FIGHT continues the attack.
+                                                  `terastallize: true` (a slot with `canTerastallize`, the type
+                                                  it would become): it Terastallizes before moves this turn;
+                                                  one slot per trainer
  *   { type: 'switch', slot, partyIndex }
  *   { type: 'item', slot, item, target?, moveIndex? }  a bag item: `target` is the party index for
                                                   medicine and PP items (default: the slot's Pokémon),
@@ -170,6 +175,7 @@ export function buildCommandRequest(battle) {
       switchOptions: trap.switch ? [] : side.benchable(slot).map(p => p.partyIndex),
       canRun: !trap.run && battle.canRun(),
       ...(canShift(battle, slot) ? { canShift: true } : {}),
+      ...(teraOption(battle, b) ? { canTerastallize: teraOption(battle, b) } : {}),
       ...(trappedBy ? { trappedBy } : {}),
       ...(perSlotBag ? { bag: bagOptions(battle, side.trainerOf(slot).id) } : {}),
     });
@@ -323,17 +329,26 @@ export function validateCommands(battle, response) {
   const out = [];
   const switchingTo = new Set();
   const itemsUsed = new Map();
+  const terastallizing = new Set();
   for (const s of request.slots) {
     const c = list.find(x => x.slot === s.slot);
     if (!c) throw new BattleError(`Missing command for slot ${s.slot}`);
+    if (c.terastallize && c.type !== 'fight') throw new BattleError(`Slot ${s.slot}: only a move can Terastallize`);
     if (c.type === 'fight') {
+      const tera = !!c.terastallize;
+      if (tera) {
+        if (!s.canTerastallize) throw new BattleError(`Slot ${s.slot}: ${s.name} can't Terastallize`);
+        const key = battle.field.battler(s.battlerIndex).owner ?? '';
+        if (terastallizing.has(key)) throw new BattleError('Only one Pokémon can Terastallize');
+        terastallizing.add(key);
+      }
       const continuing = bindingCommand(battle.field.battler(s.battlerIndex));
       if (continuing) {
         out.push(continuing);
         continue;
       }
       if (s.struggle) {
-        out.push({ type: 'fight', slot: s.slot, battlerIndex: s.battlerIndex, moveIndex: -1 });
+        out.push({ type: 'fight', slot: s.slot, battlerIndex: s.battlerIndex, moveIndex: -1, ...(tera ? { terastallize: true } : {}) });
         continue;
       }
       const mv = s.moves[c.moveIndex];
@@ -348,6 +363,7 @@ export function validateCommands(battle, response) {
       }
       const cmd = { type: 'fight', slot: s.slot, battlerIndex: s.battlerIndex, moveIndex: c.moveIndex };
       if (target !== undefined) cmd.target = target;
+      if (tera) cmd.terastallize = true;
       out.push(cmd);
     } else if (c.type === 'switch') {
       if (s.trappedBy && !s.switchOptions.length) throw new BattleError(preventsEscape(battle, s.trappedBy));

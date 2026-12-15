@@ -56,11 +56,11 @@ function testFiles(dir) {
   });
 }
 
-/** Ability key → the test files (battle-pr and data) that name it: key, display name or kebab id. */
+/** Ability key → the test files (battle and data) that name it: key, display name or kebab id. */
 function abilityMentions() {
   const self = path.join(__dirname, 'genDocs.test.js');
   const files = [
-    ...testFiles(path.join(ROOT, 'src')).map(f => [f, `battle-pr ${path.relative(path.join(ROOT, 'src'), f)}`]),
+    ...testFiles(path.join(ROOT, 'src')).map(f => [f, `battle ${path.relative(path.join(ROOT, 'src'), f)}`]),
     ...testFiles(path.join(DATA, 'src')).map(f => [f, `data ${path.relative(path.join(DATA, 'src'), f)}`]),
   ].filter(([f]) => f !== self).map(([f, label]) => [fs.readFileSync(f, 'utf8'), label]);
   const out = new Map();

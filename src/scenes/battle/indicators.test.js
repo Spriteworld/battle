@@ -1,6 +1,6 @@
 import { VOLATILE } from '@spriteworld/data';
 import { VOLATILE_PILLS, stagePills, volatilePills, infoPills, weatherChip, conditionChips, sideSlotEffects,
-  trayBalls, ballPixels, BALL_PIXELS, flowPills, pillTextOn, pillFill } from './indicators.js';
+  trayBalls, ballPixels, BALL_PIXELS, flowPills, pillTextOn, pillFill, teraPill } from './indicators.js';
 import { getTheme } from '../ui/themes.js';
 
 describe('VOLATILE_PILLS', () => {
@@ -48,8 +48,26 @@ describe('infoPills', () => {
     expect(infoPills({ tags: ['SEEDED'], stages: { attack: -1 } }, 3).map(p => p.label)).toEqual(['SEED', 'ATK-1']);
   });
 
+  test('a Terastallized battler\'s TERA pill comes first', () => {
+    expect(infoPills({ teraType: 'WATER', tags: ['SEEDED'], stages: { attack: 1 } }, 9).map(p => p.label))
+      .toEqual(['TERA', 'SEED', 'ATK+1']);
+  });
+
   test('no battler, no pills', () => {
     expect(infoPills(null, 3)).toEqual([]);
+  });
+});
+
+describe('teraPill', () => {
+  test('TERA in the Tera type\'s colour (PokeRogue\'s), named in its tooltip', () => {
+    expect(teraPill('FIRE')).toEqual({ key: 'tera:FIRE', label: 'TERA', tone: 'neutral', color: 0xf08030,
+      tooltip: 'Terastallized: Fire type' });
+    expect(teraPill('STELLAR')).toMatchObject({ color: 0xffffff, tooltip: 'Terastallized: Stellar type' });
+  });
+
+  test('none without a Tera type', () => {
+    expect(teraPill(null)).toBeNull();
+    expect(teraPill(undefined)).toBeNull();
   });
 });
 
@@ -114,6 +132,16 @@ describe('trayBalls', () => {
     expect(balls[2].tooltip).toBe('???');
   });
 
+  test('an unrevealed member is a fine ball marked ??? on either side', () => {
+    const unknown = { partyIndex: 3, name: null, level: null, hp: null, maxHp: null, status: null, fainted: false,
+      caught: false, seen: false, unrevealed: true };
+    for (const own of [true, false]) {
+      const balls = trayBalls([...party, unknown], { own });
+      expect(balls[3]).toEqual({ state: 'ok', partyIndex: 3, tooltip: '???' });
+      expect(balls[4].state).toBe('empty');
+    }
+  });
+
   test('a bigger party shows every member', () => {
     expect(trayBalls(Array.from({ length: 8 }, (_, i) => ({ ...party[0], partyIndex: i })))).toHaveLength(8);
   });
@@ -169,5 +197,6 @@ describe('pill colours', () => {
     expect(pillFill(theme, 'REFLECT')).toBe(theme.indicators.screen.REFLECT);
     expect(pillFill(theme, 'seed')).toBe(theme.indicators.pill.seed);
     expect(pillFill(theme, 'nope')).toBe(theme.indicators.pill.neutral);
+    expect(pillFill(theme, 'neutral', 0xf08030)).toBe(0xf08030);
   });
 });

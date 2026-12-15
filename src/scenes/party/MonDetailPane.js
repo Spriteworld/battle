@@ -82,8 +82,8 @@ export default class MonDetailPane extends Phaser.GameObjects.Container {
     let cy = Math.round(y + row / 2 + 1 - iconSize / 2) + iconSize / 2;
     const name = textOn(left, cy, mon.name ?? '', 'window', { size: size + 1 });
     let nx = left + name.displayWidth + 1;
-    const gm = genderMark(mon.gender);
-    if (gm) nx += textOn(nx, cy, gm.char, 'window', { size: size + 1, own: true }).setColor(gm.color).displayWidth + 2;
+    const gm = genderMark(mon.gender, mon.name);
+    if (gm) nx += textOn(nx, cy, gm.char, 'window', { size: size + 1 }).setColor(gm.color).displayWidth + 2;
     if (mon.shiny) textOn(nx, cy, '★', 'window', { size: size + 1, own: true }).setColor('#f8d030');
     const level = textOn(right, cy, LEVEL_SLOT_TEXT);
     level.x = right - inkWidth(level);

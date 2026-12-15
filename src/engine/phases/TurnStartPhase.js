@@ -10,6 +10,7 @@ import EndTurnPhase from './EndTurnPhase.js';
 import ResidualPhase from './ResidualPhase.js';
 import AbilityCheckPhase from './AbilityCheckPhase.js';
 import ShiftPhase from './ShiftPhase.js';
+import TerastallizePhase from './TerastallizePhase.js';
 import { byFieldOrder, slotOfIndex } from '../field/BattleField.js';
 
 const STRUGGLE_ID = 165;
@@ -26,6 +27,8 @@ const NON_MOVE_PRIORITY = 100;
  * Gen 1/2 queue a ResidualPhase after every action.
  * A boss's extra actions (`battle.extraCommands`, actionsPerTurn) are ordered like any other
  * action; Focus Punch and Rage look at its first command only.
+ * Fight commands with `terastallize` queue a TerastallizePhase each after the non-move actions and before the
+ * first move (Showdown orders `terastallize` after `switch`), fastest first, ties in field order.
  */
 export default class TurnStartPhase extends Phase {
   static key = 'TurnStart';
@@ -83,7 +86,13 @@ export default class TurnStartPhase extends Phase {
     const firstActions = actions.filter(a => !a.command.extra);
     this.focusPunch(battle, firstActions);
     if (battle.generation >= 2) this.clearRage(battle, firstActions);
-    for (const { battler, command } of ordered) {
+    const tera = actions.filter(a => a.command.type === 'fight' && a.command.terastallize && !a.command.extra)
+      .sort((a, b) => b.speed - a.speed || byFieldOrder(a.battler, b.battler));
+    const queueTera = () => {
+      for (const { battler } of tera.splice(0)) battle.queue.add(new TerastallizePhase(battler));
+    };
+    for (const { battler, command, priority } of ordered) {
+      if (priority < NON_MOVE_PRIORITY) queueTera();
       if (command.type === 'run') battle.queue.add(new AttemptRunPhase(battler));
       else if (command.type === 'item') battle.queue.add(new ItemPhase(battler, command));
       else if (command.type === 'ball') battle.queue.add(new CapturePhase(battler, command));
@@ -95,6 +104,7 @@ export default class TurnStartPhase extends Phase {
       // Gen 3: pending Intimidate / Trace and Forecast after each action.
       else battle.queue.add(new AbilityCheckPhase());
     }
+    queueTera();
     battle.queue.add(new EndTurnPhase());
   }
 

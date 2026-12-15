@@ -7,14 +7,14 @@ const sceneActive = (page, key) => page.evaluate(k => window.__battleGame?.scene
 test('the BattleScene boots and draws its background', async ({ page, errors }) => {
   await page.goto('./');
   await expect(page.locator('#game-container canvas')).toBeVisible();
-  await expect.poll(() => sceneActive(page, 'BattleScenePR')).toBe(true);
+  await expect.poll(() => sceneActive(page, 'BattleScene')).toBe(true);
   const loaded = await page.evaluate(() => window.__battleGame.textures.exists('battle-bg-field'));
   expect(loaded).toBe(true);
 });
 
 test('a trainer preset loads its trainer sprite from public/characters (character\'s worlds/_base)', async ({ page, errors }) => {
   await page.goto('./?preset=trainer-gen3&speed=1');
-  await expect.poll(() => sceneActive(page, 'BattleScenePR')).toBe(true);
+  await expect.poll(() => sceneActive(page, 'BattleScene')).toBe(true);
   const key = 'trainer-characters/trainer/youngster.png';
   await expect.poll(() => page.evaluate(k => window.__battleGame.textures.exists(k), key)).toBe(true);
   await page.screenshot({ path: 'docs/screenshots/trainer-sprite.png' });
@@ -52,7 +52,7 @@ test('?evolve=1,2 loads both sprites, and cancelling reports didEvolve false', a
 // ─── BattleScene battles (launcher bar) ─────────────────────────────────────
 
 const battleStatus = page => page.evaluate(() => {
-  const s = window.__battleGame?.scene.getScene('BattleScenePR')?.status;
+  const s = window.__battleGame?.scene.getScene('BattleScene')?.status;
   return s ? JSON.parse(JSON.stringify(s)) : null;
 });
 
@@ -113,11 +113,11 @@ test('shiny-gen3: shiny sprites and icons load, and the party screen shows the s
   await page.keyboard.press('ArrowDown'); // POKéMON
   await page.keyboard.press('z');
   await expect.poll(async () => (await battleStatus(page))?.screen).toBe('party');
-  const cards = () => page.evaluate(() => window.__battleGame.scene.getScene('BattleScenePR').party.list
+  const cards = () => page.evaluate(() => window.__battleGame.scene.getScene('BattleScene').party.list
     .filter(o => o.constructor.name === 'MonCard' && o.visible && o._icon.visible).map(c => c._icon.texture.key));
   await expect.poll(cards).toEqual(['pokemon-icon-shiny-252', 'pokemon-icon-255', 'pokemon-icon-shiny-258']);
   await page.keyboard.press('ArrowDown'); // the shiny Mudkip: the pane shows its ★
-  await expect.poll(() => page.evaluate(() => window.__battleGame.scene.getScene('BattleScenePR').party.index)).toBe(2);
+  await expect.poll(() => page.evaluate(() => window.__battleGame.scene.getScene('BattleScene').party.index)).toBe(2);
   await page.screenshot({ path: 'docs/screenshots/party-shiny.png' });
   await page.keyboard.press('x');
   await expect.poll(async () => (await battleStatus(page))?.screen).toBe('command');
@@ -228,17 +228,17 @@ test('the launcher restarts with another preset and seed', async ({ page, errors
   await page.getByTestId('launcher-preset').selectOption('trainer-gen2');
   await page.getByTestId('launcher-seed').fill('77');
   await page.getByTestId('launcher-start').click();
-  await expect.poll(() => page.evaluate(() => window.__battleGame.scene.getScene('BattleScenePR').driver.config.seed))
+  await expect.poll(() => page.evaluate(() => window.__battleGame.scene.getScene('BattleScene').driver.config.seed))
     .toBe(77);
   expect((await waitForInput(page)).screen).toBe('command');
   expect(page.url()).toContain('preset=trainer-gen2');
-  expect(await page.evaluate(() => window.__battleGame.scene.getScene('BattleScenePR').generation)).toBe(2);
+  expect(await page.evaluate(() => window.__battleGame.scene.getScene('BattleScene').generation)).toBe(2);
 });
 
 test('the music and SFX sliders change the volume live and are remembered', async ({ page, errors }) => {
   await page.goto('./?preset=wild-gen3&speed=20');
   await waitForInput(page);
-  const volume = () => page.evaluate(() => window.__battleGame.scene.getScene('BattleScenePR').volume);
+  const volume = () => page.evaluate(() => window.__battleGame.scene.getScene('BattleScene').volume);
   expect(await volume()).toEqual({ music: 0.6, sfx: 1 });
   await page.getByTestId('launcher-music').fill('25');
   await page.getByTestId('launcher-sfx').fill('0');
@@ -254,7 +254,7 @@ test('the FOV slider re-lays the running battle out at once', async ({ page, err
   await page.goto('./?preset=sextuple-gen3&speed=20');
   await expect.poll(async () => (await battleStatus(page))?.phase, { timeout: 75_000 }).toMatch(/^(input|ended|error)$/);
   const look = () => page.evaluate(() => {
-    const sc = window.__battleGame.scene.getScene('BattleScenePR');
+    const sc = window.__battleGame.scene.getScene('BattleScene');
     return {
       screen: sc.screen,
       message: sc.message.x + sc.message._window.windowWidth,
@@ -265,7 +265,7 @@ test('the FOV slider re-lays the running battle out at once', async ({ page, err
     };
   });
   const before = await look();
-  await page.evaluate(() => { window.__fovDriver = window.__battleGame.scene.getScene('BattleScenePR').driver; });
+  await page.evaluate(() => { window.__fovDriver = window.__battleGame.scene.getScene('BattleScene').driver; });
   expect(before.screen).toEqual({ width: 384, height: 216 });
   await page.getByTestId('launcher-fov').fill('10');
   const after = await look();
@@ -276,7 +276,7 @@ test('the FOV slider re-lays the running battle out at once', async ({ page, err
   expect(after.sprite).toBe(after.layoutSprite);
   expect(after.sprite).not.toBe(before.sprite);
   // The same battle, not a restart.
-  expect(await page.evaluate(() => window.__battleGame.scene.getScene('BattleScenePR').driver === window.__fovDriver))
+  expect(await page.evaluate(() => window.__battleGame.scene.getScene('BattleScene').driver === window.__fovDriver))
     .toBe(true);
   expect(page.url()).toContain('fov=10');
   await page.getByTestId('launcher-fov').fill('0');
@@ -295,16 +295,16 @@ test('"Open in Phaser" on the harness plays the same battle in the scene', async
   popup.on('pageerror', e => popupErrors.push(e.message));
   await popup.waitForLoadState();
   await expect(popup.getByTestId('launcher-preset')).toHaveValue('harness');
-  await expect.poll(() => popup.evaluate(() => window.__battleGame?.scene.getScene('BattleScenePR')?.driver?.config?.seed))
+  await expect.poll(() => popup.evaluate(() => window.__battleGame?.scene.getScene('BattleScene')?.driver?.config?.seed))
     .toBe(4242);
-  expect(await popup.evaluate(() => window.__battleGame.scene.getScene('BattleScenePR').driver.format)).toBe('double');
+  expect(await popup.evaluate(() => window.__battleGame.scene.getScene('BattleScene').driver.format)).toBe('double');
   expect(popupErrors).toEqual([]);
 });
 
 test('an ability bar slides in for a passive, tagged PASSIVE', async ({ page, errors }) => {
   await page.goto('./?preset=passives-gen3&speed=2');
   const bar = () => page.evaluate(() => {
-    const b = window.__battleGame?.scene.getScene('BattleScenePR')?.abilityBars?.[0];
+    const b = window.__battleGame?.scene.getScene('BattleScene')?.abilityBars?.[0];
     return b?.visible ? { tag: b._tag.text, ability: b._ability.text, owner: b._owner.text } : null;
   });
   await expect.poll(bar, { timeout: 20_000 }).toEqual({ tag: 'PASSIVE', ability: 'INTIMIDATE', owner: "GOLBAT's" });
@@ -315,7 +315,7 @@ test('an ability bar slides in for a passive, tagged PASSIVE', async ({ page, er
 
 /** The page point at the centre of a scene object (an expression over `scene`, the BattleScene). */
 const pointOn = (page, expr) => page.evaluate((src) => {
-  const scene = window.__battleGame.scene.getScene('BattleScenePR');
+  const scene = window.__battleGame.scene.getScene('BattleScene');
   const obj = new Function('scene', `return ${src}`)(scene);
   if (!obj) throw new Error(`nothing at ${src}`);
   let x = obj.x - (obj.originX ?? 0) * obj.displayWidth + obj.displayWidth / 2;
@@ -339,7 +339,7 @@ const clickOn = async (page, expr, button = 'left') => {
 
 const menuEntry = (menu, i) => `scene.${menu}.list.find(o => o.itemIndex === ${i} && o.visible)`;
 const tooltipText = page => page.evaluate(() => {
-  const t = window.__battleGame.scene.getScene('BattleScenePR').tooltip;
+  const t = window.__battleGame.scene.getScene('BattleScene').tooltip;
   return t?.visible ? t.text : null;
 });
 
@@ -354,7 +354,7 @@ test('the mouse drives the battle: hover tooltips, click menus, right-click back
   // Tooltips: the player's HP bar gives its HP in numbers (an enemy's stays hidden), a gender mark the gender.
   await move('scene.infos[0]._hpHit');
   await expect.poll(() => tooltipText(page)).toMatch(/^HP \d+\/\d+ \(\d+%\)$/);
-  const gendered = await page.evaluate(() => window.__battleGame.scene.getScene('BattleScenePR').infos[1]._genderHit.visible);
+  const gendered = await page.evaluate(() => window.__battleGame.scene.getScene('BattleScene').infos[1]._genderHit.visible);
   if (gendered) {
     await move('scene.infos[1]._genderHit');
     await expect.poll(() => tooltipText(page)).toMatch(/^(Male|Female)$/);
@@ -362,7 +362,7 @@ test('the mouse drives the battle: hover tooltips, click menus, right-click back
 
   // Hovering moves the cursor; a click picks; a right click goes back.
   await move(menuEntry('commandMenu', 1));
-  await expect.poll(() => page.evaluate(() => window.__battleGame.scene.getScene('BattleScenePR').commandMenu.index)).toBe(1);
+  await expect.poll(() => page.evaluate(() => window.__battleGame.scene.getScene('BattleScene').commandMenu.index)).toBe(1);
   await click(menuEntry('commandMenu', 1)); // BAG
   await expect.poll(screen).toBe('bag');
   await click(menuEntry('listMenu', 0), 'right');
@@ -389,7 +389,7 @@ test('in a double battle the mouse picks a target: hover a box to aim, click to 
   expect((await waitForInput(page)).screen).toBe('command');
   const screen = async () => (await battleStatus(page)).screen;
   const blinking = bi => page.evaluate((i) => {
-    const s = window.__battleGame.scene.getScene('BattleScenePR');
+    const s = window.__battleGame.scene.getScene('BattleScene');
     return s.field._blink?.sprite === s.field.sprites[i];
   }, bi);
   await clickOn(page, menuEntry('commandMenu', 0));
@@ -410,7 +410,7 @@ test('in a double battle the mouse picks a target: hover a box to aim, click to 
   await page.mouse.click(box.x + box.width / 2, box.y + 10, { button: 'right' }); // anywhere on the canvas
   await expect.poll(screen).toBe('fight');
   await clickOn(page, menuEntry('fight.menu', await page.evaluate(() =>
-    window.__battleGame.scene.getScene('BattleScenePR').fight.menu.index)));
+    window.__battleGame.scene.getScene('BattleScene').fight.menu.index)));
   await expect.poll(screen).toBe('target');
   await clickOn(page, `scene.infos[${other}]._hpHit`);
   await expect.poll(screen).not.toBe('target');

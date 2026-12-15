@@ -176,7 +176,8 @@ export function capsCentreY(ink, height, fallback) {
  * Put a text so its glyphs sit centred on the horizontal line `centreY` (the same coordinates as the text's y), the
  * line an icon or a bar on the same row is centred on. Words centre their capitals (`capsInk`, the same for every
  * word of a style and size, so a row's texts line up); `own: true` centres the text's own ink instead, for a lone
- * symbol (♂, ★, ▲) whose glyph may come from another font. When nothing can be measured (a test canvas) the text's
+ * symbol (★, ▲) whose glyph comes from another font (♂ / ♀ are in Gen3, drawn at capital height, so they centre as
+ * words do). When nothing can be measured (a test canvas) the text's
  * middle goes on the line. Its origin's y is set (x is kept), so set the y origin before, not after; a later
  * `setText` of a one-line text of the same style keeps it on the line.
  *

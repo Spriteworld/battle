@@ -377,6 +377,19 @@ describe('catching presets', () => {
     expect(s.messages()).toContain('Gotcha! PONYTA was caught!');
   });
 
+  test('Terastallization: Charizard Terastallizes into Fire; the trainer\'s ace, Gyarados, into Ground', () => {
+    const s = session('tera-gen9');
+    expect(s.request.slots[0].canTerastallize).toBe('FIRE');
+    s.submit({ type: 'fight', moveIndex: 0, terastallize: true });
+    expect(s.messages()).toContain('CHARIZARD has Terastallized into the FIRE type!');
+    expect(s.request.slots?.[0]?.canTerastallize).toBeUndefined();
+    for (let i = 0; i < 10 && !s.events.some(e => e.type === 'tera:activate' && e.battlerIndex === 1); i++) {
+      if (s.request.kind !== 'commands') break;
+      s.submit({ type: 'fight', moveIndex: 0 });
+    }
+    expect(s.messages()).toContain('Foe GYARADOS has Terastallized into the GROUND type!');
+  });
+
   test('catch EXP: the caught Rattata\'s EXP levels Caterpie up, and it is listed to evolve', () => {
     const s = session('catch-exp-gen3');
     expect(s.config.features.catchExp).toBe(true);

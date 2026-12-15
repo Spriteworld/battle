@@ -13,10 +13,10 @@ import { TRAINER_SPRITE_DIR, trainerSpritePath, pokemonSprite, pokemonIcon } fro
 // replays. Every interactive element has a `data-testid` (used by the jsdom and Playwright
 // tests; see docs/TestHarness.md).
 
-export const STORAGE_KEY = 'battle-pr:harness:replay';
+export const STORAGE_KEY = 'battle:harness:replay';
 
 /** Where "Open in Phaser" leaves the battle config for index.html (?from=harness). */
-export const PHASER_CONFIG_KEY = 'battle-pr:phaser:config';
+export const PHASER_CONFIG_KEY = 'battle:phaser:config';
 
 /**
  * Tiny element builder: h('button', { class: 'x', onclick }, 'Text', child …).
@@ -100,6 +100,7 @@ export function configFromSetup(setup) {
   if (setup.passives === '1') config.options = { extras: { passives: true } };
   if (setup.catchExp === '1') config.features = { ...config.features, catchExp: true };
   if (setup.abilityGen) config.features = { ...config.features, abilityGen: Number(setup.abilityGen) };
+  if (setup.tera) config.features = { ...config.features, terastallization: setup.tera === '1' };
   if (String(setup.dexCaught ?? '').trim() !== '') {
     const caughtCount = Number(setup.dexCaught);
     if (!Number.isInteger(caughtCount) || caughtCount < 0) throw new Error(`Dex caught: "${setup.dexCaught}" is not a whole number`);
@@ -186,6 +187,7 @@ export function setupFromConfig(config) {
     passives: config.options?.extras?.passives ? '1' : '',
     catchExp: config.features?.catchExp ? '1' : '',
     abilityGen: config.features?.abilityGen ? String(config.features.abilityGen) : '',
+    tera: config.features?.terastallization === undefined ? '' : config.features.terastallization ? '1' : '0',
   };
 }
 
@@ -444,7 +446,7 @@ export default class HarnessApp {
     const s = this.session;
     const canUndo = !!s?.steps.some(HarnessSession.isAction);
     return h('header', { class: 'hx-toolbar' },
-      h('strong', {}, 'battle-pr test harness'),
+      h('strong', {}, 'battle test harness'),
       s ? h('span', { class: 'hx-meta', testid: 'meta' },
         `Gen ${s.generation} · ${s.battle.format} · ${s.battle.type} · seed ${s.battle.config.seed} · turn ${s.battle.turn}`) : null,
       h('span', { class: 'hx-spacer' }),
@@ -495,6 +497,8 @@ export default class HarnessApp {
         h('label', { title: 'The catchExp battle feature: a catch gives EXP as a knock-out does (Gen 6+ games)' }, 'Catch EXP ', select('catchExp', [['', 'off'], ['1', 'on']], 'catch-exp')),
         h('label', { title: 'The abilityGen battle feature: which generation\'s version of each ability applies (Sturdy, Static, Sand Veil …)' }, 'Ability gen ',
           select('abilityGen', [['', 'the battle\'s'], ['3', 'Gen 3'], ['4', 'Gen 4'], ['5', 'Gen 5']], 'ability-gen')),
+        h('label', { title: 'The terastallization battle feature: once a battle each trainer can Terastallize a Pokémon into its Tera Type (the team line `Tera Type: Fire`; default its first type) as it picks a move' }, 'Tera ',
+          select('tera', [['', 'Gen 9+'], ['1', 'on'], ['0', 'off']], 'tera')),
         h('label', { title: 'Ruleset horde.catchWhenOneLeft' }, 'Horde catch ', select('hordeCatch', [['', 'last one left'], ['any', 'any of them']], 'horde-catch')),
         h('label', { title: 'options.extras.passives: a second ability per Pokémon (PokeRogue). Bosses always have theirs.' }, 'Passives ', select('passives', [['', 'bosses only'], ['1', 'everyone']], 'passives')),
         h('label', { title: 'One controller per trainer (human or ai): 1, or one per player slot. The player team is dealt out in turn; each trainer gets the bag. Empty = one plain party' }, 'Trainers ',
@@ -634,7 +638,9 @@ export default class HarnessApp {
         boss ? h('div', { class: 'hx-small', testid: `shields-${m.battlerIndex}` },
           `Shields: ${boss.segmentIndex} of ${boss.segments - 1} left`
           + (boss.actionsPerTurn > 1 ? ` · ${boss.actionsPerTurn} actions a turn` : '')) : null,
-        h('div', { class: 'hx-small' }, m.types.join('/'), m.owner ? h('span', { testid: `owner-${m.battlerIndex}` }, ` · ${this.trainerName(m.owner)}`) : null),
+        h('div', { class: 'hx-small' }, m.types.join('/'),
+          m.teraType ? h('span', { class: 'hx-terabadge', title: 'Terastallized', testid: `tera-${m.battlerIndex}` }, `TERA ${m.teraType}`) : null,
+          m.owner ? h('span', { testid: `owner-${m.battlerIndex}` }, ` · ${this.trainerName(m.owner)}`) : null),
         stages.length ? h('div', { class: 'hx-small', testid: `stages-${m.battlerIndex}` }, stages.join(', ')) : null,
         m.tags.length ? h('div', { class: 'hx-small hx-tags', testid: `tags-${m.battlerIndex}` }, m.tags.join(', ')) : null,
       ),
@@ -706,7 +712,7 @@ export default class HarnessApp {
   /** Back: out of a screen, or (on the action menu) take back the previous Pokémon's choice. */
   back() {
     const { view } = this.menu;
-    if (view === 'target') return this.openMenu('fight');
+    if (view === 'target') return this.openMenu('fight', { tera: this.menu.tera });
     if (view === 'itemMove') return this.openMenu('itemTarget', { item: this.menu.item });
     if (view === 'itemTarget' || view === 'ballTarget') return this.openMenu('bag');
     if (view !== 'main') return this.openMenu('main');
@@ -748,15 +754,39 @@ export default class HarnessApp {
       canBack ? this._backButton(`Back to ${this.session.request.slots.find(r => r.slot === [...this.pending.keys()].pop())?.name ?? 'previous'}`) : null);
   }
 
+  /**
+   * The type this slot can Terastallize into, or null: the request's `canTerastallize`, unless a Pokémon of the
+   * same trainer already chose to this turn (one per trainer).
+   */
+  teraOptionFor(s) {
+    if (!s.canTerastallize) return null;
+    const owner = s.owner ?? '';
+    const req = this.session.request.slots;
+    const taken = [...this.pending.values()].some(c => c.terastallize && (req.find(r => r.slot === c.slot)?.owner ?? '') === owner);
+    return taken ? null : s.canTerastallize;
+  }
+
+  /** A fight command, with `terastallize` when the FIGHT screen's toggle is on. */
+  _fight(s, command) {
+    return this.choose(s.slot, { type: 'fight', ...command, ...(this.menu.tera && this.teraOptionFor(s) ? { terastallize: true } : {}) });
+  }
+
   renderFightMenu(s) {
+    const tera = this.teraOptionFor(s);
+    const on = !!(tera && this.menu.tera);
     return h('div', { class: 'hx-fightmenu' },
       h('div', { class: 'hx-prompt' }, `${s.name}: choose a move`),
+      tera ? h('button', {
+        class: `hx-tera t-${tera}${on ? ' on' : ''}`, testid: 'tera-toggle', 'aria-pressed': String(on),
+        title: 'Terastallize as this move is used (once a battle)',
+        onclick: () => this.openMenu('fight', { tera: !on }),
+      }, on ? `✦ TERASTALLIZE ▸ ${tera} (on)` : `✧ Terastallize ▸ ${tera}`) : null,
       h('div', { class: 'hx-buttons hx-moves' }, s.moves.map(m => h('button', {
         class: `hx-move t-${m.type}`, testid: `move-${s.slot}-${m.moveIndex}`, disabled: m.disabled,
         title: `${m.type} · ${m.target}`,
         onclick: () => (m.targets.length
-          ? this.openMenu('target', { moveIndex: m.moveIndex })
-          : this.choose(s.slot, { type: 'fight', moveIndex: m.moveIndex })),
+          ? this.openMenu('target', { moveIndex: m.moveIndex, tera: on })
+          : this._fight(s, { moveIndex: m.moveIndex })),
       }, h('span', { class: 'hx-movename' }, m.name),
       h('small', {}, `${m.type} · PP ${m.pp}/${m.maxPp}`)))),
       this._backButton());
@@ -770,11 +800,11 @@ export default class HarnessApp {
       return targets.length ? h('div', { class: 'hx-buttons hx-target-row', testid },
         h('span', { class: 'hx-small hx-row-label' }, label),
         targets.map(t => h('button', {
-          testid: `target-${t}`, onclick: () => this.choose(s.slot, { type: 'fight', moveIndex: move.moveIndex, target: t }),
+          testid: `target-${t}`, onclick: () => this._fight(s, { moveIndex: move.moveIndex, target: t }),
         }, nameAt(t)))) : null;
     };
     return h('div', {},
-      h('div', { class: 'hx-prompt' }, `${move.name}: choose a target`),
+      h('div', { class: 'hx-prompt' }, `${move.name}${this.menu.tera && this.teraOptionFor(s) ? ' (Terastallize)' : ''}: choose a target`),
       row(1, 'Foes', 'targets-foes'),
       row(0, 'Your side', 'targets-allies'),
       this._backButton());
@@ -1097,7 +1127,8 @@ function describe(cmd, slotReq, party, nameAt) {
   if (cmd.type === 'switch') return `Switch to ${party[cmd.partyIndex].name}`;
   if (cmd.type === 'ball') return `Throw a ${ballLabel(cmd.item)}${cmd.target != null ? ` at ${nameAt(cmd.target)}` : ''}`;
   if (cmd.type === 'item') return `Use ${itemLabel(cmd.item)}${cmd.target != null ? ` on ${party[cmd.target]?.name}` : ''}`;
-  if (cmd.moveIndex === -1) return 'Struggle';
+  const tera = cmd.terastallize ? ` (Terastallize ▸ ${slotReq.canTerastallize})` : '';
+  if (cmd.moveIndex === -1) return `Struggle${tera}`;
   const move = slotReq.moves.find(m => m.moveIndex === cmd.moveIndex);
-  return `${move?.name ?? 'move'}${cmd.target != null ? ` → ${nameAt(cmd.target)}` : ''}`;
+  return `${move?.name ?? 'move'}${cmd.target != null ? ` → ${nameAt(cmd.target)}` : ''}${tera}`;
 }

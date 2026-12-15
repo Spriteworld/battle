@@ -91,7 +91,7 @@ describe('parseTeam', () => {
   });
 
   test('ignores Showdown lines the engine has no use for', () => {
-    expect(() => parseTeam('Pidgey\nTera Type: Flying\nPokeball: Poke Ball\n- Gust')).not.toThrow();
+    expect(() => parseTeam('Pidgey\nDynamax Level: 10\nPokeball: Poke Ball\n- Gust')).not.toThrow();
   });
 
   test.each([
@@ -103,8 +103,20 @@ describe('parseTeam', () => {
     ['Pidgey\nWeight: 3\n- Gust', /Line 2: unknown line/],
     ['Pidgey\nPokerus: maybe\n- Gust', /Line 2: Pokérus is Infected, Cured or None/],
     ['Pidgey\nfoo\n- Gust', /Line 2: unexpected "foo"/],
+    ['Pidgey\nTera Type: Sound\n- Gust', /Line 2: unknown Tera type "Sound"/],
   ])('rejects %j', (text, msg) => {
     expect(() => parseTeam(text)).toThrow(msg);
+  });
+});
+
+describe('parseTeam Tera Type', () => {
+  test('Tera Type: sets spec.teraType (Stellar too), which round-trips and the battler takes', () => {
+    const [pidgey, zubat] = parseTeam('Pidgey\nTera Type: Flying\n- Gust\n\nZubat\nTera Type: stellar\n- Leech Life');
+    expect(pidgey.teraType).toBe('FLYING');
+    expect(zubat.teraType).toBe('STELLAR');
+    expect(formatTeam([pidgey, zubat])).toMatch(/Tera Type: Flying[\s\S]*Tera Type: Stellar/);
+    expect(parseTeam(formatTeam([pidgey, zubat]))).toEqual([pidgey, zubat]);
+    expect(new Battler(zubat, 9).ownTeraType).toBe('STELLAR');
   });
 });
 

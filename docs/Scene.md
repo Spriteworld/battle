@@ -1,6 +1,6 @@
 # BattleScene
 
-The Phaser side of battle-pr (`src/scenes/`). `BattleScene` owns a headless engine `Battle`, plays its events as
+The Phaser side of the battle engine (`src/scenes/`). `BattleScene` owns a headless engine `Battle`, plays its events as
 presentation steps (text, HP bars, sprites, sounds) and turns each request into menus. The look follows PokeRogue's
 battle UI (ideas only: PokeRogue is AGPL, so no code or art is copied). Everything is built from small reusable
 pieces (`Window`, `Menu`, `MessageBox`, themes, `InputController`), so a consumer can build its own screens from them.
@@ -8,7 +8,7 @@ pieces (`Window`, `Menu`, `MessageBox`, themes, `InputController`), so a consume
 ## Launching
 
 ```js
-import { BattleScene, SCENE_KEY } from '@spriteworld/battle'; // SCENE_KEY = 'BattleScenePR'
+import { BattleScene, SCENE_KEY } from '@spriteworld/battle'; // SCENE_KEY = 'BattleScene'
 // game config: scene: [..., BattleScene]   (or game.scene.add(SCENE_KEY, BattleScene, false))
 
 this.scene.start(SCENE_KEY, {
@@ -18,6 +18,8 @@ this.scene.start(SCENE_KEY, {
   speed: 1,                           // animation, tween and text speed multiplier
   textDelay: 900,                     // ms a battle message stays before moving on (null = wait for a key)
   damageNumbers: true,                // splash the HP lost and gained on the Pokémon (false = off)
+  playerName: null,                   // a name to lead the player's ball tray, as the enemy trainer's leads theirs
+                                      // (the Showdown viewer passes the followed player's); null = none
   music: { battle: 'battle-trainer', won: 'battle-trainer-won' }, // or false; omitted = by battle type
   volume: { music: 0.6, sfx: 1 },     // omitted = the game registry's `volume`, followed live
   fov: 0,                             // field of view 0–10 (character's option): 0 = the 384×216 screen
@@ -37,6 +39,9 @@ this.scene.start(SCENE_KEY, {
   they fade back. A sprite the loader can't find is skipped (the lines are still shown).
 - **Shiny:** a shiny Pokémon (`BattlerView.shiny`, data `isShiny` from personality and OT IDs) sparkles as it comes
   out, by ball or by sliding in.
+- **Wild send-outs together:** consecutive wild `switch:in` events (a horde's five, a wild double's two) play as one
+  step: their boxes take their places, then the Pokémon slide in side by side (`BattleScene._sendOutTogether`).
+  Trainers' and the player's Pokémon still come out one at a time.
 - **Status** (for tests and tools): `scene.status = { phase, screen, result, error }`. `phase` is `loading`, `playing`
   (events running), `input` (a menu is up; `screen` is its CommandFlow screen kind: `command`, `fight`, `target`,
   `bag`, `ballTarget`, `party`, `ppMove`, `learnMove`, `confirm`, `catch`), `ended` or `error` (the error text is in
@@ -55,27 +60,37 @@ this.scene.start(SCENE_KEY, {
   changes at once.
 - `scene.setVolume({ music?, sfx? })` changes it directly (the playing music too). An `sfx` of 0 skips sound effects.
 
+**Speed.** Launch data's `speed` (default 1) is built into every widget's timings. `scene.setSpeed(n)` changes it
+mid-battle: it sets the scene clock's and tween manager's `timeScale` to `n / speed`, so text typing out and tweens under
+way speed up or slow down at once. `scene.currentSpeed` reads it back. A restart (the next launch) resets the scale.
+
+**Pause.** `scene.setPaused(true)` holds the battle where it is: Phaser's scene pause stops the scene's clock, tweens
+and input, so a message typing out, an animation or a wait goes on from the same point after `setPaused(false)`. The
+scene keeps drawing. It pauses the game's sound with it, and gives the sound back if the scene shuts down while paused
+(a restart starts unpaused). `scene.paused` reads it back. The Showdown replay page's Pause button uses it.
+
 ## Assets under `basePath`
 
 | Folder | Used for |
 |---|---|
 | `battlescene/<bg>_bg.png`, `<bg>_base1.png` | the arena (`assets.background`, default `field`) |
-| `pokemon/front/<id>.png`, `pokemon/back/<id>.png` (+ `shiny/`) | battle sprites |
+| `pokemon/front/<id>.png`, `pokemon/back/<id>.png` (+ `shiny/`) | battle sprites. A shiny with no shiny sprite shows the plain one, and a Pokémon with no back sprite (the Gen 9 ones, #906 on) shows its front (`BattleFieldView.textureFor`) |
 | `pokemon/icons/<id>.png` (+ `shiny/`) | party icons for the player side; a shiny Pokémon gets `icons/shiny/<id>.png` (`pokemonIcon(id, { shiny })`) |
 | `enemy.sprite` (a path or URL) | the enemy trainer's front sprite: `characters/trainer/<name>.png` (`trainerSpritePath(name)`), as character passes it |
 | `items/balls/<name>.png` | `poke_ball` → `poke.png`; the four common balls plus every ball in the player bags |
 | `ui/types/<type>.png`, `ui/categories/<cat>.png` | the fight menu's move info |
 | `ui/windows/*.png` | window skins a theme names (`light`'s Emerald frame, a `windowSkin`) |
+| `battlescene/effects/*` | PokeRogue's stat change pattern, Terastallize graphic, Tera pattern and sparkles (`EFFECTS`; see [PokeRogue effects](#pokerogue-effects)) |
 | `se/*.wav` | sound effects (`SOUND_FILES`) |
 | `bgm/<key>.ogg` | battle music and jingles |
 | `font/gen3.woff2` | loaded by the page, not the scene |
 
-battle-pr's `public/` links these folders from `../character/worlds/_base` (`battlescene`, `pokemon`, `items`, `ui`, `characters`,
+This repo's `public/` links these folders from its `worlds/_base` submodule (world-base, which character serves too) (`battlescene`, `pokemon`, `items`, `ui`, `characters`,
 `font`, `bgm`, and `se` → `soundfx`), at the same paths character serves them. So a config from character loads the same
 files on the dev page and in the harness, and character's own asset root works as `basePath`. `characters/` holds the trainer
 battle sprites (`characters/trainer/`) and the overworld sprites. `scenes/battle/publicAssets.test.js` checks that the links
 resolve and that every file the scene asks for is there: every Gen 1–3 Pokémon's sprites and icons (plain and shiny), every Gen 1–3 ball, the
-type and category icons, `BACKGROUNDS`, sounds, music and the harness presets' trainer sprites. Files character doesn't
+type and category icons, `BACKGROUNDS`, the PokeRogue effects, sounds, music and the harness presets' trainer sprites. Files character doesn't
 have yet are listed in its `KNOWN_MISSING` (empty at present).
 
 ## Layout
@@ -137,6 +152,26 @@ up: [double](screenshots/double-midfight.png), [triple](screenshots/triple-midfi
 
 The same in the `dark` theme: [single](screenshots/single-dark.png), [double](screenshots/double-dark.png), [triple](screenshots/triple-dark.png), [horde](screenshots/horde-dark.png), [boss](screenshots/boss-dark.png), [raid](screenshots/raid-dark.png), [sextuple](screenshots/sextuple-dark.png); mid-fight: [double](screenshots/double-midfight-dark.png), [triple](screenshots/triple-midfight-dark.png), [horde](screenshots/horde-midfight-dark.png), [boss](screenshots/boss-midfight-dark.png), [raid](screenshots/raid-midfight-dark.png), [sextuple](screenshots/sextuple-midfight-dark.png); FOV 10: [single](screenshots/single-fov10-dark.png), [triple](screenshots/triple-fov10-dark.png), [sextuple](screenshots/sextuple-fov10-dark.png).
 
+## PokeRogue effects
+
+Stat changes and Terastallization use PokeRogue's animations and art (pagefaultgames/pokerogue, AGPL-3.0), redrawn in
+Phaser 3 (`src/scenes/battle/pokerogueFx.js`, `teraPipeline.js`; the files are in world-base's `battlescene/effects/`).
+A PokeRogue field pixel is one sprite texture pixel here, and `speed` scales every time.
+
+- **Stat change** (`stat` step, `BattleFieldView.statChange`; `stat-stage-change-phase.ts`): a tile sprite of
+  `battle_stats.png` (red `atk` frame for a rise, blue `spd` for a drop), masked to the Pokémon's sprite, fades in to
+  0.8375 over 250 ms, scrolls 160 px (up for a rise, down for a drop) over 1500 ms and fades out over 250 ms, with
+  `stat_up` / `stat_down`. The mask needs WebGL: on the canvas renderer the sprite flashes instead (blue up, red down).
+- **Terastallize** (`tera` step from `tera:activate`, `BattleFieldView.terastallize`; `common-terastallize.json`):
+  19 frames of 50 ms. The `terastallize.png` graphic bursts over the Pokémon, 20 px above its middle (zoom and
+  opacity per frame: `TERASTALLIZE_FRAMES`). The Pokémon brightens for frames 10–15 and is white for 16–18. Then the
+  info box refreshes to the new type.
+- **Tera look** (`BattleFieldView.setTera`; `place` applies it from the battler's `teraType`, so it lasts through
+  switching): PokeRogue's Tera shader as a post-FX pipeline (`TeraFx`). It moves the sprite's hue toward the type's
+  colour (`TERA_RGB` in `teraTypes.js`, PokeRogue's `getTypeRgb`; Stellar is white) and overlays the rainbow-cycling `tera.png`
+  pattern. WebGL only. Every 400 ms each shown Terastallized sprite may sparkle: a random pixel, and if it is opaque,
+  the `tera_sparkle` animation (13 frames at 18 fps) plays there. The timer stops once no sprite is Terastallized.
+
 ## Damage numbers
 
 When a Pokémon on the field loses or gains HP, the amount pops up on it, hangs for a moment and floats off as it fades.
@@ -168,16 +203,20 @@ What is going on in the battle shows on the field, not just in the text:
 
 - **Ball trays** (`SideHud`, `layout.huds`). Each side has a row of Poké Balls, one per party slot up to six: red
   fine, amber statused, grey fainted (or caught), an outline for an empty slot. Hover one for the Pokémon's name and
-  level (and HP and status on the player's side; `???` for an enemy that hasn't been out). The player's row runs
+  level (and HP and status on the player's side; `???` for an enemy that hasn't been out). A side's `teamSize` in the
+  driver's state (the Showdown replay page's, from `|teamsize|`) fills the tray past the known party with fine balls
+  whose tooltip is `???`. The player's row runs
   left from above their info boxes. In a trainer battle the enemy's tray starts with the trainer's name (the enemy
   side's `name`, `TRAINER` without one) and its row sits above the enemy's info boxes, which start lower to make room
   (`battleLayout`'s `trainer` option). A wild Pokémon has no tray, and its side's chips sit under its boxes.
 - **Condition chips** follow each tray: Light Screen, Reflect, Safeguard and Mist with their turns left, Spikes with
   its layers, a pending Wish or Future Sight on that side's positions.
-- **Pills** beside each info box: volatiles (Leech Seed `SEED`, `CONF`, `CURSE`, `PERISH 2` …) then stat stages
-  (`ATK+2`, `SPE-1`), each with a tooltip. The labels and tooltips come from `indicators.infoPills(battler,
+- **Pills** beside each info box: `TERA` for a Terastallized Pokémon (filled with its Tera type's colour, PokeRogue's
+  `TERA_RGB`; the tooltip names the type), volatiles (Leech Seed `SEED`, `CONF`, `CURSE`, `PERISH 2` …), then stat
+  stages (`ATK+2`, `SPE-1`), each with a tooltip. The labels and tooltips come from `indicators.infoPills(battler,
   generation)`.
-- **Type icons** on each info box's name row; they follow a Transform or a type change. Each has a white outline
+- **Type icons** on each info box's name row; they follow a Transform, a type change or Terastallization (the Tera
+  type alone; Stellar keeps the Pokémon's own). Each has a white outline
   (`outlinedTexture`, see UI.md), so the Dark, Ghost and Poison icons still read on the dark theme.
 - **HP and gender tooltips.** Hovering the player's info box HP bar shows the HP in numbers (`HP 13/24 (54%)`,
   `infoBox.hpTooltip`; useful on boxes too small for HP text). An enemy's HP is never shown as numbers, as in the
@@ -225,7 +264,7 @@ screens → responses, with Back), `labels.js`, `infoBox.js`, `layout.js`, `indi
 
 `npm run dev`, then `http://localhost:8087/`: a launcher bar above the canvas with **Preset** (every test harness
 preset), **Seed**, **Theme**, **Speed** (1/2/4/20×), **Background**, **FOV** (0–10; changes the running battle at once),
-**Music** and **SFX** sliders (saved in `localStorage` as `battle-pr:volume`, applied through the registry, so they
+**Music** and **SFX** sliders (saved in `localStorage` as `battle:volume`, applied through the registry, so they
 change a running battle) and **Start**. The canvas is 1920×1080 (scaled to fit the page), so every FOV step has room.
 URL parameters mirror it: `?preset=double-gen3&seed=5&theme=light&speed=2&background=cave1&fov=10`. The test harness's
 **Open in Phaser** stores its battle's config and opens `?from=harness`. `window.__battleGame` is the Phaser game.

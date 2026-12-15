@@ -20,6 +20,13 @@ describe('genderMark', () => {
     expect(genderMark(null)).toBeNull();
   });
 
+  test('a name already ending in the symbol gets none (NIDORAN♀); a nickname without it keeps it', () => {
+    expect(genderMark('FEMALE', 'NIDORAN♀')).toBeNull();
+    expect(genderMark('MALE', 'NIDORAN♂')).toBeNull();
+    expect(genderMark('MALE', 'NIDORAN♀')?.char).toBe('♂');
+    expect(genderMark('FEMALE', 'NIDDY')?.char).toBe('♀');
+  });
+
   test('labels each mark for its tooltip', () => {
     expect(genderMark('MALE').label).toBe('Male');
     expect(genderMark('FEMALE').label).toBe('Female');

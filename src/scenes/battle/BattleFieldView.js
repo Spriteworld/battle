@@ -1,10 +1,12 @@
 import { arenaTextures, pokemonSprite, ballSprite } from './assets.js';
 import { footOrigin } from './spriteFeet.js';
+import { statChangeFx, terastallizeFx, teraSparkle, SPARKLE_EVERY } from './pokerogueFx.js';
+import { applyTeraLook } from './teraPipeline.js';
 
 /**
  * The arena and the battlers on it: background, the two bases, one sprite per battlerIndex, the thrown
  * ball, and the short animations the event steps call for (send-out, recall, faint, hit blink, attack
- * lunge, stat flash, catch). Every animation returns a Promise; `speed` scales them all.
+ * lunge, stat change, Terastallize, catch). Every animation returns a Promise; `speed` scales them all.
  */
 /** Stars in the shiny sparkle. */
 const SPARKLE_COUNT = 8;
@@ -32,6 +34,8 @@ export default class BattleFieldView {
     this._blink = null;
     /** The enemy trainer's sprite (showTrainer), or null. */
     this.trainer = null;
+    /** The Tera sparkle timer, started by the first Terastallized sprite. */
+    this._sparkles = null;
   }
 
   /**
@@ -83,12 +87,20 @@ export default class BattleFieldView {
 
   // ─── Sprites ──────────────────────────────────────────────────────────────
 
-  /** The sprite texture for a battler view (back for the player's side). */
+  /**
+   * The sprite texture for a battler view (back for the player's side). A shiny with no shiny sprite shows the plain
+   * one, and a Pokémon with no back sprite (the Gen 9 ones) shows its front.
+   */
   textureFor(b) {
-    const key = pokemonSprite(b.species, { back: b.side === 0, shiny: !!b.shiny }).key;
-    if (this.scene.textures.exists(key)) return key;
-    const plain = pokemonSprite(b.species, { back: b.side === 0 }).key;
-    return this.scene.textures.exists(plain) ? plain : '__MISSING';
+    const shiny = !!b.shiny;
+    const faces = b.side === 0 ? [true, false] : [false];
+    for (const back of faces) {
+      for (const s of shiny ? [true, false] : [false]) {
+        const key = pokemonSprite(b.species, { back, shiny: s }).key;
+        if (this.scene.textures.exists(key)) return key;
+      }
+    }
+    return '__MISSING';
   }
 
   /** The origin y that puts a texture's feet on its spot (measured once per texture). */
@@ -127,6 +139,7 @@ export default class BattleFieldView {
     this._texture(s, this.textureFor(b));
     s.setPosition(spot.x, spot.y).setScale(spot.scale).setDepth(spot.depth).setAlpha(1).clearTint().setVisible(false);
     s.setData('spot', spot);
+    this.setTera(b.battlerIndex, b.teraType ?? null);
     return s;
   }
 
@@ -248,7 +261,51 @@ export default class BattleFieldView {
     s.setAlpha(1);
   }
 
-  /** A coloured flash: stat changes (blue up, red down) and status. */
+  /**
+   * A stat change: PokeRogue's pattern scrolling over the Pokémon, red and up for a rise, blue and down for a drop.
+   * Without WebGL it flashes instead (blue up, red down).
+   */
+  async statChange(battlerIndex, up) {
+    const s = this.sprites[battlerIndex];
+    if (!s?.visible) return;
+    if (!(await statChangeFx(this, s, up))) await this.flash(battlerIndex, up ? 0x6890f0 : 0xf06850);
+  }
+
+  /** Terastallize: PokeRogue's animation, then the Tera look for `teraType`. */
+  async terastallize(battlerIndex, teraType) {
+    const s = this.sprites[battlerIndex];
+    if (!s) return;
+    if (s.visible) await terastallizeFx(this, s);
+    this.setTera(battlerIndex, teraType);
+  }
+
+  /**
+   * Put the Tera look (PokeRogue's Tera shader, WebGL only, and its sparkles) on a battler's sprite for `teraType`, or
+   * take it off (null). `place` calls it, so it follows the battler that comes out.
+   */
+  setTera(battlerIndex, teraType) {
+    const s = this.sprites[battlerIndex];
+    if (!s) return;
+    s.setData('teraType', teraType || null);
+    applyTeraLook(s, teraType || null);
+    if (teraType && !this._sparkles) {
+      this._sparkles = this.scene.time.addEvent({ delay: SPARKLE_EVERY, loop: true, callback: () => this._sparkle() });
+    }
+  }
+
+  /** One round of Tera sparkles on the shown Terastallized sprites. */
+  _sparkle() {
+    const tera = Object.values(this.sprites).filter(s => s.getData('teraType'));
+    if (!tera.length) {
+      this._sparkles?.remove?.();
+      this._sparkles = null;
+      return;
+    }
+    const shown = tera.filter(s => s.visible && s.alpha > 0);
+    if (shown.length) teraSparkle(this.scene, shown);
+  }
+
+  /** A coloured flash (status; stat changes without WebGL). */
   async flash(battlerIndex, color) {
     const s = this.sprites[battlerIndex];
     if (!s?.visible) return;
@@ -391,6 +448,8 @@ export default class BattleFieldView {
 
   destroy() {
     this.stopBlink();
+    this._sparkles?.remove?.();
+    this._sparkles = null;
     this.trainer?.destroy();
     for (const s of Object.values(this.sprites)) s.destroy();
     this.ball?.destroy();

@@ -1,10 +1,12 @@
 import { defineConfig } from 'vite';
 import { resolve } from 'path';
-import { readdirSync, existsSync } from 'fs';
+import { readdirSync, existsSync, readFileSync } from 'fs';
+import { createHash } from 'crypto';
 
 // ─── Builds ─────────────────────────────────────────────────────────────────
 // `npm run dev`       → dev harness (index.html → src/dev/main.js) on port 8087;
-//                       battle test harness at /harness.html (src/dev/harness/).
+//                       battle test harness at /harness.html (src/dev/harness/);
+//                       Showdown replays at /showdown/ (src/dev/showdown/).
 // `npm run build`     → browser build of the harness into dist/: Phaser bundled,
 //                       public/ assets copied, relative base so dist/ can be
 //                       served from any path (or opened via `npm run preview`).
@@ -34,6 +36,21 @@ function trainerSprites() {
   };
 }
 
+// `gen3.woff2?v=<content hash>` in the pages' @font-face (index.html, gallery.html, showdown/index.html). The
+// font sits in public/ at a URL that never changes, so a browser could keep drawing an old copy from its cache
+// (Firefox kept showing the fallback ♂ / ♀ after they were added to the font); the hash changes with the file.
+const FONT_FILE = resolve(__dirname, 'public/font/gen3.woff2');
+function fontVersion() {
+  return {
+    name: 'font-version',
+    transformIndexHtml(html) {
+      if (!existsSync(FONT_FILE)) return html;
+      const v = createHash('sha256').update(readFileSync(FONT_FILE)).digest('hex').slice(0, 10);
+      return html.replace(/font\/gen3\.woff2(?=['")])/g, `font/gen3.woff2?v=${v}`);
+    },
+  };
+}
+
 const alias = {
   // Pin phaser to our root copy so a nested copy can never be bundled twice.
   phaser: resolve(__dirname, 'node_modules/phaser'),
@@ -52,7 +69,7 @@ const appBuild = {
   chunkSizeWarningLimit: 2000, // phaser alone is ~1.2 MB minified
   rollupOptions: {
     input: { main: resolve(__dirname, 'index.html'), harness: resolve(__dirname, 'harness.html'),
-      gallery: resolve(__dirname, 'gallery.html') },
+      gallery: resolve(__dirname, 'gallery.html'), showdown: resolve(__dirname, 'showdown/index.html') },
     output: {
       entryFileNames: 'assets/[name]-[hash].js',
       chunkFileNames: 'assets/[name]-[hash].js',
@@ -83,7 +100,7 @@ const libBuild = {
 
 export default defineConfig(({ mode }) => ({
   base: './',
-  plugins: [trainerSprites()],
+  plugins: [trainerSprites(), fontVersion()],
   resolve: {
     dedupe: ['phaser'],
     alias,

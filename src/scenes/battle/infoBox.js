@@ -29,12 +29,18 @@ export function statusBadge(status) {
   return status ? STATUS_BADGES[status] ?? { label: String(status).slice(0, 3).toUpperCase(), color: 0x585858 } : null;
 }
 
-/** Gender symbol, colour and tooltip label (`MALE` / `FEMALE`; genderless has none). */
-export function genderMark(gender) {
+/**
+ * Gender symbol, colour and tooltip label (`MALE` / `FEMALE`; genderless has none). A name that already ends in the
+ * symbol (NIDORAN♀ / NIDORAN♂) gets none, as in the Gen 3 games, so it doesn't read NIDORAN♀♀.
+ *
+ * @param {string} gender
+ * @param {string} [name] the name shown beside it
+ */
+export function genderMark(gender, name = '') {
   const g = String(gender ?? '').toUpperCase();
-  if (g === 'MALE' || g === 'M') return { char: '♂', color: '#40a8f8', label: 'Male' };
-  if (g === 'FEMALE' || g === 'F') return { char: '♀', color: '#f85888', label: 'Female' };
-  return null;
+  const mark = g === 'MALE' || g === 'M' ? { char: '♂', color: '#40a8f8', label: 'Male' }
+    : g === 'FEMALE' || g === 'F' ? { char: '♀', color: '#f85888', label: 'Female' } : null;
+  return mark && !String(name ?? '').endsWith(mark.char) ? mark : null;
 }
 
 /**

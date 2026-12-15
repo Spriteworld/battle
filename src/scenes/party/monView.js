@@ -4,7 +4,7 @@ import { itemName, abilityName } from '../../engine/text/messages.js';
 
 /**
  * The **mon view**: the plain data the shared party widgets (`MonCard`, `MonDetailPane`, `SummaryScreen`,
- * `PartyScreen`) read. battle-pr builds it from an engine battler view (`battlerToMonView`); character builds it
+ * `PartyScreen`) read. battle builds it from an engine battler view (`battlerToMonView`); character builds it
  * from a stored Pokémon. See docs/SharedPartyUI.md for the shape.
  *
  * @typedef {object} MonView

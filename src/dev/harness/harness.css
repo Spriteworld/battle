@@ -94,6 +94,7 @@ pre { white-space: pre-wrap; }
 .hx-bossbar { flex: 1; }
 .hx-bossbar.broken { background: #2a2a2a; border-color: #111; opacity: .7; }
 .hx-bossbadge { margin-left: 6px; padding: 0 5px; border-radius: 3px; font-size: 10px; color: #fff; background: #8a2be2; }
+.hx-terabadge { display: inline-block; margin-left: 6px; line-height: 1.4; padding: 0 5px; border-radius: 3px; font-size: 10px; color: #fff; background: linear-gradient(90deg, #3a9fc4, #a95fd6); }
 .hx-boss .hx-infobox { width: 250px; border-color: #6a2bb0; }
 .hx-hp { text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; font-size: 12px; }
 .hx-side-1 .hx-hp { display: none; } /* the games hide the foe's HP numbers… */
@@ -140,6 +141,9 @@ pre { white-space: pre-wrap; }
 .hx-moves button { text-align: left; padding: 6px 10px; display: flex; flex-direction: column; }
 .hx-movename { font-weight: 600; text-transform: capitalize; }
 .hx-move small { color: var(--dim); }
+/* The FIGHT screen's Terastallize toggle (a request slot's canTerastallize). */
+.hx-tera { display: block; margin-bottom: 6px; padding: 6px 10px; font-weight: 700; border: 2px dashed #6fc3df; text-align: left; }
+.hx-tera.on { border-style: solid; background: linear-gradient(90deg, rgba(111, 195, 223, .35), rgba(214, 120, 255, .35)); }
 /* Party screen cards */
 .hx-party { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .hx-partymon { display: flex; flex-direction: column; gap: 3px; text-align: left; padding: 6px 10px; }

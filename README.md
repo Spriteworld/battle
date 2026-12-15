@@ -22,17 +22,20 @@ Pokémon data comes from the sibling [`../data`](../data) package (`@spriteworld
 ```bash
 git submodule update --init   # worlds/_base: the battle assets public/ links to
 npm install
-npm run dev       # http://localhost:8087 — dev harness; /harness.html — battle test harness (docs/TestHarness.md)
+npm run dev       # http://localhost:8087 — dev harness; /harness.html — battle test harness; /showdown/ — Showdown replays (docs/TestHarness.md)
 npx jest          # tests
 npm run test:e2e  # Playwright browser tests
 npm run build     # dist/ — standalone browser build of the harness (open via `npm run preview`)
-npm run build:lib # dist-lib/ — ES library modules (phaser + pokemon-data external)
+npm run build:lib # dist-lib/ — ES library modules (phaser + @spriteworld/data external)
 npm run shots     # party / summary screenshots → docs/screenshots
 npm run docs:gen  # regenerate docs/gen*/ (npm run docs:check fails when they are stale)
 ```
 
 The battle test harness (`/harness.html`) sets up any battle from Showdown team text, in Gens 1–9, with presets for
 each mechanic, forced rolls, undo and replays.
+
+`/showdown/` plays a finished Pokémon Showdown replay through the battle scene: paste the replay's address and the
+page fetches its `.log` and replays it (docs/TestHarness.md#showdown-replays).
 
 ## Usage (engine)
 

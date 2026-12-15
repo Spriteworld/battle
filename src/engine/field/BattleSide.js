@@ -65,6 +65,8 @@ export default class BattleSide {
     this.conditions = {};
     /** Wild-battle escape attempts (player side). */
     this.runAttempts = 0;
+    /** Who has Terastallized this battle: trainer ids (several trainers), '' for the side's one trainer. */
+    this.teraUsed = new Set();
   }
 
   get isPlayer() {

@@ -266,6 +266,25 @@ describe('BattleInfo indicators', () => {
     expect(info.pills[0].tooltip).toMatch(/Leech Seed/);
   });
 
+  test('Terastallized: the Tera type\'s icon, and a TERA pill first in that type\'s colour (dark text on a light one)', () => {
+    const { info } = makeInfo(ENEMY);
+    info.setBattler(mon({ types: ['GRASS', 'POISON'], stages: { attack: 1 } }));
+    info.refresh(mon({ types: ['FIRE'], teraType: 'FIRE', stages: { attack: 1 } }));
+    expect(info.types).toEqual(['FIRE']);
+    expect(shownPills(info)).toEqual(['TERA', 'ATK+1']);
+    const fill = info._pillObjs[0]._bg.commands.find(c => c[0] === 'fillStyle');
+    expect(fill[1]).toBe(0xf08030);
+    info.refresh(mon({ types: ['GRASS', 'POISON'], teraType: 'ELECTRIC' }));
+    expect(info._pillObjs[0]._bg.commands.find(c => c[0] === 'fillStyle')[1]).toBe(0xf8d030);
+    expect(info._pillObjs[0]._text.style.color).toBe('#202028');
+  });
+
+  test('a box in dots shows the Tera dot in its type\'s colour', () => {
+    const { info } = makeInfo(sext.infos[1]);
+    info.setBattler(mon({ teraType: 'WATER', types: ['WATER'] }));
+    expect(info._dots.commands.find(c => c[0] === 'fillStyle')[1]).toBe(0x6890f0);
+  });
+
   test('the player\'s pills run left from the box', () => {
     const { info } = makeInfo(PLAYER);
     info.setBattler(mon({ stages: { defense: -2 } }));

@@ -17,7 +17,7 @@ const DOT_PITCH = 3;
 /**
  * One battler's info box: name, gender, level, type icons, status badge, HP bar (with HP numbers and the EXP bar
  * on the player's full box) and, for a boss, the HP bar's segment dividers. Beside it on the field side, its
- * pills: volatiles (Leech Seed, confusion …) then stat stages (`indicators.js`); a box in two columns shows them as
+ * pills: Tera (in its type's colour), volatiles (Leech Seed, confusion …), then stat stages (`indicators.js`); a box in two columns shows them as
  * dots inside its edge. The type icons carry a white outline (they read on dark windows). The HP bar (HP as numbers),
  * gender mark, type icons and pills have hover tooltips when the scene passes one. Variants and positions
  * come from `layout.js` / `infoBox.js`. The bars tween like PokeRogue's (`setHp` / `setExp` return Promises).
@@ -67,7 +67,7 @@ export default class BattleInfo extends Phaser.GameObjects.Container {
     // HP numbers on hover for the player's own Pokémon only: the games never show an opponent's HP.
     tooltip?.bind(this._hpHit, () => (this._battler && this._spot.side === 0 ? hpTooltip(this._hp, this._maxHp) : null));
     this._genderHit = new Phaser.GameObjects.Zone(scene, 0, L.name.y, 1, 1).setOrigin(0, 0).setVisible(false);
-    tooltip?.bind(this._genderHit, () => genderMark(this._battler?.gender)?.label ?? null);
+    tooltip?.bind(this._genderHit, () => genderMark(this._battler?.gender, this._battler?.name)?.label ?? null);
     this.add([this._hpHit, this._genderHit]);
     /** Type icons, by position (made as needed). */
     this._typeIcons = [];
@@ -116,7 +116,7 @@ export default class BattleInfo extends Phaser.GameObjects.Container {
   setBattler(b) {
     this._battler = b;
     this._name.setText(b.name ?? '');
-    const g = genderMark(b.gender);
+    const g = genderMark(b.gender, b.name);
     this._gender.setText(g ? g.char : '');
     if (g) this._gender.setColor(g.color);
     this._gender.x = this._name.x + this._name.displayWidth + 1;
@@ -232,7 +232,7 @@ export default class BattleInfo extends Phaser.GameObjects.Container {
     const fit = Math.max(1, Math.floor((this._spot.height - 2) / DOT_PITCH));
     const shown = pills.slice(0, fit);
     shown.forEach((p, i) => {
-      this._dots.fillStyle(pillFill(this._theme, p.tone), 1).fillRect(x, 2 + i * DOT_PITCH, DOT, DOT);
+      this._dots.fillStyle(pillFill(this._theme, p.tone, p.color), 1).fillRect(x, 2 + i * DOT_PITCH, DOT, DOT);
     });
     this._dotsHit.setPosition(x - 1, 1).setSize(DOT + 2, shown.length * DOT_PITCH + 1);
   }

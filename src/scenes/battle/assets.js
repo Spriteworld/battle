@@ -74,6 +74,20 @@ export function arenaTextures(background = 'field') {
 export const TYPES = ['normal', 'fire', 'water', 'electric', 'grass', 'ice', 'fighting', 'poison', 'ground', 'flying',
   'psychic', 'bug', 'rock', 'ghost', 'dragon', 'dark', 'steel', 'fairy'];
 
+/**
+ * PokeRogue's battle effects (pagefaultgames/pokerogue, AGPL-3.0), in `battlescene/effects/`:
+ * - stats: the stat change pattern, 32×32 frames `mix acc atk def eva spatk spd spdef` (a rise shows `atk`, a drop `spd`)
+ * - terastallize: the Terastallize animation's graphic, 96×96 frames
+ * - tera: the grayscale pattern the Tera shader paints over a Terastallized Pokémon (200×120)
+ * - teraSparkle: the sparkles on a Terastallized Pokémon, an atlas of frames `0`–`12`
+ */
+export const EFFECTS = {
+  stats: { key: 'fx-battle-stats', path: 'battlescene/effects/battle_stats.png', frameWidth: 32, frameHeight: 32 },
+  terastallize: { key: 'fx-terastallize', path: 'battlescene/effects/terastallize.png', frameWidth: 96, frameHeight: 96 },
+  tera: { key: 'fx-tera', path: 'battlescene/effects/tera.png' },
+  teraSparkle: { key: 'fx-tera-sparkle', path: 'battlescene/effects/tera_sparkle.png', atlas: 'battlescene/effects/tera_sparkle.json' },
+};
+
 /** Sound effects in `se/`. */
 export const SOUND_FILES = {
   hit: 'hit.wav', hit_strong: 'hit_strong.wav', hit_weak: 'hit_weak.wav', faint: 'faint.wav',
@@ -198,6 +212,13 @@ export function preloadBattle(scene, { basePath = '/', background = 'field', sta
     scene.load.image(trainer.key, trainer.url ? trainer.path : assetUrl(basePath, trainer.path));
   }
   if (theme) for (const t of themeTextures(theme)) load(t.key, t.url);
+  for (const fx of Object.values(EFFECTS)) {
+    if (scene.textures.exists(fx.key)) continue;
+    const url = assetUrl(basePath, fx.path);
+    if (fx.frameWidth) scene.load.spritesheet(fx.key, url, { frameWidth: fx.frameWidth, frameHeight: fx.frameHeight });
+    else if (fx.atlas) scene.load.atlas(fx.key, url, assetUrl(basePath, fx.atlas));
+    else scene.load.image(fx.key, url);
+  }
   for (const [key, file] of Object.entries(SOUND_FILES)) load(`se-${key}`, `se/${file}`, 'audio');
   if (music) for (const key of [music.battle, music.won]) if (key) load(`bgm-${key}`, `bgm/${key}.ogg`, 'audio');
 }

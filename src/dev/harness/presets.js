@@ -28,6 +28,7 @@
  * @property {string} [catchExp] - '1': a catch gives EXP (the `catchExp` battle feature, Gen 6+ games)
  * @property {string} [passives] - '1': PokeRogue passives for everyone (`options.extras.passives`); `Passive:` team lines set one
  * @property {string} [abilityGen] - '3'–'5': the `abilityGen` battle feature (which generation's ability versions apply)
+ * @property {string} [tera] - '1' / '0': the `terastallization` battle feature on / off (default: Gen 9+); `Tera Type:` team lines set the type
  */
 
 /** Preset menu groups, in menu order. */
@@ -621,6 +622,44 @@ Level: 36
 - Slash
 - Bite`,
     enemyName: 'BLACK BELT',
+  },
+  {
+    id: 'tera-gen9', category: 'generations', name: 'Gen 9 Terastallization', generation: 9, format: 'single', type: 'trainer', seed: 13,
+    description: 'Gen 9 Tera rules (the terastallization battle feature). Once a battle, turn on Terastallize on the FIGHT screen: '
+      + 'Charizard (Tera Fire) gets ×2 STAB on Flamethrower and loses its Flying weakness to Rock; Gengar (Tera Stellar) keeps its types and '
+      + 'boosts the first move of each type. The trainer Terastallizes its ace, Gyarados, into Ground (Electric no longer hurts it). '
+      + 'Tera Blast is not in the move data yet.',
+    player: `Charizard
+Ability: Blaze
+Level: 50
+Tera Type: Fire
+- Flamethrower
+- Air Slash
+- Dragon Pulse
+- Scratch
+
+Gengar
+Ability: Cursed Body
+Level: 50
+Tera Type: Stellar
+- Shadow Ball
+- Sludge Bomb
+- Thunderbolt
+- Lick`,
+    enemy: `Pidgeot
+Ability: Keen Eye
+Level: 48
+- Air Slash
+- Quick Attack
+
+Gyarados
+Ability: Intimidate
+Level: 50
+Tera Type: Ground
+- Waterfall
+- Earthquake
+- Ice Fang`,
+    enemyName: 'ACE TRAINER',
   },
   // ── Weather (permanent: set in the config, no countdown) ──────────────────
   {

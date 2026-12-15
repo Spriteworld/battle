@@ -5,6 +5,7 @@ import { resolveAi } from './presets.js';
 import { scoreMoves } from './moveScoring.js';
 import { switchCommand, chooseReplacement } from './switching.js';
 import { trainerItemCommand } from './trainerItems.js';
+import { teraOption } from '../phases/TerastallizePhase.js';
 
 /**
  * AI command selection (docs/AI.md). The battler's AI is a preset with flags (ai/presets.js): `random` keeps
@@ -61,6 +62,12 @@ export function chooseCommand(battle, battler, { fightOnly = false } = {}) {
     const command = switchCommand(battle, battler, ai, slot) ?? trainerItemCommand(battle, battler, ai, slot);
     if (command) return command;
   }
+  const command = fightCommand(battle, battler, ai, slot);
+  if (!fightOnly && aiTerastallizes(battle, battler)) command.terastallize = true;
+  return command;
+}
+
+function fightCommand(battle, battler, ai, slot) {
   const usable = selectableMoves(battle, battler);
   if (usable.length === 0) return { type: 'fight', slot, moveIndex: -1 };
   if (ai.pick === 'random') return randomCommand(battle, battler, slot, usable);
@@ -71,6 +78,19 @@ export function chooseCommand(battle, battler, { fightOnly = false } = {}) {
   const target = pickTarget(battle, chosen.targets);
   if (target !== undefined) command.target = target;
   return command;
+}
+
+/**
+ * Whether an AI-played battler Terastallizes as it attacks: when it can (teraOption) and it is its trainer's ace,
+ * the last of its party (as trainers in Scarlet / Violet do), or the last of its party still standing.
+ * @param {import('../Battle.js').default} battle
+ * @param {import('../field/Battler.js').default} battler
+ * @returns {boolean}
+ */
+export function aiTerastallizes(battle, battler) {
+  if (!teraOption(battle, battler)) return false;
+  const party = battler.side.party.filter(p => p.owner === battler.owner);
+  return party[party.length - 1] === battler || party.every(p => p === battler || p.isFainted() || p.caught);
 }
 
 /** The M2 AI: a random usable move at a random foe (rng labels `aiMove`, `aiTarget`). */

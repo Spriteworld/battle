@@ -316,6 +316,61 @@ describe('HarnessApp battle', () => {
     expect(setupFromConfig(app.session.config)).toMatchObject({ catchExp: '1' });
   });
 
+  test('Tera: Gen 9 offers a Terastallize toggle on FIGHT; on, the move Terastallizes first, once a battle', () => {
+    const app = startWith({
+      ...singles, generation: 9, type: 'trainer',
+      player: 'Charmander\nLevel: 20\nTera Type: Grass\n- Scratch\n- Growl',
+      enemy: 'Pidgey\nLevel: 20\n- Tackle\n\nRattata\nLevel: 20\n- Tackle',
+    });
+    expect(app.session.request.slots[0].canTerastallize).toBe('GRASS');
+    click('menu-fight');
+    expect($('tera-toggle').textContent).toBe('✧ Terastallize ▸ GRASS');
+    click('tera-toggle');
+    expect($('tera-toggle').getAttribute('aria-pressed')).toBe('true');
+    click('move-0-0');
+    const log = messages();
+    expect(log).toContain('CHARMANDER has Terastallized into the GRASS type!');
+    expect(log.indexOf('CHARMANDER has Terastallized into the GRASS type!')).toBeLessThan(log.indexOf('CHARMANDER used SCRATCH!'));
+    expect($('tera-0').textContent).toBe('TERA GRASS');
+    expect($('battler-0').textContent).toMatch(/GRASS/);
+    click('menu-fight');
+    expect($('tera-toggle')).toBeNull();
+  });
+
+  test('Tera: off before Gen 9; the Tera setting turns the battle feature on or off', () => {
+    const app = startWith(singles);
+    click('menu-fight');
+    expect($('tera-toggle')).toBeNull();
+    const fresh = () => { root.innerHTML = ''; storage = new MemoryStorage(); }; // no autosaved battle
+    fresh();
+    const on = startWith({ ...singles, tera: '1' });
+    expect(on.session.config.features).toEqual({ terastallization: true });
+    expect(setupFromConfig(on.session.config)).toMatchObject({ tera: '1' });
+    click('menu-fight');
+    expect($('tera-toggle').textContent).toMatch(/GRASS/); // Bulbasaur: its first type
+    fresh();
+    const off = startWith({ ...singles, generation: 9, tera: '0' });
+    expect(off.session.request.slots[0].canTerastallize).toBeUndefined();
+    expect(setupFromConfig(off.session.config)).toMatchObject({ tera: '0' });
+    expect(app.session.config.features).toBeUndefined();
+  });
+
+  test('Tera: in a double one Pokémon a trainer; the toggle carries through the target screen', () => {
+    mount();
+    select('preset', 'double-gen3');
+    select('tera', '1');
+    click('start');
+    click('menu-fight');
+    click('tera-toggle');
+    click('move-0-0'); // Blaze Kick: pick a target
+    click('target-3');
+    expect($('chosen-0').textContent).toMatch(/\(Terastallize ▸ FIRE\)$/);
+    click('menu-fight');
+    expect($('tera-toggle')).toBeNull();
+    click('move-1-1');
+    expect(messages()).toContain('BLAZIKEN has Terastallized into the FIRE type!');
+  });
+
   test('winning shows the result', () => {
     startWith({ ...singles, enemy: 'Pidgey\nLevel: 2\nHP: 1\n- Tackle' });
     click('force-hit');

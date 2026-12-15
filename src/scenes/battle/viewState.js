@@ -47,6 +47,7 @@ import { byFieldOrder } from '../../engine/field/BattleField.js';
  * @property {boolean} fainted
  * @property {boolean} caught
  * @property {boolean} seen
+ * @property {boolean} [unrevealed] a team member nothing is known about yet (a side's `teamSize` past its `party`)
  */
 
 /**
@@ -78,7 +79,8 @@ export function createView() {
 
 /**
  * Fill the view from the driver's state before the battle starts (`driver.getState()`): the parties, for the ball
- * trays (the player's side is seen from the start, the enemy's members as they come out), and the weather and side
+ * trays (the player's side is seen from the start, the enemy's members as they come out; a side's `teamSize` past
+ * its party adds unrevealed members, which stay unseen), and the weather and side
  * conditions the battle starts with (`field.weather` in the config sends no `weather:set`).
  *
  * @param {BattleView} view
@@ -96,6 +98,11 @@ export function seedView(view, state) {
       partyIndex: p.partyIndex ?? i, name: p.name, species: p.species, level: p.level, hp: p.hp, maxHp: p.maxHp,
       status: p.status ?? null, fainted: p.hp <= 0, caught: false, seen: side.index === 0,
     }));
+    const party = view.parties[side.index];
+    for (let i = party.length; i < (side.teamSize ?? 0); i++) {
+      party.push({ partyIndex: i, name: null, species: null, level: null, hp: null, maxHp: null, status: null,
+        fainted: false, caught: false, seen: false, unrevealed: true });
+    }
   }
   return view;
 }
@@ -103,7 +110,7 @@ export function seedView(view, state) {
 /** Battler payload fields copied from `switch:in`. */
 const VIEW_FIELDS = ['battlerIndex', 'side', 'slot', 'partyIndex', 'name', 'species', 'speciesName', 'level',
   'gender', 'shiny', 'hp', 'maxHp', 'status', 'types', 'stages', 'tags', 'exp', 'expLevel', 'expNext', 'boss', 'passive',
-  'moves'];
+  'moves', 'teraType'];
 
 /** Side conditions that count down by one at the end of each turn (EndTurnPhase's TIMED_CONDITIONS). */
 const TIMED_CONDITIONS = ['REFLECT', 'LIGHT_SCREEN', 'MIST', 'SAFEGUARD'];
@@ -168,6 +175,7 @@ const REDUCERS = {
     if (b?.stages) for (const k of Object.keys(b.stages)) b.stages[k] = 0;
   },
   'types:change': (view, e) => patch(view, e.battlerIndex, { types: [...(e.types || [])] }),
+  'tera:activate': (view, e) => patch(view, e.battlerIndex, { teraType: e.teraType, types: [...(e.types || [])] }),
   'form:change': (view, e) => patch(view, e.battlerIndex, { form: e.form }),
   transform: (view, e) => patch(view, e.battlerIndex, {
     species: e.species, types: [...(e.types || [])], stages: { ...(e.stages || {}) }, transformed: true,

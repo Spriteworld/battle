@@ -50,7 +50,8 @@ URL, so a reload keeps the battle you start next).
   `Passive: None` turns the species' own off; they apply where passives are on (the **Passives** field, or a boss).
   `Pokerus: Infected` / `Cured` / `None` sets Pokérus (`spec.pokerus`: `{strain: 1, days: 4}` / `{strain: 1, days: 0}`); the
   summary shows the PKRS pill or the cured face, and the after-battle roll counts it (Gen 2+).
-  `Hidden Power [Type]` is read as Hidden Power; its type comes from the IVs. Tera Type, Dynamax Level, Gigantamax
+  `Hidden Power [Type]` is read as Hidden Power; its type comes from the IVs. `Tera Type: Fire` (or `Stellar`) sets
+  `spec.teraType`, the type it Terastallizes into (default: its first type). Dynamax Level, Gigantamax
   and Pokeball are ignored; any other unknown line is an error. Names are looked up by data/ in any spelling
   (`Mr. Mime`, `Nidoran-F`, `Ho-Oh`; renamed moves like `Vise Grip` / `Hi Jump Kick` via `MOVE_NAME_ALIASES`).
 - **Layout:** the page is laid out like the games. From top to bottom:
@@ -72,7 +73,11 @@ URL, so a reload keeps the battle you start next).
   **FIGHT / BAG / POKéMON / RUN**.
   - **FIGHT** opens the move list (type and PP on each; disabled moves greyed out), then a target screen when the
     move has a target choice (doubles and up: foes on one row, your own side on another). With no PP left FIGHT
-    uses Struggle; Gen 1 partial trapping's FIGHT continues the attack.
+    uses Struggle; Gen 1 partial trapping's FIGHT continues the attack. Where the request slot has
+    `canTerastallize`, a **Terastallize ▸ TYPE** toggle sits above the moves: on, the chosen move's command carries
+    `terastallize: true` (kept through the target screen), and the chosen line says so. One Pokémon a trainer a turn
+    can have it on, and once one Terastallizes the toggle is gone for the battle. A Terastallized battler's card shows
+    a **TERA type** badge and its new types.
   - **POKéMON** opens the party screen: a card per Pokémon with its HP bar and status. Only benched, standing ones
     can be picked; the rest say why (in battle, fainted, chosen, can't switch now).
   - **BAG** sorts the usable items into Poké Balls, Medicine (medicine and PP items) and Battle items, each with
@@ -100,6 +105,10 @@ URL, so a reload keeps the battle you start next).
   **Ability gen** sets the `abilityGen` battle feature: "the battle's" (default) or Gen 3 / 4 / 5, which picks the
   version of every ability (Gen 5 Sturdy, 30% Static …; [BattleFeatures.md](BattleFeatures.md)). Gen 4 and 5
   abilities work at any setting; a team's `Ability:` line can name one for any Pokémon.
+
+  **Tera** sets the `terastallization` battle feature: Gen 9+ (default), on or off. On, each trainer can
+  Terastallize one Pokémon a battle (the FIGHT toggle; the AI Terastallizes its last Pokémon, its ace, or its last one
+  standing). Rules: [BattleFeatures.md](BattleFeatures.md). Tera Blast is not in the move data yet.
 
   **Trainers** (`human, ai, ai, ai`; empty = one plain party) gives the player's side one trainer per controller
   (`config.player.trainers`, ids `p1` …, names `P1` …): one, or one per player slot. The player team is dealt out in
@@ -133,7 +142,7 @@ URL, so a reload keeps the battle you start next).
     - These lines are not engine text; the engine's messages and event log are unchanged.
   - **Events:** every event, filterable by type.
 - **Replays:** the "Replay" tab shows and downloads `{ version, config, steps }`; "Load a replay" on the setup page
-  rebuilds the identical battle. Each step is autosaved to `localStorage` (`battle-pr:harness:replay`), so a reload
+  rebuilds the identical battle. Each step is autosaved to `localStorage` (`battle:harness:replay`), so a reload
   restores the battle.
 
 Errors (team text that does not parse, an invalid config, a response the engine rejects) appear in a banner; the
@@ -159,7 +168,7 @@ page and the battle are left as they were.
 | Status | Burn and Toxic, paralysis, sleep (Spore, Snore, Rest), Gen 2 status (freeze thaw, Toxic) |
 | Volatile effects | confusion, Leech Seed + Wrap + Rapid Spin, Nightmare + Dream Eater, Stockpile / Spit Up / Swallow, Perish Song |
 | Field | Spikes + Rapid Spin, Reflect / Light Screen / Safeguard (+ Brick Break), Mist / Mud Sport / Water Sport |
-| Generations | Gen 1 wild single, Gen 2 trainer single, Gen 4 / 5 abilities (`abilities-gen45`: Ability gen 5; Moxie, Prankster, Poison Heal vs Gen 5 Sturdy and Justified) |
+| Generations | Gen 1 wild single, Gen 2 trainer single, Gen 4 / 5 abilities (`abilities-gen45`: Ability gen 5; Moxie, Prankster, Poison Heal vs Gen 5 Sturdy and Justified), Gen 9 Terastallization (`tera-gen9`: Tera Fire Charizard, Tera Stellar Gengar; the AI's ace Gyarados Terastallizes into Ground) |
 | PokeRogue extras | Gen 3 passives (`passives-gen3`: Passives set to everyone; table passives, a `Passive:` line and `Passive: None`) |
 | Catching | Gen 3 (False Swipe, Spore; Net / Nest / Timer / Dive Balls), critical capture (Dex caught 601 + Catching Charm), catch EXP (`catch-exp-gen3`: Caterpie levels up and is listed to evolve), Gen 2 (Apricorn balls vs a Ponyta), Gen 1 (Thunder Wave vs Pidgey), a trainer blocking the ball |
 
@@ -227,14 +236,60 @@ then offers:
 `e2e/fixtures.js` wraps it: `openGallery(page, state)`, `showGallery(page, state)`, and `describeFailures` for a
 readable assertion message.
 
+## Showdown replays
+
+`/showdown/` (`showdown/index.html`, `src/dev/showdown/`) plays a finished [Pokémon Showdown](https://pokemonshowdown.com)
+battle through `BattleScene`. Put a replay's address, or its id, in the box. The page fetches the address with `.log`
+on the end: replay.pokemonshowdown.com serves the raw battle protocol there (`|switch|…`, `|move|…`, `|-damage|…`),
+to any origin. A raw log pasted into the box plays too.
+
+```bash
+npm run dev   # then open e.g. http://localhost:8087/showdown/?url=https://replay.pokemonshowdown.com/gen3ou-2729004018
+```
+
+| Parameter | Values (default first) |
+|---|---|
+| `url` | a replay address (`https://replay.pokemonshowdown.com/<id>`, with or without `.log`) or a short link (`https://psim.us/r/<id>`), or a bare id (`gen3ou-2729004018`, `smogtours-gen4ou-1001441`) |
+| `side` | `p1`, `p2`: whose side is the player's (shown from behind) |
+| `theme` | `auto` (per generation), or any `themeKeys()` key |
+| `speed` | `1`, `2`, `4`, `20`; changing it speeds up the battle under way (`BattleScene.setSpeed`) |
+| Pause (button) | holds the replay where it is (`BattleScene.setPaused`); click again (▶ Resume) to go on. The status line says `paused`. Loading a replay or changing the side, theme or background starts unpaused |
+| `background` | `random` (a new field for every battle, never the last one twice, named in the picker), or any `BACKGROUNDS` key |
+
+The page keeps its own volume (`showdown:volume` in localStorage): music 0% and sound effects 10% until changed.
+Both players are named on their ball trays: the opponent's as a trainer's, and the followed player's through the
+scene's `playerName` launch data (only this page passes it, so the player's tray carries no name elsewhere).
+Each tray shows the whole team even when part of it never comes out: without team preview (random battles, older
+formats) the log only names the Pokémon that switch in, so the rest of `|teamsize|` are balls marked `???`. The usual
+visibility still holds: an enemy's ball reads `???` until it has been out.
+
+Nothing is simulated. `buildReplay(text)` (`showdownLog.js`) turns the log into the engine's event stream
+(docs/Events.md), and `createReplayDriver` hands the whole stream to the scene as a driver whose `start()` ends the
+battle. The scene therefore never asks for a command, and the replay shows exactly what the log says happened, with the
+log's exact HP and damage.
+
+- **Text:** the engine's templates where there is one ("Foe X", moves in capitals); Showdown's own `|message|` lines
+  are passed through as they are.
+- **Formes:** a forme with its own sprite (Megas, Primal Reversion, Gen 4–6 formes; `FORM_SPRITES`, PokeAPI form ids)
+  plays as a `transform`. The page's `BattleScene` subclass preloads those sprites.
+- **Terastallization:** `|-terastallize|` plays as `tera:activate`, with PokeRogue's Terastallize animation and Tera
+  look (docs/Scene.md#pokerogue-effects). The Tera type stays for the battle: a later switch-in (or `tera:` in its
+  details) carries it.
+- **Not shown:** Dynamax and Z-Moves are text only (`|-zpower|`, `|-zbroken|` have their lines). Protocol lines the translator has no use for are listed in
+  `replay.unhandled` and logged to the console.
+
+Singles, doubles and triples are read from `|gametype|`. The tests replay a short Gen 6 log, and also every
+`../other/showdown/*.log` when that folder exists. Each of those logs must translate with no unhandled line and play
+through the view, and every sprite it shows must exist in `public/pokemon`.
+
 ## Frontend tests
 
 | Suite | Runner | What it checks |
 |---|---|---|
-| `src/dev/harness/showdownTeam.test.js` | Jest (node) | full Showdown sets, defaults, blocks and headers, Gen 1/2 conversion, stats match Showdown's, harness lines, errors with line numbers, round trips (every preset; replay specs keep their stats) |
-| `src/dev/harness/presets.test.js` | Jest (node) | catalogue (unique ids, categories, every move implemented, every Gen 3+ Pokémon names an ability its species has (any known ability in a preset with Ability gen or past Gen 3), every format has a preset); each format preset fills its layout and plays to the end; one test per preset mechanic with forced rolls and a Splash-only enemy where needed: permanent weather, rain Surf ×1.5, sun Solar Beam, sand/hail chip and immunities, Rain Dance 5 turns, the later weathers (Primordial Sea blocking Drought and lifting on switch-out, Fire fizzling, strong winds, fog and snow, each weather's gens), burn 1/8, Toxic n/16, Thunder Wave + Ground immunity, Spore/Snore, confusion self-hit, Leech Seed, Wrap + Rapid Spin, Nightmare + Dream Eater, Stockpile/Spit Up/Swallow, Perish Song, Reflect + Brick Break, Light Screen ×0.5, Mist, Gen 3 / 2 / 1 catches and wobble text, a critical capture's one wobble, a trainer blocking the ball, undo returning the ball, `catch-exp-gen3`'s EXP, level-up and pending evolution after a catch; the gym leader AI's X Defend and the AI flags / items fields round-tripping; `passives-gen3`'s passives and their `ability:show`; the Ability gen field round-tripping and `abilities-gen45`'s Gen 5 Sturdy (and the Gen 3 one at Ability gen 3) |
+| `src/dev/harness/showdownTeam.test.js` | Jest (node) | full Showdown sets, defaults, blocks and headers, Gen 1/2 conversion, stats match Showdown's, harness lines, `Tera Type:` (Stellar, round trip, unknown types), errors with line numbers, round trips (every preset; replay specs keep their stats) |
+| `src/dev/harness/presets.test.js` | Jest (node) | catalogue (unique ids, categories, every move implemented, every Gen 3+ Pokémon names an ability its species has (any known ability in a preset with Ability gen or past Gen 3), every format has a preset); each format preset fills its layout and plays to the end; one test per preset mechanic with forced rolls and a Splash-only enemy where needed: permanent weather, rain Surf ×1.5, sun Solar Beam, sand/hail chip and immunities, Rain Dance 5 turns, the later weathers (Primordial Sea blocking Drought and lifting on switch-out, Fire fizzling, strong winds, fog and snow, each weather's gens), burn 1/8, Toxic n/16, Thunder Wave + Ground immunity, Spore/Snore, confusion self-hit, Leech Seed, Wrap + Rapid Spin, Nightmare + Dream Eater, Stockpile/Spit Up/Swallow, Perish Song, Reflect + Brick Break, Light Screen ×0.5, Mist, Gen 3 / 2 / 1 catches and wobble text, a critical capture's one wobble, a trainer blocking the ball, undo returning the ball, `catch-exp-gen3`'s EXP, level-up and pending evolution after a catch; the gym leader AI's X Defend and the AI flags / items fields round-tripping; `passives-gen3`'s passives and their `ability:show`; the Ability gen field round-tripping and `abilities-gen45`'s Gen 5 Sturdy (and the Gen 3 one at Ability gen 3); `tera-gen9`'s Terastallization (the player's and the AI ace's) |
 | `src/dev/harness/HarnessSession.test.js` | Jest (node) | every preset plays to the end; forcing steps; invalid responses record nothing; undo; replay gives the identical log with forcing |
-| `src/dev/harness/HarnessApp.test.js` | Jest (jsdom, `@jest-environment jsdom` docblock) | setup form and presets, damage notes (category groups, description, weather and its per-gen check), error banner, moves and HP, forcing, stages, undo, run, win, switching, faint replacement, doubles one slot at a time and Back, the command menu (Back out of screens, the party screen's notes, RUN greyed out in a trainer battle, bag pockets, a Potion's party pick, an Ether's move pick), target rows (foes / your side), the format menu, a horde's five cards and target picks, a raid's four commands and a greyed-out RUN (and in the boss preset), raid trainers (the Trainers field dealt out and parsed back, 1 human + 3 AI with an owner-only faint replacement, 2 humans + 2 AI with their own bags and medicine, dropping out / joining back with undo and replay, everyone dropping out, the raid catch screen), a 6v6's six commands and eleven targets, Ball buttons and a caught result, a horde ball's target screen, the Bag field, Dex caught / Catching Charm and the critical note, the Catch EXP field, the Passives field and `Passive:` lines, boss health bars (bar count, BOSS card, the shield-break note), a learn-move prompt that won't forget an HM, a triple's SHIFT, the arena background following the weather, shiny (`Shiny: Yes` round trip, the card's ★ and shiny back / front sprite, plain cards without, the party screen's shiny icons, a switch swapping the shiny state, a caught shiny marked ★ in the result, the `shiny-gen3` preset), the Messages / Events / Replay tabs, format errors, event filter, autosave/restore, replay load, Open in Phaser (setup or running battle's config stored, page opened) |
+| `src/dev/harness/HarnessApp.test.js` | Jest (jsdom, `@jest-environment jsdom` docblock) | setup form and presets, damage notes (category groups, description, weather and its per-gen check), error banner, moves and HP, forcing, stages, undo, run, win, switching, faint replacement, doubles one slot at a time and Back, the command menu (Back out of screens, the party screen's notes, RUN greyed out in a trainer battle, bag pockets, a Potion's party pick, an Ether's move pick), target rows (foes / your side), the format menu, a horde's five cards and target picks, a raid's four commands and a greyed-out RUN (and in the boss preset), raid trainers (the Trainers field dealt out and parsed back, 1 human + 3 AI with an owner-only faint replacement, 2 humans + 2 AI with their own bags and medicine, dropping out / joining back with undo and replay, everyone dropping out, the raid catch screen), a 6v6's six commands and eleven targets, Ball buttons and a caught result, a horde ball's target screen, the Bag field, Dex caught / Catching Charm and the critical note, the Catch EXP field, the Passives field and `Passive:` lines, boss health bars (bar count, BOSS card, the shield-break note), a learn-move prompt that won't forget an HM, a triple's SHIFT, Terastallization (the FIGHT toggle in Gen 9, the Tera field on / off, one a trainer in a double through the target screen, the TERA badge), the arena background following the weather, shiny (`Shiny: Yes` round trip, the card's ★ and shiny back / front sprite, plain cards without, the party screen's shiny icons, a switch swapping the shiny state, a caught shiny marked ★ in the result, the `shiny-gen3` preset), the Messages / Events / Replay tabs, format errors, event filter, autosave/restore, replay load, Open in Phaser (setup or running battle's config stored, page opened) |
 | `e2e/harness.spec.js` | Playwright (Chromium) | the same flows in a real browser: a battle to the end, sprites load (and `shiny-gen3`'s shiny sprites and party icons), forced miss, a sandstorm preset, doubles + undo, the action menu and Back, faint replacement, reload restore and `?fresh=1`, replay download and load, error banner |
 | `e2e/gallery.spec.js` | Playwright | the UI gallery opens on the state its URL names and rejects one it can't show; `@align`: every row of the cards and the three summary pages lines up within a canvas pixel, for every fixture team and Pokémon, both themes and both layouts (docs/SharedPartyUI.md#rows) |
 | `e2e/scenes.spec.js` | Playwright | the Phaser dev page: BattleScene boots with its background; `shiny-gen3` loads the shiny sprites and icons and its party screen shows the shiny icons ([screenshot](screenshots/party-shiny.png)); `?evolve=1,2` loads both sprites and a cancel reports `didEvolve: false`; a wild single played to a win by keyboard (`battle-complete` and the status line), BAG → Great Ball catches (the bag's balls preloaded), RUN escapes, a trainer double with a target pick played to the end, the touch pad (`?touch=1`, hidden on a desktop pointer) opens FIGHT with A, backs out with B and reaches BAG, the launcher's preset/seed restart, the Music/SFX sliders change a running scene's volume and survive a reload, the FOV slider re-lays a running 6v6 out at once, the ability bar slides in tagged PASSIVE (`passives-gen3`), the harness's Open in Phaser starts the same battle and seed |

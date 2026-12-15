@@ -32,7 +32,7 @@ import { commandItems, commandPrompt, bagItems, errorText, learnMovePrompt, conf
   BACK_LABEL } from './battle/labels.js';
 
 /** Default scene key; consumers may register the class under another key. */
-export const SCENE_KEY = 'BattleScenePR';
+export const SCENE_KEY = 'BattleScene';
 
 /** Returned by a screen when the player backs out of it. */
 const BACK = Symbol('back');
@@ -50,15 +50,16 @@ const PARTY_PROMPTS = {
  *
  * Launch data (see docs/Scene.md):
  * ```js
- * scene.scene.start('BattleScenePR', {
+ * scene.scene.start('BattleScene', {
  *   battle: config,                     // a BattleConfig, or a driver {start, submit, getState}
  *   assets: { basePath: '/', background: 'field' },
  *   theme: 'light',                     // a theme key, a theme object, or omitted (per generation)
- *   speed: 1,                           // animation and text speed multiplier
+ *   speed: 1,                           // animation and text speed multiplier (setSpeed changes it mid-battle)
  *   textDelay: 900,                     // ms a battle message stays before moving on (null = wait for a key)
  *   music: { battle: 'battle-trainer', won: 'battle-trainer-won' } | false,
  *   volume: { music: 0.6, sfx: 1 },     // omitted: the game registry's `volume`, live (setVolume)
  *   formatText: (text) => text,         // applied to every message and the trainer's name (the game's placeholders)
+ *   playerName: null,                   // a name to lead the player's ball tray (the replay viewer's); null = none
  *   onComplete: (result) => {},         // also emitted as game.events 'battle-complete'
  * });
  * ```
@@ -99,6 +100,8 @@ export default class BattleScene extends Phaser.Scene {
     this._battleType = state.type;
     /** The enemy trainer's name over their info boxes (trainer battles; the engine's own fallback otherwise). */
     this._enemyName = state.type === 'trainer' ? this._format(state.sides?.[1]?.name ?? 'TRAINER') : null;
+    /** Launch data `playerName`: shown before the player's balls, as the trainer's is before theirs (off by default). */
+    this._playerName = data.playerName ? this._format(String(data.playerName)) : null;
     /** The replayed battle; seeded with what the battle starts with (parties, set weather, conditions). */
     this.view = seedView(createView(), state);
   }
@@ -112,6 +115,9 @@ export default class BattleScene extends Phaser.Scene {
   }
 
   create() {
+    // A restart keeps the clock's and tweens' scale: setSpeed's change belongs to the battle it was made in.
+    this.time.timeScale = 1;
+    this.tweens.timeScale = 1;
     /** The logical screen for the FOV on this canvas; it keeps its size if the canvas is resized (setFov redoes it). */
     this.screen = screenSize(this.scale.width, this.scale.height, this.fov);
     this._fit();
@@ -181,9 +187,27 @@ export default class BattleScene extends Phaser.Scene {
     }
   }
 
-  /** Play a batch of events: each one's steps against the view, then the view moves on. */
+  /**
+   * Play a batch of events: each one's steps against the view, then the view moves on. A run of wild send-outs
+   * (a horde's five, a wild double's two) slides in together rather than one after another.
+   */
   async _play(events = []) {
-    for (const e of events) {
+    for (let i = 0; i < events.length; i++) {
+      const e = events[i];
+      let n = 0;
+      while (this._isWildSendOut(events[i + n])) n++;
+      if (n > 1) {
+        const steps = events.slice(i, i + n).flatMap((ev) => {
+          const evSteps = stepsForEvent(ev, this.view);
+          applyEvent(this.view, ev);
+          return evSteps;
+        });
+        await this._sendOutTogether(steps);
+        this._applyFov();
+        this._syncIndicators();
+        i += n - 1;
+        continue;
+      }
       const steps = stepsForEvent(e, this.view);
       applyEvent(this.view, e);
       for (const step of steps) {
@@ -192,6 +216,25 @@ export default class BattleScene extends Phaser.Scene {
       }
       this._syncIndicators();
     }
+  }
+
+  /** A wild Pokémon coming onto the field (it slides in; there is no trainer or ball). */
+  _isWildSendOut(e) {
+    return e?.type === 'switch:in' && e.side === 1 && this.view.battleType === 'wild';
+  }
+
+  /** Several `sendOut` steps at once: their boxes take their places, then the Pokémon come in side by side. */
+  async _sendOutTogether(steps) {
+    const field = this.field;
+    const battlers = steps.filter(st => st.kind === 'sendOut')
+      .map(st => [st, this.view.battlers[st.battlerIndex]]).filter(([, b]) => b);
+    for (const [, b] of battlers) this.infos[b.battlerIndex]?.setBattler(b);
+    await this._reflowInfos(battlers.map(([, b]) => b.battlerIndex));
+    await Promise.all(battlers.map(async ([st, b]) => {
+      await field.sendOut(b, { ball: st.ball });
+      field.substitute(b.battlerIndex, false);
+      await this.infos[b.battlerIndex]?.show();
+    }));
   }
 
   /**
@@ -336,7 +379,11 @@ export default class BattleScene extends Phaser.Scene {
         return undefined;
       case 'stat':
         this._sound(step.sound);
-        return field.flash(step.battlerIndex, step.up ? 0x6890f0 : 0xf06850);
+        return field.statChange(step.battlerIndex, step.up);
+      case 'tera':
+        await field.terastallize(step.battlerIndex, step.teraType);
+        info?.refresh(v.battlers[step.battlerIndex]);
+        return undefined;
       case 'ability': return this.abilityBars?.[step.side]?.show(step);
       case 'refresh':
       case 'boss':
@@ -383,11 +430,12 @@ export default class BattleScene extends Phaser.Scene {
    * compacted spot (`compactInfos`), so a fainted teammate leaves no gap. A recall doesn't reflow: its replacement
    * takes the same spot.
    *
-   * @param {number|null} [showing] a battlerIndex whose box is about to be shown
+   * @param {number|number[]|null} [showing] the battlerIndex (or several) whose box is about to be shown
    */
   _reflowInfos(showing = null) {
+    const show = new Set([].concat(showing ?? []));
     const active = Object.entries(this.infos)
-      .filter(([bi, box]) => box.visible || Number(bi) === showing).map(([bi]) => Number(bi));
+      .filter(([bi, box]) => box.visible || show.has(Number(bi))).map(([bi]) => Number(bi));
     const spots = compactInfos(this.layout, active);
     return Promise.all(active.map(bi => this.infos[bi].moveTo(spots[bi])));
   }
@@ -409,11 +457,12 @@ export default class BattleScene extends Phaser.Scene {
       this.infos[bi] = new BattleInfo(this, spot, { theme: this.theme, speed: this.speed, generation: this.generation,
         tooltip: this.tooltip });
     }
-    // The ball trays: the player's always, the enemy's in a trainer battle (with the trainer's name).
+    // The ball trays: the player's always (with `playerName` when given), the enemy's in a trainer battle (with the
+    // trainer's name).
     for (const side of [0, 1]) {
       this.huds[side] = new SideHud(this, this.layout.huds[side], { theme: this.theme, tooltip: this.tooltip,
         speed: this.speed, showTray: side === 0 || this._battleType === 'trainer',
-        name: side === 1 ? this._enemyName : null });
+        name: side === 1 ? this._enemyName : this._playerName });
     }
     this._syncIndicators();
     for (const hud of Object.values(this.huds)) hud.slideIn();
@@ -456,6 +505,58 @@ export default class BattleScene extends Phaser.Scene {
     this.volume = resolveVolume(volume, this.volume);
     this._bgm?.setVolume(this.volume.music);
     return this;
+  }
+
+  /**
+   * Change the animation and text speed mid-battle. The widgets keep the launch `speed` they were built with; the
+   * scene's clock and tweens run at the ratio of the two, so a message typing out or a tween under way changes
+   * at once. The next launch starts from its own `speed`.
+   *
+   * @param {number} speed the multiplier, as launch data's `speed` (1 = normal)
+   */
+  setSpeed(speed) {
+    const next = Number(speed);
+    if (!(next > 0) || !Number.isFinite(next)) return this;
+    const scale = next / this.speed;
+    this.time.timeScale = scale;
+    this.tweens.timeScale = scale;
+    return this;
+  }
+
+  /**
+   * Pause or resume the battle where it is. A paused scene's clock, tweens and input stop (Phaser's scene pause), so
+   * a message typing out, an animation or a wait holds still and goes on from there on resume; the sound pauses
+   * with it. The scene keeps drawing. Starting the scene again unpauses it.
+   *
+   * @param {boolean} paused
+   */
+  setPaused(paused) {
+    if (!!paused === this.paused) return this;
+    if (paused) {
+      this.sys.pause();
+      this.sound.pauseAll();
+      // The sound manager is the game's: a battle stopped or restarted while paused gives the sound back.
+      this.events.once('shutdown', this._resumeSound, this);
+    } else {
+      this.sys.resume();
+      this._resumeSound();
+    }
+    return this;
+  }
+
+  _resumeSound() {
+    this.events.off('shutdown', this._resumeSound, this);
+    this.sound.resumeAll();
+  }
+
+  /** Whether `setPaused` has the battle paused. */
+  get paused() {
+    return !!this.sys?.isPaused?.();
+  }
+
+  /** The speed the battle runs at now: launch `speed`, or the last `setSpeed`. */
+  get currentSpeed() {
+    return this.speed * (this.time?.timeScale ?? 1);
   }
 
   _onVolume(_parent, value) {

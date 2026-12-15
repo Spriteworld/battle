@@ -1,4 +1,4 @@
-# Shared party UI (battle-pr ↔ character)
+# Shared party UI (battle ↔ character)
 
 The battle's party screen and character's pause-menu party screen are the same widgets, built from the UI kit
 (docs/UI.md) and exported from `@spriteworld/battle`. They follow the Window Theme option (light / dark) in both
@@ -65,7 +65,7 @@ in the pause menu. The pages follow the Emerald expansion's summary (INFO, SKILL
 The message box's hint follows the page (`SummaryScreen.hint`): `◄► PAGE   ▲▼ POKéMON   X BACK`, with `Z IV/EV` on
 STATS and `Z DETAILS` on MOVES, and `▲▼ MOVE   X BACK` while a move is picked.
 
-- **battle-pr**: `battlerToMonView(view, generation)` maps a `Battle.getState()` party entry. `Battler.view()`
+- **battle**: `battlerToMonView(view, generation)` maps a `Battle.getState()` party entry. `Battler.view()`
   now carries `stats`, `ivs`, `nature`, `ability`, `item`, `pokerus` (data's `pokerusState` of `spec.pokerus`;
   null in Gen 1), `otId` and `ball` (the stored Pokémon's `tid`, or `ot.tid`, and `ball`; null without), `evs`
   (`evSpec()`), `otName`, `metLevel` and `metLocation` (from the stored Pokémon; null without), and its moves carry
@@ -213,7 +213,7 @@ Screenshots (character `npm run shots:ui`, dark theme, UI scale 1):
 [STATS](../../character/docs/screenshots/ui/1920x1080/dark/scale-1/08-team-summary-stats.png) ·
 [INFO](../../character/docs/screenshots/ui/1920x1080/dark/scale-1/08-team-summary-info.png);
 the battle's: [battle-party](../../character/docs/screenshots/ui/1920x1080/dark/battle/04-battle-party.png).
-battle-pr's `shiny-gen3` preset: [party with shiny icons](screenshots/party-shiny.png) (shiny Treecko and Mudkip, a plain
+battle's `shiny-gen3` preset: [party with shiny icons](screenshots/party-shiny.png) (shiny Treecko and Mudkip, a plain
 Torchic; the pane's ★ on the highlighted Mudkip).
 The rest come from the UI gallery (`npm run shots`, `shots/party.shots.js`; the fixture teams are in
 `src/dev/gallery/fixtures.js`; each has a `-dark` twin; docs/Testing.md#screenshots).
@@ -258,4 +258,4 @@ All done (2026-12-04).
 4. `MonCard`, `MonDetailPane`, `SummaryScreen`, `PartyScreen` with fake-scene tests.
 5. `BattleScene` wiring, harness, exports; remove `PartyMenu`.
 6. character: adapter, `TeamScreen` on `PartyScreen`, route `team-detail`, mock, tests, build.
-7. Docs (UI.md, Scene.md, character MenuThemes.md) and screenshots (battle-pr e2e shots, character `shots:ui`).
+7. Docs (UI.md, Scene.md, character MenuThemes.md) and screenshots (battle e2e shots, character `shots:ui`).

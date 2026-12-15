@@ -5,8 +5,9 @@
  */
 
 import { statusBadge } from './infoBox.js';
+import { teraHex, teraTypeName } from './teraTypes.js';
 
-// ─── Pills: volatiles and stat stages ───────────────────────────────────────
+// ─── Pills: Tera, volatiles and stat stages ─────────────────────────────────
 
 /**
  * The volatile effects an info box shows, in display order: key → pill label, tone (a `theme.indicators.pill`
@@ -56,11 +57,26 @@ const STAGES = [
 
 /**
  * @typedef {object} Pill
- * @property {string} key volatile key, or `stage:<stat>`
+ * @property {string} key volatile key, `stage:<stat>` or `tera:<type>`
  * @property {string} label
  * @property {string} tone `theme.indicators.pill` key
  * @property {string} tooltip
+ * @property {number} [color] its own fill (0xRRGGBB), in place of the tone's (the Tera pill's type colour)
  */
+
+/**
+ * The Tera pill of a Terastallized battler: `TERA` filled with its Tera type's colour (PokeRogue's), or none.
+ *
+ * @param {string|null} [teraType]
+ * @returns {Pill|null}
+ */
+export function teraPill(teraType) {
+  if (!teraType) return null;
+  return {
+    key: `tera:${teraType}`, label: 'TERA', tone: 'neutral', color: teraHex(teraType),
+    tooltip: `Terastallized: ${teraTypeName(teraType)} type`,
+  };
+}
 
 /**
  * The stat-stage pills for a battler's stages (non-zero ones): `ATK+2` in the `up` tone, `SPE-1` in `down`. Gen 1
@@ -101,15 +117,16 @@ export function volatilePills(tags = []) {
 }
 
 /**
- * Every pill beside a battler's info box: volatile effects first, then stat stages.
+ * Every pill beside a battler's info box: Tera first (it lasts the battle), then volatile effects, then stat stages.
  *
- * @param {{tags?: string[], stages?: Record<string, number>}|null} battler
+ * @param {{teraType?: string|null, tags?: string[], stages?: Record<string, number>}|null} battler
  * @param {number} generation
  * @returns {Pill[]}
  */
 export function infoPills(battler, generation) {
   if (!battler) return [];
-  return [...volatilePills(battler.tags), ...stagePills(battler.stages, generation)];
+  const tera = teraPill(battler.teraType);
+  return [...(tera ? [tera] : []), ...volatilePills(battler.tags), ...stagePills(battler.stages, generation)];
 }
 
 // ─── Chips: weather and side conditions ─────────────────────────────────────
@@ -230,9 +247,9 @@ export function trayBalls(party = [], { own = false, size = 6 } = {}) {
   return out;
 }
 
-/** A tray ball's tooltip: name and level, HP on the player's side, then the status or FNT. */
+/** A tray ball's tooltip: name and level, HP on the player's side, then the status or FNT; `???` for an unseen enemy or an unrevealed member. */
 function ballTooltip(m, own) {
-  if (!own && !m.seen) return '???';
+  if (m.unrevealed || (!own && !m.seen)) return '???';
   const lines = [`${m.name} Lv${m.level}`];
   const state = m.caught ? 'CAUGHT' : m.fainted ? 'FNT' : statusBadge(m.status)?.label ?? null;
   if (own && !m.fainted && !m.caught) lines.push(`HP ${m.hp}/${m.maxHp}${state ? ` ${state}` : ''}`);
@@ -347,12 +364,15 @@ export function pillTextOn(fill) {
 }
 
 /**
- * A pill's fill from the theme: a side condition's own colour, else the tone's.
+ * A pill's fill: its own colour when it has one (the Tera pill), else from the theme: a side condition's own
+ * colour, else the tone's.
  *
  * @param {object} theme
  * @param {string} tone
+ * @param {number|null} [color] the pill's own fill
  */
-export function pillFill(theme, tone) {
+export function pillFill(theme, tone, color = null) {
+  if (color != null) return color;
   const ind = theme.indicators;
   return ind.screen[tone] ?? ind.pill[tone] ?? ind.pill.neutral;
 }

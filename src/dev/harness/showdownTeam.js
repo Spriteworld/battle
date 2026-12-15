@@ -1,4 +1,4 @@
-import { itemIdFromName, getBattleSpecies, getMoveDef, pokerusState } from '@spriteworld/data';
+import { itemIdFromName, getBattleSpecies, getMoveDef, pokerusState, Mechanics } from '@spriteworld/data';
 
 // ─── Showdown team text ─────────────────────────────────────────────────────
 // Pokémon Showdown's import/export format, one block per Pokémon, blocks separated by a
@@ -22,9 +22,9 @@ import { itemIdFromName, getBattleSpecies, getMoveDef, pokerusState } from '@spr
 // `Status: par` (slp, psn, tox, brn, frz or the full name) and `Boss: 3` (boss HP segments,
 // `spec.boss`; used in the boss and raid formats; `Boss: 3 (2 actions)` also sets actionsPerTurn) and `Passive: Intimidate`
 // (a PokeRogue passive, `spec.passive`; `Passive: None` turns the species' one off) and `Pokerus: Infected` (or `Cured`;
-// `spec.pokerus` as the stored `{strain, days}`). `===` team headers and Showdown
-// lines the engine has no use for (Tera Type, Dynamax Level, Gigantamax, Pokeball, Hidden
-// Power) are skipped.
+// `spec.pokerus` as the stored `{strain, days}`). `Tera Type: Fire` (or Stellar) sets `spec.teraType`, the type
+// it Terastallizes into where the `terastallization` battle feature is on. `===` team headers and Showdown
+// lines the engine has no use for (Dynamax Level, Gigantamax, Pokeball, Hidden Power) are skipped.
 
 const STAT_NAMES = { hp: 'hp', atk: 'attack', def: 'defense', spa: 'spAttack', spd: 'spDefense', spe: 'speed' };
 const STAT_LABELS = Object.fromEntries(Object.entries(STAT_NAMES).map(([label, key]) => [key, label]));
@@ -44,7 +44,7 @@ const STATUS_SHORT = { SLEEP: 'slp', POISONED: 'psn', TOXIC: 'tox', BURNED: 'brn
 /** `Pokerus:` values → the stored `{strain, days}` (a strain with no days left is cured). */
 const POKERUS = { infected: { strain: 1, days: 4 }, cured: { strain: 1, days: 0 }, none: null, no: null };
 
-const IGNORED_KEYS = new Set(['tera type', 'dynamax level', 'gigantamax', 'pokeball', 'hidden power']);
+const IGNORED_KEYS = new Set(['dynamax level', 'gigantamax', 'pokeball', 'hidden power']);
 const GENDERS = { M: 'MALE', F: 'FEMALE' };
 
 const titleCase = s => String(s).toLowerCase().replace(/[_\s]+/g, ' ').replace(/(^|[\s-])\S/g, c => c.toUpperCase());
@@ -131,6 +131,7 @@ function toSpec({ lineNo, header, lines }, gen) {
     else if (key === 'ivs') ivs = { ...fill(31), ...oneSpecial(parseStats(value, n), gen) };
     else if (key === 'hp') spec.hp = intOf(value, n);
     else if (key === 'boss') spec.boss = bossOf(value, n);
+    else if (key === 'tera type') spec.teraType = teraTypeOf(value, n);
     else if (key === 'pokerus' || key === 'pokérus') {
       const pk = POKERUS[value.toLowerCase()];
       if (pk === undefined) throw new Error(`Line ${n}: Pokérus is Infected, Cured or None, not "${value}"`);
@@ -149,6 +150,13 @@ function toSpec({ lineNo, header, lines }, gen) {
   spec.ivs = gen <= 2 ? mapStats(ivs, v => Math.floor(v / 2)) : ivs;
   spec.evs = gen <= 2 ? mapStats(evs, v => Math.min(65535, v * v)) : evs;
   return spec;
+}
+
+/** 'Fire' → 'FIRE'; 'Stellar' → 'STELLAR'. */
+function teraTypeOf(value, n) {
+  const type = value.toUpperCase();
+  if (!Mechanics.TERA_TYPES.includes(type)) throw new Error(`Line ${n}: unknown Tera type "${value}"`);
+  return type;
 }
 
 /** `3` → 3; `3 (2 actions)` → { segments: 3, actionsPerTurn: 2 }. */
@@ -235,6 +243,7 @@ export function formatTeam(specs, { generation = 3 } = {}) {
     const boss = typeof spec.boss === 'object' ? spec.boss?.segments : spec.boss;
     const actions = typeof spec.boss === 'object' ? spec.boss?.actionsPerTurn ?? 1 : 1;
     if (boss) lines.push(`Boss: ${boss}${actions !== 1 ? ` (${actions} actions)` : ''}`);
+    if (spec.teraType) lines.push(`Tera Type: ${titleCase(spec.teraType)}`);
     for (const m of spec.moves ?? []) {
       const name = typeof m === 'object' ? m.name ?? m.id : m;
       lines.push(`- ${titleCase(typeof name === 'number' ? getMoveDef(name, gen)?.name ?? String(name) : name)}`);

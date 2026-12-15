@@ -94,6 +94,7 @@ export const EVENT_STEPS = {
   'stat:set': e => [{ kind: 'stat', battlerIndex: e.battlerIndex, up: true, sound: SOUNDS.statUp }],
   'stat:reset': NO_STEPS,
   'types:change': e => [{ kind: 'refresh', battlerIndex: e.battlerIndex }],
+  'tera:activate': e => [{ kind: 'tera', battlerIndex: e.battlerIndex, teraType: e.teraType }],
   'form:change': e => [{ kind: 'sprite', battlerIndex: e.battlerIndex }],
   transform: e => [{ kind: 'sprite', battlerIndex: e.battlerIndex }],
   'ability:change': NO_STEPS,

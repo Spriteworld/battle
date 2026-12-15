@@ -1,4 +1,4 @@
-# Porting reference: PokeRogue → battle-pr / data
+# Porting reference: PokeRogue → battle / data
 
 > Each milestone appends its rows. Last updated: M11.
 

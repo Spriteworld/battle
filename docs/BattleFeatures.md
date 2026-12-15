@@ -36,6 +36,7 @@ battleFeatures: { physicalSpecialSplit: true, typeChart: 'modern' },
 | `typeChart` | `'gen1'` / `'gen2'` / `'modern'` | `'gen1'` Gen 1, `'gen2'` Gen 2–5, `'modern'` Gen 6+ | The type chart, named after the generation that introduced it. `'gen1'`: pokered's chart (no Steel / Dark; Bug and Poison ×2 on each other, Ice neutral on Fire). `'gen2'`: the Gen 2–5 chart (pokecrystal / pokeemerald tables in Gen 1–3). `'modern'`: the Gen 6 chart (Fairy; Steel no longer resists Ghost / Dark), and species and moves take their Gen 6 Fairy typing (Clefairy, Charm). With `'gen1'` / `'gen2'` Fairy species and moves take their Gen 5 typing; ones new in Gen 6 (Sylveon, Moonblast) become Normal. Ghost on Psychic is `faithfulBugsGen1` in every chart (`B_UPDATED_TYPE_MATCHUPS`) |
 | `abilities` | `true` / `false` | Gen 3+ | Pokémon have abilities. In Gen 1–2 they take their Gen 3 abilities |
 | `heldItems` | `true` / `false` | Gen 2+ | Held items work in battle; `false` keeps them in the party. Gen 1 uses the Gen 2 item table and timings |
+| `terastallization` | `true` / `false` | Gen 9+ | Terastallization (Showdown's rules): once a battle per trainer, a Pokémon can Terastallize into its Tera type as it chooses a move (request `canTerastallize`, command `terastallize`; [Integration.md](Integration.md#requests)). Its types become the Tera type for the rest of the battle, through switching; Stellar keeps them. STAB (data `mechanics/tera.js`): ×1.5 for the Tera type and its old types, ×2 when the Tera type is one of them, Adaptability ×2 / ×2.25 on the Tera type only; Stellar boosts each type's first move ×2 (its own types) or ×4915/4096 (others), no Adaptability. Its moves of its types under 60 power hit with 60 (not raised priority, multi-hit or worked-out power). Its type can't change (Conversion, Camouflage, Conversion 2 fail; Color Change does nothing). The AI Terastallizes a trainer's ace (the last of its party) or its last Pokémon standing. Not yet: Tera Blast (the move data stops at Gen 8) |
 | `retargetFaintedTargets` | `true` / `false` | `true` | A one-target move whose target fainted earlier in the turn: `true` hits another foe (every main-series game), `false` fails with "But there was no target…" |
 | `criticalCapture` | `true` / `false` | Gen 5+ | Critical captures (replaces `options.extras.criticalCapture`). Gen 1/2 catch with one roll, so with it on they borrow the Gen 3 shape: the gen's catch rate (Gen 2: the final rate) is the odds for the critical roll and the one shake check |
 | `catchExp` | `true` / `false` | Gen 6+ | EXP for catching a Pokémon (`B_EXP_CATCH`): after "Gotcha!" the Pokémon that faced it get its EXP as for a knock-out (CapturePhase queues ExpPhase; a horde catch too), and a level-up from it still lists `pendingEvolutions` (outcome `caught`). Not with `options.exp: false`, and not for a raid catch (the boss's knock-out already gave EXP) |
@@ -92,7 +93,7 @@ pokecrystal's item timings.
   two bug flags (Leech Seed, Ditto) itself. `retargetFaintedTargets` is read by `resolveTargets`, `abilityGen` by `lightningRodTarget` and by data's `AbAttr.appliesIn` (every ability attr with `since` / `until`); `damageKind` (Counter /
   Mirror Coat) follows `physicalSpecialSplit`.
 - Tests: data `src/mechanics/features.test.js`, `src/mechanics/featureRules.test.js` (every `useModern*` and bug
-  flag both ways) and the feature block of `calcDamage.gen.test.js`; battle-pr
+  flag both ways) and the feature block of `calcDamage.gen.test.js`; battle
   `src/engine/features.test.js`.
 - `getMoveDef` and `getBattleSpecies` cache per generation and the features that change their result
   (`physicalSpecialSplit`, `typeChart`).
@@ -100,10 +101,10 @@ pokecrystal's item timings.
 ## Character
 
 `gameDef.battleFeatures` (default `{}`) is passed as `features` when
-character starts a battle-pr battle (the integration milestone): `battleFeatures(def)` in `src/data/gameDef.js` builds
+character starts a battle (the integration milestone): `battleFeatures(def)` in `src/data/gameDef.js` builds
 it. `worlds/kanto` and `worlds/roguelike` list every feature with a comment; character's `gameDef.test.js` checks the
 list stays complete. `catchExp` replaced the old `catchingGivesExp` gameDef field (older saves are migrated by
-`setGameDef`) and drives EXP on catch (the "EXP on catch" new-game option sets it). For `expShare: 'key-item'` / `'toggle'`, character will pass the player's on/off switch as `player.expShare` (a game flag the Exp. Share key item or the options menu flips); the key item itself goes in `worlds/<world>/items.js`. The game has run battle-pr since 2026-12-03, so the features apply in game; it does not pass
+`setGameDef`) and drives EXP on catch (the "EXP on catch" new-game option sets it). For `expShare: 'key-item'` / `'toggle'`, character will pass the player's on/off switch as `player.expShare` (a game flag the Exp. Share key item or the options menu flips); the key item itself goes in `worlds/<world>/items.js`. The game has run battle since 2026-12-03, so the features apply in game; it does not pass
 `player.expShare` yet, so the `key-item` / `toggle` modes behave as if the switch is on.
 
 ## Cartridge bugs

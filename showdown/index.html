@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Showdown replay</title>
+<style>
+  @font-face { font-family: 'Gen3'; src: url('../font/gen3.woff2') format('woff2'); }
+  html, body { margin: 0; height: 100%; background: #101010; color: #ddd; font: 13px system-ui, sans-serif; }
+  body { display: flex; flex-direction: column; }
+  #launcher { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 6px 10px; background: #1c1c24;
+    border-bottom: 1px solid #333; }
+  #launcher label { display: flex; gap: 4px; align-items: center; }
+  #launcher select, #launcher input, #launcher button { font: inherit; background: #2a2a34; color: #eee;
+    border: 1px solid #444; border-radius: 3px; padding: 2px 6px; }
+  #launcher input[type=range] { width: 6em; padding: 0; accent-color: #8ab4f8; }
+  #launcher form { display: flex; gap: 4px; flex: 1 1 26em; min-width: 18em; margin: 0; }
+  #launcher #url { flex: 1; min-width: 0; }
+  #launcher button { cursor: pointer; }
+  #launcher #pause { min-width: 6.5em; }
+  #launcher #pause[aria-pressed=true] { background: #8ab4f8; color: #101010; border-color: #8ab4f8; }
+  #launcher .spacer { flex: 1; }
+  #launcher a { color: #8ab4f8; }
+  #launcher .status { color: #9a9; min-width: 12em; }
+  #launcher .status.error { color: #f88; }
+  #game-container { flex: 1 1 0; min-height: 0; overflow: hidden; }
+</style>
+</head>
+<body>
+  <div id="launcher" data-testid="showdown-launcher">
+    <form id="load" data-testid="showdown-load">
+      <input id="url" data-testid="showdown-url" type="text" spellcheck="false" autocomplete="off"
+        placeholder="https://psim.us/r/gen3ou-2729004018"
+        title="A Showdown replay's address (or its id). The page fetches the address with .log on the end.">
+      <button id="play" data-testid="showdown-play">Play</button>
+    </form>
+    <label title="Whose side is yours (shown from behind)">Side <select id="side" data-testid="showdown-side"></select></label>
+    <label>Theme <select id="theme" data-testid="showdown-theme"></select></label>
+    <label>Speed <select id="speed" data-testid="showdown-speed">
+      <option value="1">1×</option><option value="2">2×</option><option value="4">4×</option><option value="20">20×</option>
+    </select></label>
+    <button id="pause" type="button" data-testid="showdown-pause" aria-pressed="false"
+      title="Pause the replay where it is, or go on from there">⏸ Pause</button>
+    <label>Background <select id="background" data-testid="showdown-background"></select></label>
+    <label title="Music volume">Music <input id="music" type="range" min="0" max="100" step="5"></label>
+    <label title="Sound effect volume">SFX <input id="sfx" type="range" min="0" max="100" step="5"></label>
+    <span class="status" id="status" data-testid="showdown-status"></span>
+    <span class="spacer"></span>
+    <a href="../">Dev harness</a>
+  </div>
+  <div id="game-container"></div>
+  <script type="module" src="/src/dev/showdown/main.js"></script>
+</body>
+</html>

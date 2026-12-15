@@ -3,7 +3,7 @@ import path from 'path';
 import { ballIds } from '@spriteworld/data';
 import {
   pokemonSprite, pokemonIcon, ballSprite, typeIcon, categoryIcon, arenaTextures, trainerSpritePath,
-  TYPES, SOUND_FILES, MUSIC, BACKGROUNDS, TRAINER_SPRITE_DIR,
+  TYPES, SOUND_FILES, MUSIC, BACKGROUNDS, TRAINER_SPRITE_DIR, EFFECTS,
 } from './assets.js';
 import { PRESETS } from '../../dev/harness/presets.js';
 import { spriteFromSetup } from '../../dev/harness/HarnessApp.js';
@@ -63,6 +63,10 @@ run('public/ battle assets', () => {
       ...Object.values(SOUND_FILES).map(f => `se/${f}`),
       ...Object.values(MUSIC).flatMap(m => [m.battle, m.won]).map(k => `bgm/${k}.ogg`),
     ])).toEqual([]);
+  });
+
+  test('the PokeRogue effects (stat change, Terastallize) are there', () => {
+    expect(missing(Object.values(EFFECTS).flatMap(fx => [fx.path, ...(fx.atlas ? [fx.atlas] : [])]))).toEqual([]);
   });
 
   test('trainer battle sprites are there, including every harness preset\'s', () => {

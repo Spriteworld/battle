@@ -13,13 +13,12 @@ The character project (`../character`) runs its battles on it (`../character/src
 
 ## Hard rules
 
-- **Never read, import from, or reference `../battle/`.** This project replaces it from scratch.
 - **No TypeScript.** Plain ES modules plus JSDoc only.
 - **Pokémon data lives in `../data` (`@spriteworld/data`).** That covers species, moves, move/ability attrs, items, type charts and per-gen formulas. This repo holds runtime state and orchestration only.
 - **Every calculation takes a `generation` param** (data's `GEN_N` config object, default `GEN_3`). Always pass it explicitly from the engine.
 - **`src/engine/` never imports `phaser`.** `src/engine/noPhaser.test.js` enforces this.
 - **No `Math.random` in the engine.** Use the injected `BattleRng` streams, so the same seed and commands always give the same event log.
-- **data/ changes need not be backward-compatible, but character/ must keep working.** After changing data/, run character's `npm test`, plus `npm run build` (with battle-pr npm-linked it builds cleanly; it must stay that way). The data/ refactor roadmap is in `../data/docs/RefactorPlan.md`, and how its phases map onto the milestones is in `docs/ImplementationPlan.md`.
+- **data/ changes need not be backward-compatible, but character/ must keep working.** After changing data/, run character's `npm test`, plus `npm run build` (with battle npm-linked it builds cleanly; it must stay that way). The data/ refactor roadmap is in `../data/docs/RefactorPlan.md`, and how its phases map onto the milestones is in `docs/ImplementationPlan.md`.
 - **Read move data via `getMoveDef(id, generation)` only.** Move fields live on data's Move classes (latest-gen base + per-gen overrides in `moves/gen_N.js`).
 - Major architectural changes ship with doc updates in `docs/`.
 
@@ -29,7 +28,7 @@ The character project (`../character`) runs its battles on it (`../character/src
 npm run dev       # Dev harness at http://localhost:8087
 npm run build     # Browser build of the harness → dist/ (Phaser bundled, assets copied, relative base)
 npm run preview   # Serve dist/ at http://localhost:8088
-npm run build:lib # Vite lib mode → dist-lib/{index,engine,scenes}.js (ES; phaser + pokemon-data external)
+npm run build:lib # Vite lib mode → dist-lib/{index,engine,scenes}.js (ES; phaser + @spriteworld/data external)
 npx jest          # Run tests
 npm run test:e2e  # Playwright browser tests (e2e/), Vite on port 8089; E2E_PREVIEW=1 tests the dist/ build
 npm run shots     # Party/summary screenshots from the UI gallery → docs/screenshots (light + dark; --grep @summary)
@@ -48,7 +47,7 @@ npm run docs:check # Fail if those pages are stale or a move / ability row is in
 | `src/engine/testing/` | BattleHarness (GameManager-style API), fuzz, TEST_RULESET, golden battle tests, `genDocs/` (builds and checks docs/gen*/) |
 | `src/scenes/` | BattleScene, EvolutionScene (+ pure helpers in `evolution/`); `battle/` (layout, viewState, eventSteps, commandFlow, labels, assets, widgets), `ui/` (themes, Window, Menu, MessageBox, text, screen, cursor), `party/` (the party screen shared with character: PartyScreen, SummaryScreen, MonCard, MonDetailPane, monView; docs/SharedPartyUI.md), `input/`, `audio/` (volume). See docs/Scene.md and docs/UI.md. `assets/envBase.js` is the only file reading `import.meta.env` (Jest maps it to `__mocks__/envBase.js`) |
 | `src/scenes/testing/` | `fakeScene.testUtil.js`: fake Phaser scene systems (manual clock, keyboard, loader, sound) for widget and BattleScene tests; see docs/Testing.md |
-| `src/dev/` | Dev harness: `main.js` (Phaser page, index.html), `harness/` (battle test harness page, harness.html) and `gallery/` (UI gallery, gallery.html: the party UI from fixture Pokémon, plus the row-alignment measure); see docs/TestHarness.md |
+| `src/dev/` | Dev harness: `main.js` (Phaser page, index.html), `harness/` (battle test harness page, harness.html), `gallery/` (UI gallery, gallery.html: the party UI from fixture Pokémon, plus the row-alignment measure) and `showdown/` (Showdown replay page, showdown/index.html: fetches `<replay>.log` and plays it through BattleScene); see docs/TestHarness.md |
 | `e2e/` | Playwright browser tests (`playwright.config.js`); the `errors` fixture fails a test on any page error |
 | `shots/` | Screenshot specs (`*.shots.js`, `playwright.shots.config.js`, `npm run shots`); see docs/Testing.md#screenshots |
 | `public/` | Symlinks to the battle asset folders in `worlds/_base` (battlescene, pokemon, ui, font, items, characters, se → soundfx, bgm), at the paths character serves them. The build copies them into `dist/`; `scenes/battle/publicAssets.test.js` checks every file the scene loads is there |

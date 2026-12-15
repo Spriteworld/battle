@@ -38,6 +38,13 @@ describe('BattleFieldView', () => {
     expect(field.textureFor({ ...PIDGEY, species: 99 })).toBe('__MISSING');
   });
 
+  test('textureFor: the front sprite for a player Pokémon with no back sprite', () => {
+    const { field } = makeField({ textures: k => !k.startsWith('pokemon-back-') && k !== 'pokemon-front-shiny-1013' });
+    expect(field.textureFor({ ...PIKACHU, species: 1013 })).toBe('pokemon-front-1013');
+    expect(field.textureFor({ ...PIKACHU, species: 1013, shiny: true })).toBe('pokemon-front-1013');
+    expect(field.textureFor({ ...PIKACHU, shiny: true })).toBe('pokemon-front-shiny-25');
+  });
+
   test('feetOf: the bottom edge without a canvas, measured once per texture', () => {
     const { field } = makeField();
     expect(field.feetOf('pokemon-front-16')).toBe(1);
@@ -131,6 +138,44 @@ describe('BattleFieldView', () => {
     await field.lunge(3);
     await field.hit(3);
     await field.flash(3, 0);
+  });
+
+  test('statChange: PokeRogue\'s pattern with WebGL, a flash without', async () => {
+    const { field, play, scene, clock, displayList } = makeField();
+    await play(field.sendOut(PIKACHU));
+    const flashed = field.statChange(0, true);
+    expect(await clock.run({ until: () => field.sprites[0].tint === 0x6890f0 })).toBe(true);
+    await play(flashed);
+    expect(field.sprites[0].tint).toBeNull();
+    scene.game.renderer = { gl: {} };
+    await play(field.statChange(0, false));
+    expect(displayList.filter(o => o.constructor.name === 'TileSprite')).toEqual([expect.objectContaining({ destroyed: true, tilePositionY: -160 })]);
+    await field.statChange(3, true);
+  });
+
+  test('terastallize plays the animation, then marks the sprite and sparkles until no Tera Pokémon is left', async () => {
+    const { field, play, clock, scene } = makeField();
+    await play(field.sendOut(PIKACHU));
+    const done = field.terastallize(0, 'WATER');
+    await clock.run({ ms: 19 * 50 });
+    await done;
+    expect(field.sprites[0].getData('teraType')).toBe('WATER');
+    expect(field._sparkles).not.toBeNull();
+    await clock.run({ ms: 400 });
+    expect(scene.anims.exists('fx-tera-sparkle')).toBe(true);
+    // The next Pokémon out in that spot isn't Terastallized: the sparkles stop.
+    field.place({ ...PIKACHU, species: 26 });
+    expect(field.sprites[0].getData('teraType')).toBeNull();
+    await clock.run({ ms: 400 });
+    expect(field._sparkles).toBeNull();
+  });
+
+  test('place carries a Terastallized battler\'s look', () => {
+    const { field } = makeField();
+    field.place({ ...PIDGEY, teraType: 'FLYING' });
+    expect(field.sprites[1].getData('teraType')).toBe('FLYING');
+    field.destroy();
+    expect(field._sparkles).toBeNull();
   });
 
   test('substitute fades the sprite and back', () => {

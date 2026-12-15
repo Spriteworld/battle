@@ -5,7 +5,7 @@
 ## Installing in a consumer
 
 ```json
-"dependencies": { "@spriteworld/battle": "../battle-pr", "@spriteworld/data": "../data" }
+"dependencies": { "@spriteworld/battle": "../battle", "@spriteworld/data": "../data" }
 ```
 
 Phaser is a peer dependency. In the consumer's `vite.config.js`:
@@ -121,14 +121,14 @@ stats; IVs there are DVs (0–15) and the HP DV is derived. Abilities apply from
 
 ```js
 { kind: 'commands', turn, bag: [{ item, count, use, ppOne? }], ballTargets?: [battlerIndex], slots: [{
-  slot, battlerIndex, side, name, struggle, canRun, canShift?, trappedBy?, continuing?, switchOptions: [partyIndex],
+  slot, battlerIndex, side, name, struggle, canRun, canShift?, canTerastallize?, trappedBy?, continuing?, switchOptions: [partyIndex],
   moves: [{ moveIndex, id, name, type, pp, maxPp, target, disabled, reason,
     targets: [battlerIndex], targetPositions: [{ side, slot }] }],
 }] }
 ```
 
 A trapped battler gets `switchOptions: []` and/or `canRun: false`; when a trapping ability does it, `trappedBy: { battlerIndex, ability }` names the holder (show pokeemerald's "X prevents escape with SHADOW TAG!"; a refused run or switch throws that text). `disabled` is true when the move can't be chosen; `reason` says why (`pp`, `disabled`, `torment`, `taunt`,
-`imprison`, `encore`, `choice` (a Choice Band lock), or `null`). `canShift: true` marks a triple's edge slots, which may send `shift`. `struggle` is true when every move is disabled. `continuing: { moveIndex }` (Gen 1 partial trapping) means FIGHT continues the Wrap / Bind / Clamp / Fire Spin attack: any fight command is accepted and its `moveIndex` / `target` are ignored; switching and running are still offered. `targets` lists the choosable targets. Empty means no choice (self, spread, singles). `targetPositions[i]` is
+`imprison`, `encore`, `choice` (a Choice Band lock), or `null`). `canShift: true` marks a triple's edge slots, which may send `shift`. `canTerastallize` (the `terastallization` [battle feature](BattleFeatures.md), Gen 9) is the type the slot's Pokémon would Terastallize into (`'FIRE'`, `'STELLAR'` …: the spec's `teraType`, else its species' first type), while its trainer hasn't Terastallized one this battle; wild Pokémon never do. `struggle` is true when every move is disabled. `continuing: { moveIndex }` (Gen 1 partial trapping) means FIGHT continues the Wrap / Bind / Clamp / Fire Spin attack: any fight command is accepted and its `moveIndex` / `target` are ignored; switching and running are still offered. `targets` lists the choosable targets. Empty means no choice (self, spread, singles). `targetPositions[i]` is
 the side and slot of `targets[i]`, for drawing the target picker; the command still sends `target: targets[i]`. With `player.trainers`, only `human` slots are listed (AI slots get their commands when the response comes in), each
 entry carries `owner` (its trainer id), `switchOptions` lists that trainer's bench only, and with several trainers
 each entry has its trainer's own `bag` instead of the top-level `bag`. Respond with
@@ -136,7 +136,7 @@ each entry has its trainer's own `bag` instead of the top-level `bag`. Respond w
 
 | Command | Shape |
 |---|---|
-| fight | `{ type: 'fight', slot, moveIndex, target? }`; `moveIndex: -1` is Struggle, allowed only when `struggle` |
+| fight | `{ type: 'fight', slot, moveIndex, target?, terastallize? }`; `moveIndex: -1` is Struggle, allowed only when `struggle`. `terastallize: true` (only where `canTerastallize`, one slot per trainer): it Terastallizes after switches and items and before any move (`TerastallizePhase`, fastest first) |
 | switch | `{ type: 'switch', slot, partyIndex }` |
 | shift | `{ type: 'shift', slot }`: a triple's edge Pokémon swaps with the centre one (only where `canShift`; see [BattleTypes.md](BattleTypes.md)) |
 | run | `{ type: 'run' }` (wild only; covers every slot) |
@@ -272,8 +272,8 @@ this.scene.launch('EvolutionScene', {
 });
 ```
 
-- **Asset root:** `assets.basePath`, else `tilesetBaseUrl`, else the consumer's `VITE_ASSETS_URL` (battle-pr is compiled from
-  source by the consumer's Vite, so this is the consumer's value; a `dist-lib` build bakes in battle-pr's own env), else `/`.
+- **Asset root:** `assets.basePath`, else `tilesetBaseUrl`, else the consumer's `VITE_ASSETS_URL` (battle is compiled from
+  source by the consumer's Vite, so this is the consumer's value; a `dist-lib` build bakes in battle's own env), else `/`.
   A missing sprite falls back to `pokemon/front/0.png`.
 - **Flow:** "What? X is evolving!" (continues after 1.6 s or on confirm) → white silhouettes swap faster and faster with
   sparkles for 4.8 s → flash → "Congratulations! Your X evolved into Y!" → confirm → fade out. Cancelling gives
@@ -290,7 +290,7 @@ this.scene.launch('EvolutionScene', {
 ```js
 import { BattleScene, SCENE_KEY, VOLUME_KEY } from '@spriteworld/battle';
 // game config: scene: [Preload, ..., BattleScene, EvolutionScene]
-this.scene.start(SCENE_KEY, {          // 'BattleScenePR'
+this.scene.start(SCENE_KEY, {          // 'BattleScene'
   battle: config,                      // BattleConfig above
   assets: { basePath: '/', background: 'field' },
   theme: 'auto',                       // per generation; or a key / theme object / { extends, windowSkin }
