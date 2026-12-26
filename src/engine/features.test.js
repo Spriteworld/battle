@@ -2,6 +2,7 @@ import { Mechanics } from '@spriteworld/data';
 import Battle from './Battle.js';
 import BattleError from './core/BattleError.js';
 import BattleHarness, { mon } from './testing/BattleHarness.js';
+import { moveDetails } from '../scenes/battle/labels.js';
 
 /** Battle features (docs/BattleFeatures.md): single rules a world changes without changing the generation. */
 
@@ -51,6 +52,15 @@ describe('physicalSpecialSplit', () => {
     expect(plain.player().moves[0].def.category).toBe('PHYSICAL');
     expect(split.player().moves[0].def.category).toBe('SPECIAL');
     expect(hit(split)).toBeLessThan(hit(plain));
+  });
+
+  test('the fight menu shows the battle\'s category: the commands request carries it, not the generation\'s', () => {
+    const shown = h => moveDetails(h.battle.request.slots[0].moves[0], h.battle.generation).category;
+    expect(shown(single())).toBe('physical');
+    expect(shown(single({ physicalSpecialSplit: true }))).toBe('special');
+    const vine = f => single(f, { player: [mon('bulbasaur', 10, ['vine whip'])] });
+    expect(shown(vine())).toBe('special');
+    expect(shown(vine({ physicalSpecialSplit: true }))).toBe('physical');
   });
 
   test('Gen 2 with the split: Mirror Coat answers Shadow Ball (special by category, though Ghost is a physical type)', () => {

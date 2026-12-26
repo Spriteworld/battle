@@ -126,6 +126,8 @@ export default class PartyScreen extends Phaser.GameObjects.Container {
    * @param {number} [opts.index] the card to start on (default: the cursor's, else the first selectable)
    * @param {(index: number, value: string|null) => void} [opts.onPick]
    * @param {(a: number, b: number) => void} [opts.onSwap]
+   * @param {(index: number, a: number, b: number) => (boolean|void)} [opts.onSwapMoves] lets the summary's MOVES page
+   *   reorder a Pokémon's moves (its index in `party`, the two move slots; false refuses); SummaryScreen.open
    * @param {() => void} [opts.onClose]
    */
   open(party, opts = {}) {
@@ -325,6 +327,7 @@ export default class PartyScreen extends Phaser.GameObjects.Container {
     this.mode = 'summary';
     this._showList(false);
     this._summary.open(this._party, this._index, {
+      onSwapMoves: this._opts?.onSwapMoves ?? null,
       onClose: (index) => {
         this.mode = 'list';
         this._index = index;

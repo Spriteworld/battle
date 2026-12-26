@@ -162,7 +162,7 @@ export function buildCommandRequest(battle) {
       const reason = moveRestriction(battle, b, moveIndex);
       const targets = choosableTargets(battle.field, b, m.def.target);
       return {
-        moveIndex, id: m.id, name: m.name, type: m.def.type, pp: m.pp, maxPp: m.maxPp,
+        moveIndex, id: m.id, name: m.name, type: m.def.type, category: m.def.category ?? null, pp: m.pp, maxPp: m.maxPp,
         target: m.def.target, disabled: reason !== null, reason,
         targets, targetPositions: targets.map(positionOf),
       };

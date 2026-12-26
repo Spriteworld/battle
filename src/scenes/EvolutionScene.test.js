@@ -156,6 +156,36 @@ describe('EvolutionScene', () => {
     expect(onComplete).toHaveBeenCalledWith(true);
   });
 
+  test('skipAnimation reveals the new form on confirm, with no morph or music', () => {
+    const onComplete = jest.fn();
+    const { scene, press, played } = launch({ fromSpecies: 1, toSpecies: 2, fromName: 'BULBASAUR', toName: 'IVYSAUR', skipAnimation: true, onComplete });
+    expect(scene.text.text).toBe('What? BULBASAUR is evolving!');
+    press('Z');
+    expect(scene.state).toBe('reveal');
+    expect(played).toEqual([]);
+    expect(scene.toImage.visible).toBe(true);
+    expect(scene.text.text).toBe('Congratulations! Your BULBASAUR evolved into IVYSAUR!');
+    press('Z');
+    expect(onComplete).toHaveBeenCalledWith(true);
+  });
+
+  test('skipAnimation moves the cancel window to the intro; canCancel false still ignores it', () => {
+    const cancelled = jest.fn();
+    const a = launch({ fromSpecies: 1, toSpecies: 2, fromName: 'BULBASAUR', skipAnimation: true, onComplete: cancelled });
+    a.press('X');
+    expect(a.scene.text.text).toBe('Huh? BULBASAUR stopped evolving!');
+    a.press('Z');
+    expect(cancelled).toHaveBeenCalledWith(false);
+
+    const kept = jest.fn();
+    const b = launch({ fromSpecies: 1, toSpecies: 2, skipAnimation: true, canCancel: false, onComplete: kept });
+    b.press('X');
+    expect(b.scene.state).toBe('intro');
+    b.press('Z');
+    b.press('Z');
+    expect(kept).toHaveBeenCalledWith(true);
+  });
+
   test('a missing sprite falls back to the unknown placeholder texture', () => {
     const { scene } = launch({ fromSpecies: 1, toSpecies: 2 });
     expect(scene.fromImage.texture).toBe('pokemon-front-1');

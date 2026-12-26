@@ -19,7 +19,10 @@ import BattleError from './core/BattleError.js';
  *
  * The script answers player requests in order: each entry is a response (as `Battle.submit` takes it; a bare
  * command is wrapped as `{ commands: [command] }` for a commands request) or a function `(request, state) =>
- * response`. When the script runs out, `then` decides: `'player'` hands the rest to the player (the scene shows its
+ * response`. A fight command may name its move (`{ type: 'fight', move: 'TACKLE' }`, matched on the move's id or name)
+ * in place of `moveIndex`. A `{ say: text }` entry is a line of narration shown before the next answer (the scene
+ * plays it as a `message` event; a list is one message per entry): it answers nothing. When the script runs out,
+ * `then` decides: `'player'` hands the rest to the player (the scene shows its
  * menus), `'first'` keeps answering with the first usable move (or the first choice offered). A refused entry
  * throws: a script must be valid for the battle it drives.
  */
@@ -66,11 +69,17 @@ export default class ScriptedBattle {
     return this._pump(this.battle.submit(response));
   }
 
+  /** Reorder a party Pokémon's moves while the player chooses (Battle.swapMoves). */
+  swapMoves(partyIndex, a, b) {
+    return this.battle.swapMoves(partyIndex, a, b);
+  }
+
   /** Answer requests from the script until it runs out (or the battle ends); collect the events. */
   _pump(out) {
     const events = [...(out.events ?? [])];
     let request = out.request;
     while (request && request.kind !== 'end') {
+      events.push(...this._say());
       const response = this._next(request);
       if (response === undefined) break;
       const step = this.battle.submit(response);
@@ -81,15 +90,36 @@ export default class ScriptedBattle {
     return { events, request };
   }
 
+  /** Emit the script's leading `say` entries as message events; return them. */
+  _say() {
+    while (this.script[0]?.say !== undefined) {
+      for (const text of [this.script.shift().say].flat()) this.battle.log.emit('message', { key: 'scripted', text: String(text) });
+    }
+    return this.battle.log.drain();
+  }
+
   /** The next scripted response, or undefined to leave the request to the player. */
   _next(request) {
     if (this.script.length) {
       const entry = this.script.shift();
       const response = typeof entry === 'function' ? entry(request, this.battle.getState()) : entry;
-      return request.kind === 'commands' && response?.type ? { commands: [response] } : response;
+      if (request.kind !== 'commands') return response;
+      if (response?.type) return { commands: [moveByName(request, response)] };
+      return response?.commands ? { ...response, commands: response.commands.map(c => moveByName(request, c)) } : response;
     }
     return this.then === 'first' ? firstChoice(request) : undefined;
   }
+}
+
+/** A fight command that names its move (`move: 'TACKLE'`) with the move's index in its slot; others as they are. */
+function moveByName(request, command) {
+  if (command?.type !== 'fight' || command.moveIndex !== undefined || command.move === undefined) return command;
+  const slot = command.slot ?? 0;
+  const key = s => String(s).toLowerCase().replace(/[^a-z0-9]/g, '');
+  const move = request.slots.find(s => s.slot === slot)?.moves.find(m => [m.id, m.name].some(n => n && key(n) === key(command.move)));
+  if (!move) throw new BattleError(`ScriptedBattle: slot ${slot} has no move ${command.move}`);
+  const { move: _name, ...rest } = command;
+  return { ...rest, slot, moveIndex: move.moveIndex };
 }
 
 /**

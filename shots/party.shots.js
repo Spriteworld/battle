@@ -83,9 +83,15 @@ test('summary: the IV and EV views, and a picked move', { tag: '@summary' }, asy
   await gallery.handle('confirm');
   await gallery.handle('down');
   await gallery.shot('summary-moves-detail');
+  await gallery.handle('confirm');
+  await gallery.handle('down');
+  await gallery.shot('summary-moves-swap');
 });
 
 test('summary in character\'s 400×300 rect', { tag: ['@summary', '@character'] }, async ({ gallery, errors }) => {
   await gallery.open({ ui: 'summary', team: 'sizes', layout: 'character', mon: 1 });
   await gallery.shot('summary-character');
+  await gallery.show({ page: 'moves' });
+  await gallery.handle('confirm');
+  await gallery.shot('summary-character-moves');
 });

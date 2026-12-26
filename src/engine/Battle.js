@@ -20,6 +20,7 @@ import BattleEndPhase from './phases/BattleEndPhase.js';
 import RaidCatchPhase from './phases/RaidCatchPhase.js';
 import { raidRules } from './field/raid.js';
 import { withPositions } from './core/eventPositions.js';
+import { buildCommandRequest } from './phases/CommandPhase.js';
 
 /**
  * Headless battle. Synchronous and deterministic: the same config (seed included) and the
@@ -170,6 +171,7 @@ export default class Battle {
     battle.start();
     for (const response of commandLog) {
       if (response?.setController) battle.setController(response.setController.trainer, response.setController.controller);
+      else if (response?.swapMoves) battle.swapMoves(response.swapMoves.partyIndex, response.swapMoves.a, response.swapMoves.b);
       else battle.submit(response);
     }
     return battle;
@@ -240,6 +242,37 @@ export default class Battle {
     this.pending = null;
     if (out?.request) return this._suspend(phase, out.request);
     return this._run();
+  }
+
+  /**
+   * Swap two moves of a player-side party Pokémon (the summary's MOVES page), while the player chooses commands:
+   * see Battler.swapMoves. Takes no turn. The pending request's move lists are updated in place, so a menu already
+   * holding the request shows the new order; a fight command already set for the battler (a locked-in move)
+   * follows its move. Throws BattleError (and changes nothing) when the swap isn't allowed.
+   * @param {number} partyIndex
+   * @param {number} a
+   * @param {number} b
+   * @returns {{events:object[], request:object|null}}
+   */
+  swapMoves(partyIndex, a, b) {
+    if (this.pending?.request?.kind !== 'commands') throw new BattleError('Moves can only be reordered while choosing commands');
+    const mon = this.field.player.party[partyIndex];
+    if (!mon) throw new BattleError(`No Pokémon at party index ${partyIndex}`);
+    mon.swapMoves(a, b);
+    const set = mon.isActive() ? this.commands.get(mon.battlerIndex) : null;
+    if (set?.type === 'fight' && Number.isInteger(set.moveIndex) && set.moveIndex >= 0) {
+      set.moveIndex = set.moveIndex === a ? b : set.moveIndex === b ? a : set.moveIndex;
+    }
+    this.commandLog.push({ swapMoves: { partyIndex, a, b } });
+    const fresh = buildCommandRequest(this);
+    for (const slot of this.pending.request.slots) {
+      const now = fresh.slots.find(s => s.slot === slot.slot);
+      if (!now) continue;
+      slot.moves = now.moves;
+      slot.struggle = now.struggle;
+      if (now.continuing) slot.continuing = now.continuing;
+    }
+    return { events: this.log.drain(), request: this.request };
   }
 
   /**

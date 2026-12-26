@@ -1,3 +1,5 @@
+import { pokemonSprite } from '../battle/assets.js';
+
 /**
  * Pure helpers behind EvolutionScene: input normalisation, asset paths, the
  * silhouette swap timeline and the message text. No Phaser here, so all of it
@@ -13,8 +15,10 @@
  * @property {string} [fromName] display name (defaults to `#id`)
  * @property {string} [toName]
  * @property {boolean} [shiny=false]
- * @property {string|null} [gender] accepted for API compatibility; no gendered front sprites ship yet
+ * @property {string|null} [gender] a female with female art (femaleSprites.js) shows her own sprites
  * @property {boolean} [canCancel=true] whether the cancel button stops the evolution
+ * @property {boolean} [skipAnimation=false] no morph: after the intro (where cancel still works) the new
+ *   form is revealed at once
  * @property {{basePath?: string}} [assets] asset root; falls back to `tilesetBaseUrl`, then the
  *   `defaultBasePath` argument (the consumer's VITE_ASSETS_URL), then '/'
  * @property {string} [tilesetBaseUrl] legacy name for the asset root; '' means "use the default"
@@ -44,6 +48,7 @@ export function normalizeEvolutionData(data = {}, defaultBasePath = null) {
     shiny: Boolean(data.shiny),
     gender: data.gender ?? null,
     canCancel: data.canCancel ?? true,
+    skipAnimation: Boolean(data.skipAnimation),
     music: data.music ?? true,
     basePath: root.endsWith('/') ? root : `${root}/`,
     onComplete: typeof data.onComplete === 'function' ? data.onComplete : () => {},
@@ -51,18 +56,15 @@ export function normalizeEvolutionData(data = {}, defaultBasePath = null) {
 }
 
 /**
- * Texture key and URL of a front battle sprite.
+ * Texture key and URL of a front battle sprite (battle's `pokemonSprite`, so the keys match).
  *
  * @param {number} species national dex id (0 = unknown placeholder)
- * @param {{shiny?: boolean, basePath?: string}} [opts]
+ * @param {{shiny?: boolean, gender?: string|null, basePath?: string}} [opts]
  * @returns {{key: string, url: string}}
  */
-export function frontSprite(species, { shiny = false, basePath = '/' } = {}) {
-  const dir = shiny ? 'front/shiny' : 'front';
-  return {
-    key: `pokemon-front-${shiny ? 'shiny-' : ''}${species}`,
-    url: `${basePath}pokemon/${dir}/${species}.png`,
-  };
+export function frontSprite(species, { shiny = false, gender = null, basePath = '/' } = {}) {
+  const { key, path } = pokemonSprite(species, { shiny, gender });
+  return { key, url: `${basePath}${path}` };
 }
 
 // ─── Timeline ───────────────────────────────────────────────────────────────

@@ -14,7 +14,7 @@ the same code.
 | `src/scenes/battle/unitFrame.js` | The unit-frame drawing shared by `BattleInfo` and `MonCard`: `drawHpBar`, `drawExpBar`, `drawStatusBadge` (returns the badge with its `width`), `drawPokerusMark` (the PKRS pill or the cured face; `POKERUS_MARK`). |
 | `src/scenes/party/MonCard.js` | One party card: a unit frame (info window, name, gender, level, HP bar and numbers, status badge) with the Pokémon's icon, aimed at `ICON_ART_SCALE` (1.35×) its box (`cardLayout`'s `icon.art`; the 68×56 icons' clear margins absorb it) but drawn at a whole number of canvas pixels per icon pixel (`iconScale`: the nearest to that size that fits the card's height, at least 1; the card reads the camera zoom times its containers' scale), so the pixel art stays even (2× in the battle at 1920×1080, 1× in character's pause menu), and its shiny icon (`pokemon/icons/shiny/<id>.png`) plus a ★ in the card's top-left corner when `shiny`. No Pokérus mark (only the summary shows it). |
 | `src/scenes/party/MonDetailPane.js` | The detail pane: name, gender (★ when shiny), level, types, item, HP, stats (value, nature ▲▼, IV bar), moves with PP, ability and nature. |
-| `src/scenes/party/SummaryScreen.js` | The summary: INFO / STATS / MOVES pages for one Pokémon, as the Emerald expansion and PokeRogue lay them out; ◄► change page, ▲▼ change Pokémon, confirm cycles STATS' IV / EV views or picks a move for its description. |
+| `src/scenes/party/SummaryScreen.js` | The summary: INFO / STATS / MOVES pages for one Pokémon, as the Emerald expansion and PokeRogue lay them out; ◄► change page, ▲▼ change Pokémon, confirm cycles STATS' IV / EV views or picks a move for its description (and, with `onSwapMoves`, swaps two moves). |
 | `src/scenes/party/PartyScreen.js` | The party screen: the six cards in a column, the detail pane, the prompt, the action sub-menu (SHIFT / SUMMARY / CANCEL in battle, SWITCH / SUMMARY / CANCEL in the pause menu), swapping and the summary. |
 | `src/scenes/party/textureLoader.js` | `ensureTexture(scene, {key, path}, done)`: a texture now or after a lazy load (party icons and front sprites that the scene has not loaded). |
 
@@ -37,6 +37,7 @@ Plain data; both projects build it. Missing optional fields hide their row.
   moves: [{ name: 'POUND', type: 'NORMAL', category: 'physical', power: 40, accuracy: 100, pp: 35, maxPp: 35,
     description: 'Pounds the foe with forelegs or tail.' }],   // description: shown when the move is picked
   selectable: true,                              // battle only: false dims the card (fainted / in battle)
+  note: null,                                    // a word in place of the HP row ('ABLE' / 'NOT ABLE': the bag's TM check)
   pokerus: 'infected' | 'cured' | null,
   speciesName: 'TREECKO',                        // optional: the summary's SPECIES row
   otId: '00042', otName: 'RED',                  // optional: the INFO page's OT/ line (otIdText)
@@ -58,12 +59,19 @@ in the pause menu. The pages follow the Emerald expansion's summary (INFO, SKILL
   the level cap, with 0) and the EXP bar. Confirm cycles the view, named at the top right: STATS → IVs → EVs (the
   expansion's `P_SUMMARY_SCREEN_IV_EV_INFO`). The IV and EV views show the number and a bar against `ivMax` /
   `evMax`; a maxed one is gold.
-- **MOVES**: per move, type, name and PP (coloured by `ppColor`), then category, POWER and ACC. Confirm picks the
-  first move (as PokeRogue's move cursor does): ▲ / ▼ move the pick, the message box shows its description instead
-  of the hint, cancel puts it down. ◄ / ► do nothing while a move is picked.
+- **MOVES**: a line per move, as FRLG's summary lists them: type, name and PP (coloured by `ppColor`). Confirm
+  picks the first move (as PokeRogue's move cursor does): ▲ / ▼ move the pick, cancel puts it down. ◄ / ► do nothing
+  while a move is picked. Under the list the picked move shows its category, POWER and ACC, then its description;
+  the message box keeps the keys.
+  When the host passes `onSwapMoves`, confirm on the picked move takes it up (a frame in the tabs' accent stays round
+  it, and `Swap with which move?` shows where the description was), ▲ / ▼ move the pick and confirm swaps the two: the summary calls
+  `onSwapMoves(index, a, b)` (the Pokémon's index in the party, the two move slots counting the moves it knows) and
+  swaps the view's moves unless it returns `false`. Cancel puts a taken-up move back. Battle input has no SELECT
+  button, so this is how moves are reordered both in battle and in the pause menu.
 
 The message box's hint follows the page (`SummaryScreen.hint`): `◄► PAGE   ▲▼ POKéMON   X BACK`, with `Z IV/EV` on
-STATS and `Z DETAILS` on MOVES, and `▲▼ MOVE   X BACK` while a move is picked.
+STATS and `Z DETAILS` on MOVES, and `▲▼ MOVE   X BACK` while a move is picked (`▲▼ MOVE   Z SWAP   X BACK` with
+`onSwapMoves`, `▲▼ MOVE   Z SWAP   X CANCEL` while one is taken up).
 
 - **battle**: `battlerToMonView(view, generation)` maps a `Battle.getState()` party entry. `Battler.view()`
   now carries `stats`, `ivs`, `nature`, `ability`, `item`, `pokerus` (data's `pokerusState` of `spec.pokerus`;
@@ -160,6 +168,7 @@ handler); character's pause menu calls `handle` from its own `InputManager` (key
 | `index` | The card the cursor starts on (default: the first selectable one). |
 | `onPick(index, value)` | A menu item (or a confirm with `menu: null`) was chosen. |
 | `onSwap(a, b)` | A swap was chosen; the host reorders and calls `setParty(party, index)`. |
+| `onSwapMoves(index, a, b)` | Passed to the summary (`SummaryScreen.open`): the MOVES page reorders moves; `false` refuses. |
 | `onClose()` | Cancel on the cards. |
 
 `select(party, opts)` wraps `open` for the battle: a Promise of `{index, value}` or `null`.
@@ -168,12 +177,15 @@ handler); character's pause menu calls `handle` from its own `InputManager` (key
 
 `BattleScene._showScreen` case `party`: the switch and replace modes open with SHIFT / SUMMARY / CANCEL; SHIFT
 answers the flow with the party index (an unselectable Pokémon is still explained by `_explain`). The item mode
-(`Use on which POKéMON?`) picks on confirm. The summary reads the same party (`battlerToMonView`).
+(`Use on which POKéMON?`) picks on confirm. The summary reads the same party (`battlerToMonView`). While the
+player chooses commands, the summary can reorder moves: `onSwapMoves` calls the driver's `swapMoves(partyIndex, a,
+b)` (`Battle.swapMoves`; a `BattleError` refuses the swap) and the flow's party views take the new order, so FIGHT
+lists it.
 
 ## Character wiring
 
 `TeamScreen` builds a `PartyScreen` (menu SWITCH / SUMMARY / CANCEL, swap on SWITCH →
-`store.commit('party/SWAP')`) inside the pause menu's sub panel (a 392×292 rect, `shade: false`, scaled by
+`store.commit('party/SWAP')`; the summary's move swaps → `store.commit('party/SWAP_MOVES', {pid, a, b})`) inside the pause menu's sub panel (a 392×292 rect, `shade: false`, scaled by
 `KIT_SCALE`), and `TeamDetail` is gone: the pause menu's `team-detail` route opens the party screen with the cursor
 Pokémon's summary showing. `PauseMenu` sends every key on the `team` route to `TeamScreen.handle`, which returns
 false when cancel on the cards asks to leave. There is no `InputController` there, so the sub-menu is driven by
@@ -233,10 +245,12 @@ the summary's [INFO](screenshots/summary-info-page.png) · [STATS](screenshots/s
 [MOVES](screenshots/summary-moves-page.png) pages ([dark](screenshots/summary-info-page-dark.png),
 [dark](screenshots/summary-stats-page-dark.png), [dark](screenshots/summary-moves-page-dark.png)), STATS'
 [IV](screenshots/summary-stats-iv.png) · [EV](screenshots/summary-stats-ev.png) views and a
-[picked move](screenshots/summary-moves-detail.png) ([dark](screenshots/summary-stats-iv-dark.png),
-[dark](screenshots/summary-stats-ev-dark.png), [dark](screenshots/summary-moves-detail-dark.png)). In character's
-400×300 party rect: [list](screenshots/party-character.png) · [summary](screenshots/summary-character.png)
-([dark](screenshots/party-character-dark.png), [dark](screenshots/summary-character-dark.png)).
+[picked move](screenshots/summary-moves-detail.png) and one [taken up to swap](screenshots/summary-moves-swap.png)
+([dark](screenshots/summary-stats-iv-dark.png), [dark](screenshots/summary-stats-ev-dark.png),
+[dark](screenshots/summary-moves-detail-dark.png), [dark](screenshots/summary-moves-swap-dark.png)). In character's
+400×300 party rect: [list](screenshots/party-character.png) · [summary](screenshots/summary-character.png) ·
+[a picked move](screenshots/summary-character-moves.png) ([dark](screenshots/party-character-dark.png),
+[dark](screenshots/summary-character-dark.png), [dark](screenshots/summary-character-moves-dark.png)).
 A preview of the cards with front battle sprites in place of the icons (the test swaps the textures; the game still
 uses icons): [sprite fits the card](screenshots/party-front-sprites.png) ([dark](screenshots/party-front-sprites-dark.png)),
 [1.25× the card height](screenshots/party-front-sprites-big.png) ([dark](screenshots/party-front-sprites-big-dark.png)).

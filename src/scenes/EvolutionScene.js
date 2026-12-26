@@ -27,7 +27,9 @@ const FONT = 'Gen3';
  *
  * Flow: "What? X is evolving!" → white silhouettes swap faster and faster with sparkles
  * (music `bgm/evolution.ogg`) → flash → "Congratulations! …". With `canCancel`, the cancel
- * button during the morph gives "Huh? X stopped evolving!". `onComplete(didEvolve)` runs once,
+ * button during the morph gives "Huh? X stopped evolving!". With `skipAnimation` there is no morph:
+ * confirm (or the intro timer) reveals the new form at once, and cancel works during the intro
+ * instead. `onComplete(didEvolve)` runs once,
  * after the fade-out, and `game.events` emits `evolution-complete` with `{ didEvolve, fromSpecies, toSpecies }`.
  * The scene only presents; the caller applies the species change.
  *
@@ -52,10 +54,10 @@ export default class EvolutionScene extends Phaser.Scene {
   }
 
   preload() {
-    const { basePath, shiny, fromSpecies, toSpecies } = this.opts;
+    const { basePath, shiny, gender, fromSpecies, toSpecies } = this.opts;
     this.sprites = {
-      from: frontSprite(fromSpecies, { shiny, basePath }),
-      to: frontSprite(toSpecies, { shiny, basePath }),
+      from: frontSprite(fromSpecies, { shiny, gender, basePath }),
+      to: frontSprite(toSpecies, { shiny, gender, basePath }),
       unknown: frontSprite(UNKNOWN_SPECIES, { basePath }),
     };
     for (const { key, url } of Object.values(this.sprites)) {
@@ -116,6 +118,7 @@ export default class EvolutionScene extends Phaser.Scene {
   beginMorph() {
     if (this.state !== 'intro') return;
     this.introTimer?.remove();
+    if (this.opts.skipAnimation) { this.reveal(); return; }
     this.state = 'morph';
     this.elapsed = 0;
     this.say('', false);
@@ -190,7 +193,10 @@ export default class EvolutionScene extends Phaser.Scene {
   }
 
   onCancel() {
-    if (this.state === 'morph' && this.opts.canCancel) this.cancel();
+    if (this.opts.canCancel && (this.state === 'morph' || (this.state === 'intro' && this.opts.skipAnimation))) {
+      this.introTimer?.remove();
+      this.cancel();
+    }
     else if (this.state === 'reveal' || this.state === 'cancelled') this.exit();
   }
 

@@ -67,8 +67,11 @@ export default class Battler {
   constructor(spec, rules) {
     if (!spec || spec.species === undefined) throw new BattleError('Battler spec needs a species');
     const generation = Mechanics.genNumber(rules);
-    const species = getBattleSpecies(spec.species, { generation: rules });
+    let species = getBattleSpecies(spec.species, { generation: rules });
     if (!species) throw new BattleError(`Unknown species "${spec.species}" for generation ${generation}`);
+    const gender = spec.gender ?? defaultGender(species.genderRatio);
+    // A female of a species whose females are a form of their own (Meowstic) battles as that form (her abilities).
+    if (gender === 'FEMALE') species = getBattleSpecies(spec.species, { generation: rules, gender }) ?? species;
     if (!Array.isArray(spec.moves) || spec.moves.length === 0) throw new BattleError(`${species.species}: spec.moves is required`);
 
     this.spec = spec;
@@ -107,7 +110,7 @@ export default class Battler {
     this.ownTeraType = spec.teraType ? String(spec.teraType).trim().toUpperCase() : species.types[0];
     /** Stellar: the move types that have had their one-time boost (mechanics/tera.js teraStabMod). */
     this.stellarBoosted = new Set();
-    this.gender = spec.gender ?? defaultGender(species.genderRatio);
+    this.gender = gender;
     this.friendship = spec.friendship ?? 70;
 
     let ivs = statBlock(spec.ivs, 0);
@@ -400,6 +403,32 @@ export default class Battler {
     base[at] = new MoveSlot(moveId, this.rules);
     if (base !== this.moves && !transformed && at <= this.moves.length) this.moves[at] = new MoveSlot(moveId, this.rules);
     return { slot: at, forgot };
+  }
+
+  /**
+   * Swap two of its moves (the summary's MOVES page): the party Pokémon's list, and the battler on the field's too
+   * unless it is transformed (pokeemerald HandleMoveSwitching keeps a transformed battler's copied moves apart).
+   * Each slot keeps its PP and PP Ups; what points at a field slot by index (Encore, a locked-in move) follows it.
+   * @param {number} a
+   * @param {number} b
+   */
+  swapMoves(a, b) {
+    const base = this.baseMoves;
+    if (![a, b].every(i => Number.isInteger(i) && i >= 0 && i < base.length)) {
+      throw new BattleError(`Can't swap move slots ${a} and ${b}`);
+    }
+    if (a === b) return;
+    [base[a], base[b]] = [base[b], base[a]];
+    const transformed = !!this.summon?.saved && 'species' in this.summon.saved;
+    if (base !== this.moves) {
+      if (transformed || a >= this.moves.length || b >= this.moves.length) return;
+      [this.moves[a], this.moves[b]] = [this.moves[b], this.moves[a]];
+    }
+    const follow = i => (i === a ? b : i === b ? a : i);
+    const encore = this.summon?.tags?.[VOLATILE.ENCORE];
+    if (encore && Number.isInteger(encore.moveIndex)) encore.moveIndex = follow(encore.moveIndex);
+    const last = this.summon?.lastCommand;
+    if (last && Number.isInteger(last.moveIndex)) last.moveIndex = follow(last.moveIndex);
   }
 
   /** Fields used by data/ damage calcs (`DamageSide`). */

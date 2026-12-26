@@ -61,7 +61,7 @@ export function commandPrompt(name) {
 /**
  * A move's display data for the fight menu.
  *
- * @param {object} move a commands-request move (`id`, `name`, `type`, `pp`, `maxPp`, `disabled`)
+ * @param {object} move a commands-request move (`id`, `name`, `type`, `category`, `pp`, `maxPp`, `disabled`)
  * @param {number} generation
  */
 export function moveDetails(move, generation) {
@@ -76,7 +76,8 @@ export function moveDetails(move, generation) {
   return {
     name,
     type,
-    category: String(def?.category ?? 'STATUS').toLowerCase(),
+    // The request's category is the battle's (its battle features: physicalSpecialSplit); the def's is the generation's.
+    category: String(move.category ?? def?.category ?? 'STATUS').toLowerCase(),
     power: def?.power ?? null,
     accuracy: def?.accuracy ?? null,
     pp: move.pp,

@@ -18,7 +18,8 @@ export const SHINY_STAR_COLOR = '#f8d030';
  * left, drawn a little larger than its box (`ICON_ART_SCALE`) at a whole number of canvas pixels per icon pixel
  * (`iconScale`); a shiny Pokémon shows its shiny icon and a ★ in the card's
  * top-left corner. The cursor card takes the info box's selected fill (as a choosing battler's box does); the card a swap
- * started from is outlined; a card the screen can't pick is dimmed. Each row's texts, icons and bar share a centre
+ * started from is outlined; a card the screen can't pick is dimmed. A view's `note` ('ABLE', 'NOT ABLE') takes the HP
+ * bar row's place, as the Gen 3 party screen shows a TM's compatibility. Each row's texts, icons and bar share a centre
  * line (`cardLayout`'s `head` and `barRow`); the level is left-aligned in a slot wide enough for Lv100, so the type
  * icons beside it don't move with the level's digits.
  */
@@ -72,10 +73,11 @@ export default class MonCard extends Phaser.GameObjects.Container {
     this._bars = new Phaser.GameObjects.Graphics(scene);
     this._badge = new Phaser.GameObjects.Graphics(scene);
     this._badgeText = addText(scene, L.status.x + BADGE.padX, 0, '', theme, 'info', { size: 8, add: false });
+    this._note = addText(scene, L.bar.x + L.bar.width, 0, '', theme, 'info', { size: 9, add: false }).setOrigin(1, 0);
     this._outline = new Phaser.GameObjects.Graphics(scene);
     this._typeIcons = [];
     this.add([this._window, this._fill, this._icon, this._shiny, this._name, this._gender, this._level, this._hpLabel,
-      this._bars, this._badge, this._badgeText, this._outline]);
+      this._bars, this._badge, this._badgeText, this._note, this._outline]);
     if (this._hpText) this.add(this._hpText);
     this._placeText();
   }
@@ -86,7 +88,7 @@ export default class MonCard extends Phaser.GameObjects.Container {
   setTheme(theme) {
     this._theme = theme;
     this._window.setTheme(theme);
-    for (const t of [this._name, this._level, this._hpText, this._badgeText]) if (t) setTextStyle(t, theme, 'info');
+    for (const t of [this._name, this._level, this._hpText, this._badgeText, this._note]) if (t) setTextStyle(t, theme, 'info');
     setTextStyle(this._shiny, theme, 'info');
     this._shiny.setColor(SHINY_STAR_COLOR);
     setTextStyle(this._hpLabel, theme, 'infoDim');
@@ -142,16 +144,24 @@ export default class MonCard extends Phaser.GameObjects.Container {
     this._shiny.setVisible(!!mon.shiny);
 
     this._bars.clear();
-    drawHpBar(this._bars, L.bar, mon.maxHp ? mon.hp / mon.maxHp : 0, theme);
-    if (this._hpText) this._hpText.setText(`${Math.max(0, mon.hp)}/${mon.maxHp}`);
-    drawStatusBadge(this._badge, this._badgeText, L.status, mon.hp <= 0 ? 'FAINT' : mon.status);
+    const note = mon.note ?? null;
+    this._note.setText(note ?? '').setVisible(!!note);
+    this._hpLabel.setVisible(!note);
+    if (this._hpText) this._hpText.setText(note ? '' : `${Math.max(0, mon.hp)}/${mon.maxHp}`);
+    if (note) {
+      this._badge.clear();
+      this._badgeText.setText('');
+    } else {
+      drawHpBar(this._bars, L.bar, mon.maxHp ? mon.hp / mon.maxHp : 0, theme);
+      drawStatusBadge(this._badge, this._badgeText, L.status, mon.hp <= 0 ? 'FAINT' : mon.status);
+    }
 
     this._setTypes(mon.types ?? []);
     this._setIcon(mon);
   }
 
   _setIcon(mon) {
-    const tex = pokemonIcon(mon.species, { shiny: !!mon.shiny });
+    const tex = pokemonIcon(mon.species, { shiny: !!mon.shiny, gender: mon.gender });
     this._iconKey = tex.key;
     const show = () => {
       // A late load for an icon the card no longer shows (another mon, or the same one now shiny or not) is dropped.
@@ -203,6 +213,7 @@ export default class MonCard extends Phaser.GameObjects.Container {
     centreTextOn(this._name, L.head, at('info', L.nameSize));
     centreTextOn(this._level, L.head, at('info', L.levelSize));
     centreTextOn(this._hpLabel, L.barRow, at('infoDim', 8));
+    centreTextOn(this._note, L.barRow, at('info', 9));
     const shown = this._level.text;
     this._level.setText(LEVEL_SLOT_TEXT);
     this._level.x = L.level.right - inkWidth(this._level);

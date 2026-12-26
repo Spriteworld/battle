@@ -273,6 +273,7 @@ export default class BattleScene extends Phaser.Scene {
   }
 
   async _runFlow(flow) {
+    this._flow = flow;
     this.status.phase = 'input';
     this._applyFov();
     while (!flow.done) {
@@ -290,7 +291,33 @@ export default class BattleScene extends Phaser.Scene {
     }
     this._hideMenus();
     this.status.screen = null;
+    this._flow = null;
     return flow.response;
+  }
+
+  /**
+   * The party screen's move reordering (the summary's MOVES page) while the player chooses commands: the driver's
+   * `swapMoves` (Battle.swapMoves), then the flow's party views take the new order. Null when it can't (another
+   * request, or a driver without it).
+   * @param {object} screen the flow's party screen
+   * @param {object[]} party its mon views
+   */
+  _moveSwapper(screen, party) {
+    const flow = this._flow;
+    if (flow?.request?.kind !== 'commands' || typeof this.driver.swapMoves !== 'function') return null;
+    return (index, a, b) => {
+      try {
+        this.driver.swapMoves(party[index]?.partyIndex, a, b);
+      } catch (err) {
+        if (!(err instanceof BattleError) && err?.name !== 'BattleError') throw err;
+        return false;
+      }
+      const fresh = this.driver.getState().sides[0]?.party ?? [];
+      const withMoves = p => ({ ...p, moves: fresh.find(f => f.partyIndex === p.partyIndex)?.moves ?? p.moves });
+      flow.party = flow.party.map(withMoves);
+      screen.party = screen.party.map(withMoves);
+      return true;
+    };
   }
 
   async _finish(result) {
@@ -592,7 +619,7 @@ export default class BattleScene extends Phaser.Scene {
         // Switching asks SHIFT / SUMMARY / CANCEL; an item picks its target straight away.
         const party = screen.party.map(p => battlerToMonView(p, this.generation));
         const picked = await this.party.select(party, { prompt: PARTY_PROMPTS[screen.mode], canBack: screen.canBack,
-          menu: screen.mode === 'item' ? null : BATTLE_PARTY_MENU });
+          menu: screen.mode === 'item' ? null : BATTLE_PARTY_MENU, onSwapMoves: this._moveSwapper(screen, party) });
         this.party.hide();
         return picked ? party[picked.index].partyIndex : BACK;
       }

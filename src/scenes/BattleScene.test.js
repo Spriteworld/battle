@@ -323,6 +323,38 @@ describe('BattleScene', () => {
     expect(scene.party.visible).toBe(false);
   });
 
+  test('SUMMARY → MOVES reorders the active Pokémon\'s moves in the battle, and FIGHT shows the new order', async () => {
+    const h = launch({ preset: 'trainer-gen3', speed: 4 });
+    const { scene, press } = h;
+    await untilScreen(h, 'command');
+    const ids = () => scene.driver.getState().sides[0].party[0].moves.map(m => m.id);
+    const before = ids();
+    press('ArrowDown');
+    press('KeyZ');
+    await untilScreen(h, 'party');
+    press('ArrowUp'); // the Pokémon in battle
+    press('KeyZ');
+    press('ArrowDown'); // SUMMARY
+    press('KeyZ');
+    await h.clock.run();
+    press('ArrowRight'); press('ArrowRight'); // MOVES
+    expect(scene.party.summary.page).toBe('moves');
+    press('KeyZ'); // pick the first move
+    press('KeyZ'); // take it up
+    press('ArrowDown');
+    press('KeyZ'); // swap with the second
+    expect(ids()).toEqual([before[1], before[0], ...before.slice(2)]);
+    press('KeyX'); press('KeyX'); // put the pick down, close the summary
+    press('KeyX'); // back to the commands
+    await untilScreen(h, 'command');
+    press('ArrowUp'); press('ArrowLeft'); // FIGHT
+    press('KeyZ');
+    await untilScreen(h, 'fight');
+    expect(scene.fight._details.map(d => d.name)).toEqual(
+      scene.driver.getState().sides[0].party[0].moves.map(m => m.name.toUpperCase()));
+    expect(scene.driver.serialize().commandLog).toEqual([{ swapMoves: { partyIndex: 0, a: 0, b: 1 } }]);
+  });
+
   test('a double battle asks for targets, which cycle with the arrows', async () => {
     const h = launch({ preset: 'double-gen3', speed: 4 });
     const { scene } = h;

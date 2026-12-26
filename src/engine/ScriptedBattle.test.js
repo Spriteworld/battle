@@ -61,6 +61,35 @@ describe('ScriptedBattle', () => {
     expect(texts(out)).toContain("RATTATA's attack missed!");
   });
 
+  test('say entries show narration before the next answer; a fight command can name its move', () => {
+    const driver = new ScriptedBattle(tutorial(), {
+      rolls: { accuracy: [0, 0], crit: [0xffff, 0xffff] },
+      script: [
+        { say: 'First, you need to weaken it\nby reducing its HP.' },
+        { type: 'fight', move: 'TACKLE' },
+        { say: ['Now it\'s weak.', 'Throw a POKé BALL!'] },
+        { type: 'ball', item: 'poke_ball' },
+      ],
+    });
+    const out = driver.start();
+    const types = out.events.map(e => e.type);
+    const said = out.events.filter(e => e.key === 'scripted').map(e => e.text);
+    expect(said).toEqual(['First, you need to weaken it\nby reducing its HP.', "Now it's weak.", 'Throw a POKé BALL!']);
+    const firstSay = out.events.findIndex(e => e.key === 'scripted');
+    expect(firstSay).toBeGreaterThan(types.indexOf('switch:in'));
+    expect(firstSay).toBeLessThan(types.indexOf('move:use'));
+    expect(out.events.filter(e => e.type === 'move:use' && e.battlerIndex === 0).map(e => e.moveName.toLowerCase())).toEqual(['tackle']);
+    const hit = out.events.find(e => e.type === 'move:hit' && e.battlerIndex === 0 && e.target === 1);
+    expect(hit).toBeDefined();
+    expect(out.events.findIndex(e => e.text === "Now it's weak.")).toBeGreaterThan(out.events.indexOf(hit));
+    expect(out.events.findIndex(e => e.text === "Now it's weak.")).toBeLessThan(types.indexOf('catch:throw'));
+    expect(out.request.result.outcome).toBe('caught');
+  });
+
+  test('a named move the slot lacks is refused', () => {
+    expect(() => new ScriptedBattle(tutorial(), { script: [{ type: 'fight', move: 'SURF' }] }).start()).toThrow('slot 0 has no move SURF');
+  });
+
   test('a refused entry throws; a bad then is refused', () => {
     expect(() => new ScriptedBattle(tutorial(), { script: [{ type: 'ball', item: 'great_ball' }] }).start()).toThrow(BattleError);
     expect(() => new ScriptedBattle(tutorial(), { then: 'later' })).toThrow("then must be 'player' or 'first'");

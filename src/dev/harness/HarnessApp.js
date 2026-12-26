@@ -646,7 +646,7 @@ export default class HarnessApp {
       ),
       h('div', { class: 'hx-spritewrap', style: `background-image:url("${this.basePath}battlescene/${bg}_base1.png")` },
         h('img', { class: 'hx-sprite', alt: '', testid: `sprite-${m.battlerIndex}`,
-          src: `${this.basePath}${pokemonSprite(m.species, { back: sideIndex === 0, shiny: !!m.shiny }).path}` })),
+          src: `${this.basePath}${pokemonSprite(m.species, { back: sideIndex === 0, shiny: !!m.shiny, gender: m.gender }).path}` })),
     );
   }
 
@@ -901,7 +901,7 @@ export default class HarnessApp {
       },
       h('span', { class: 'hx-partyname' },
         h('img', { class: 'hx-partyicon', alt: '', testid: `party-icon-${m.partyIndex}`,
-          src: `${this.basePath}${pokemonIcon(m.species, { shiny: !!m.shiny }).path}` }),
+          src: `${this.basePath}${pokemonIcon(m.species, { shiny: !!m.shiny, gender: m.gender }).path}` }),
         `${m.name} `, h('small', {}, `Lv${m.level}`),
         m.shiny ? h('span', { class: 'hx-shiny', title: 'Shiny' }, '★') : null,
         m.status ? h('span', { class: `hx-status s-${m.status}` }, m.status) : null),

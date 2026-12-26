@@ -5,6 +5,7 @@
  */
 
 import { themeTextures } from '../ui/themes.js';
+import { hasFemaleSprite, isFemale } from './femaleSprites.js';
 
 /** Join a base path and a relative path. */
 export function assetUrl(basePath, path) {
@@ -12,32 +13,40 @@ export function assetUrl(basePath, path) {
   return `${root}${path}`;
 }
 
+/** The `female/` folder part and key part for a female with her own sprite in that folder, else empty. */
+function femaleParts(species, kind, shiny, gender) {
+  return isFemale(gender) && hasFemaleSprite(species, { kind, shiny }) ? ['female/', 'female-'] : ['', ''];
+}
+
 /**
- * A Pokémon battle sprite (96×96): front for the enemy side, back for the player's.
+ * A Pokémon battle sprite (96×96): front for the enemy side, back for the player's. A female of a species with
+ * female art (femaleSprites.js) uses the `female/` folder.
  *
  * @param {number} species national dex id
- * @param {{back?: boolean, shiny?: boolean}} [opts]
+ * @param {{back?: boolean, shiny?: boolean, gender?: string}} [opts]
  * @returns {{key: string, path: string}}
  */
-export function pokemonSprite(species, { back = false, shiny = false } = {}) {
+export function pokemonSprite(species, { back = false, shiny = false, gender = null } = {}) {
   const face = back ? 'back' : 'front';
+  const [dir, tag] = femaleParts(species, face, shiny, gender);
   return {
-    key: `pokemon-${face}-${shiny ? 'shiny-' : ''}${species}`,
-    path: `pokemon/${face}/${shiny ? 'shiny/' : ''}${species}.png`,
+    key: `pokemon-${face}-${shiny ? 'shiny-' : ''}${tag}${species}`,
+    path: `pokemon/${face}/${shiny ? 'shiny/' : ''}${dir}${species}.png`,
   };
 }
 
 /**
- * Party icon (68×56); a shiny Pokémon's is in `icons/shiny/`.
+ * Party icon (68×56); a shiny Pokémon's is in `icons/shiny/`, a female's with female art in `female/` below that.
  *
  * @param {number} species national dex id
- * @param {{shiny?: boolean}} [opts]
+ * @param {{shiny?: boolean, gender?: string}} [opts]
  * @returns {{key: string, path: string}}
  */
-export function pokemonIcon(species, { shiny = false } = {}) {
+export function pokemonIcon(species, { shiny = false, gender = null } = {}) {
+  const [dir, tag] = femaleParts(species, 'icon', shiny, gender);
   return {
-    key: `pokemon-icon-${shiny ? 'shiny-' : ''}${species}`,
-    path: `pokemon/icons/${shiny ? 'shiny/' : ''}${species}.png`,
+    key: `pokemon-icon-${shiny ? 'shiny-' : ''}${tag}${species}`,
+    path: `pokemon/icons/${shiny ? 'shiny/' : ''}${dir}${species}.png`,
   };
 }
 
@@ -118,7 +127,7 @@ export function musicFor({ type, trainerClass } = {}, override = {}) {
 
 /**
  * Every sprite a battle can show, from `battle.getState()`: both parties (back sprites for the player's side,
- * front for the enemy's, shiny where set), plus the player's party icons (shiny where set) for the party screen.
+ * front for the enemy's, shiny and female where set), plus the player's party icons for the party screen.
  *
  * @param {object} state
  * @returns {{key: string, path: string}[]}
@@ -128,13 +137,14 @@ export function battleSprites(state) {
   for (const side of state.sides || []) {
     for (const p of side.party || []) {
       const shiny = !!p.shiny;
-      const s = pokemonSprite(p.species, { back: side.index === 0, shiny });
+      const gender = p.gender;
+      const s = pokemonSprite(p.species, { back: side.index === 0, shiny, gender });
       out.set(s.key, s);
       // Transform shows the target's sprite: load the other face too.
-      const other = pokemonSprite(p.species, { back: side.index !== 0, shiny });
+      const other = pokemonSprite(p.species, { back: side.index !== 0, shiny, gender });
       out.set(other.key, other);
       if (side.index === 0) {
-        const icon = pokemonIcon(p.species, { shiny });
+        const icon = pokemonIcon(p.species, { shiny, gender });
         out.set(icon.key, icon);
       }
     }

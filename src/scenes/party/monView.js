@@ -29,6 +29,8 @@ import { itemName, abilityName } from '../../engine/text/messages.js';
  * @property {string|null} [item] display text
  * @property {MonMove[]} moves
  * @property {boolean} [selectable] battle only: false dims the card
+ * @property {string|null} [note] a word shown on the card in place of the HP bar, HP and status (the bag's TM
+ *   check: 'ABLE', 'NOT ABLE', 'LEARNED')
  * @property {'infected'|'cured'|null} [pokerus]
  * @property {string|null} [otId] the OT's trainer ID, five digits ('00042'): the INFO page's ID No.
  * @property {string|null} [ball] the ball it was caught in, its item id ('great_ball'): the icon in the left column

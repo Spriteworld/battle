@@ -203,6 +203,41 @@ describe('end-of-turn abilities', () => {
     expect(h.player().stages.speed).toBe(1);
   });
 
+  test('Speed Boost stops at +6, and says nothing once it does', () => {
+    const h = duel(['splash'], 'SPEED_BOOST');
+    for (let i = 0; i < 8; i++) h.fight(0);
+    expect(h.player().stages.speed).toBe(6);
+    expect(h.messages().filter(m => m === "MEW's SPEED BOOST raised its SPEED!")).toHaveLength(6);
+  });
+
+  test('Speed Boost\'s boost changes the turn order', () => {
+    const h = duel(['splash'], 'SPEED_BOOST', { species: 'jolteon' }, { level: 50 });
+    const order = () => h.last.filter(e => e.type === 'move:use').map(e => e.battlerIndex);
+    h.fight(0);
+    expect(order()).toEqual([1, 0]);
+    h.fight(0);
+    expect(order()).toEqual([0, 1]);
+  });
+
+  test('Speed Boost skips the turn its holder came in on with Baton Pass', () => {
+    const h = duel(['baton-pass'], null, {}, { bench: [mon('ninjask', 50, ['splash'], { ability: 'SPEED_BOOST' })] });
+    h.fight(0).switchTo(1);
+    expect(h.player().stages.speed).toBe(0);
+    h.fight(0);
+    expect(h.player().stages.speed).toBe(1);
+  });
+
+  test('Speed Boost raises a faint replacement\'s Speed at the end of its first turn', () => {
+    // pokeemerald: the replacement comes in after the end of turn (isFirstTurn 2), and the next turn's start takes it to 1.
+    const h = duel(['explosion'], null, { level: 100 }, { level: 5, bench: [mon('ninjask', 50, ['splash'], { ability: 'SPEED_BOOST' })] });
+    h.forceHit().forceNoCrit().fight(0);
+    expect(h.request).toMatchObject({ kind: 'switch', reason: 'faint' });
+    h.switchTo(1);
+    expect(h.player().stages.speed).toBe(0);
+    h.fight(0);
+    expect(h.player().stages.speed).toBe(1);
+  });
+
   test('Truant loafs around every other turn', () => {
     const h = duel(['tackle'], 'TRUANT');
     hit(h);

@@ -74,8 +74,8 @@ scene keeps drawing. It pauses the game's sound with it, and gives the sound bac
 | Folder | Used for |
 |---|---|
 | `battlescene/<bg>_bg.png`, `<bg>_base1.png` | the arena (`assets.background`, default `field`) |
-| `pokemon/front/<id>.png`, `pokemon/back/<id>.png` (+ `shiny/`) | battle sprites. A shiny with no shiny sprite shows the plain one, and a Pokémon with no back sprite (the Gen 9 ones, #906 on) shows its front (`BattleFieldView.textureFor`) |
-| `pokemon/icons/<id>.png` (+ `shiny/`) | party icons for the player side; a shiny Pokémon gets `icons/shiny/<id>.png` (`pokemonIcon(id, { shiny })`) |
+| `pokemon/front/<id>.png`, `pokemon/back/<id>.png` (+ `shiny/`) | battle sprites. A shiny with no shiny sprite shows the plain one, and a Pokémon with no back sprite (the Gen 9 ones, #906 on) shows its front (`BattleFieldView.textureFor`). A female of a species with female art uses `female/` below the folder (`front/female/<id>.png`, `back/shiny/female/<id>.png` …; `FEMALE_SPRITES` in `femaleSprites.js` lists them, checked against the folders by its test) |
+| `pokemon/icons/<id>.png` (+ `shiny/`) | party icons for the player side; a shiny Pokémon gets `icons/shiny/<id>.png`, a female with a female icon `icons/female/<id>.png` (`pokemonIcon(id, { shiny, gender })`) |
 | `enemy.sprite` (a path or URL) | the enemy trainer's front sprite: `characters/trainer/<name>.png` (`trainerSpritePath(name)`), as character passes it |
 | `items/balls/<name>.png` | `poke_ball` → `poke.png`; the four common balls plus every ball in the player bags |
 | `ui/types/<type>.png`, `ui/categories/<cat>.png` | the fight menu's move info |

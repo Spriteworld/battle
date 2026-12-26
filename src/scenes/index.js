@@ -35,6 +35,7 @@ export { default as CommandFlow } from './battle/commandFlow.js';
 export {
   preloadBattle, musicFor, battleSprites, pokemonSprite, pokemonIcon, ballSprite, typeIcon, categoryIcon, TYPES,
 } from './battle/assets.js';
+export { FEMALE_SPRITES, hasFemaleSprite } from './battle/femaleSprites.js';
 export { default as BattleInfo } from './battle/BattleInfo.js';
 export { default as AbilityBar } from './battle/AbilityBar.js';
 export { default as BattleFieldView } from './battle/BattleFieldView.js';

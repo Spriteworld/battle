@@ -39,6 +39,11 @@ const result = request.result;
   raid player dropping out or joining back). It returns `{ events, request }` like `submit`: the pending request is
   rebuilt for the human slots left, or the battle carries on at once when none are. It is kept in `commandLog` as
   `{ setController: { trainer, controller } }`. See [BattleTypes.md](BattleTypes.md) "Raids".
+- `battle.swapMoves(partyIndex, a, b)` reorders a player party Pokémon's moves while a `commands` request is
+  pending (the summary's MOVES page). The pending request's move lists follow at once, as do a chosen or locked fight
+  command, Encore and the last move used. A transformed Pokémon swaps its own moves, not the copied ones. Kept in the
+  result's party and in `commandLog` as `{ swapMoves: { partyIndex, a, b } }`; returns `{ events, request }`.
+  `ScriptedBattle` passes it through.
 - An invalid response throws `BattleError` and changes nothing. The same request stays pending.
 
 ### ScriptedBattle: a battle that plays itself
@@ -65,6 +70,11 @@ this.scene.start(SCENE_KEY, { battle: driver, onComplete: () => {} });
 
 - A bare command (`{ type: 'fight', … }`) answers a `commands` request as `{ commands: [command] }`; any other entry
   is a full response. A function entry gets `(request, battle.getState())`.
+- A fight command may name its move in place of `moveIndex` (`{ type: 'fight', move: 'TACKLE' }`, matched on the
+  move's id or name, case and punctuation ignored); a slot without it throws `BattleError`.
+- `{ say: 'text' }` (or a list of lines) is narration, not an answer: it is shown as a `message` event (`key:
+  'scripted'`) before the next request is answered, e.g. the Old Man's "First, you need to weaken it…" before his
+  Tackle.
 - `then: 'player'` returns the request to the scene when the script runs out; the player's answers go through
   `submit`, which carries on with whatever script is left.
 - A script entry the battle refuses throws `BattleError`.
@@ -122,7 +132,7 @@ stats; IVs there are DVs (0–15) and the HP DV is derived. Abilities apply from
 ```js
 { kind: 'commands', turn, bag: [{ item, count, use, ppOne? }], ballTargets?: [battlerIndex], slots: [{
   slot, battlerIndex, side, name, struggle, canRun, canShift?, canTerastallize?, trappedBy?, continuing?, switchOptions: [partyIndex],
-  moves: [{ moveIndex, id, name, type, pp, maxPp, target, disabled, reason,
+  moves: [{ moveIndex, id, name, type, category, pp, maxPp, target, disabled, reason,
     targets: [battlerIndex], targetPositions: [{ side, slot }] }],
 }] }
 ```
@@ -264,9 +274,10 @@ this.scene.launch('EvolutionScene', {
   fromSpecies: 1, toSpecies: 2,          // national dex ids (required)
   fromName: 'Bulbasaur', toName: 'Ivysaur',
   shiny: false,                          // loads pokemon/front/shiny/<id>.png
-  gender: null,                          // accepted; no gendered front sprites ship yet
+  gender: null,                          // 'FEMALE': pokemon/front/female/<id>.png where there is one
   canCancel: true,                       // X / Esc / Backspace / pad B stops the morph
   music: true,                           // bgm/evolution.ogg, looped during the morph
+  skipAnimation: false,                  // true: no morph (character's "Skip animations" option)
   assets: { basePath: '/' },             // or legacy tilesetBaseUrl; '' = default
   onComplete: didEvolve => { … },        // once, after the fade-out
 });
@@ -277,7 +288,8 @@ this.scene.launch('EvolutionScene', {
   A missing sprite falls back to `pokemon/front/0.png`.
 - **Flow:** "What? X is evolving!" (continues after 1.6 s or on confirm) → white silhouettes swap faster and faster with
   sparkles for 4.8 s → flash → "Congratulations! Your X evolved into Y!" → confirm → fade out. Cancelling gives
-  "Huh? X stopped evolving!".
+  "Huh? X stopped evolving!". With `skipAnimation` the morph (and its music) is left out: the intro goes straight to
+  the flash and "Congratulations!", and cancel works during the intro instead.
 - **Events:** `game.events` emits `evolution-complete` with `{ didEvolve, fromSpecies, toSpecies }` just before `onComplete`.
 - **Input:** Z / Enter / Space / click / pad A continue, and X / Escape / Backspace / pad B cancel. On-screen
   controls emit `UI_ACTION_EVENT` (`'confirm'` / `'cancel'`) on `game.events`, as they do for BattleScene (docs/UI.md).

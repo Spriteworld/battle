@@ -95,7 +95,8 @@ class GalleryScene extends Phaser.Scene {
       rect: s.layout === 'battle' ? null : { x: 0, y: 0, ...screen } });
     const views = this._party(s.team);
     const mon = Math.max(0, Math.min(s.mon, views.length - 1));
-    this.party.open(views, { index: mon, menu: BATTLE_PARTY_MENU });
+    // The summary's MOVES page reorders moves here as it does in a battle (on the views only).
+    this.party.open(views, { index: mon, menu: BATTLE_PARTY_MENU, onSwapMoves: () => true });
     if (s.ui === 'summary') {
       this.party.openSummary(mon);
       for (let i = 0; i < SUMMARY_PAGES.length && this.party.summary.page !== s.page; i++) this.party.summary.handle('right');

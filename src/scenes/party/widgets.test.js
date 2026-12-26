@@ -127,6 +127,20 @@ describe('MonCard', () => {
     expect(images(card)).toContain('pokemon-icon-shiny-252');
   });
 
+  test('a note takes the HP row: no HP, numbers or status; without one the row comes back', () => {
+    const { card } = make(42);
+    card.setMon(monView(0, { hp: 7, status: 'BURNED', note: 'NOT ABLE' }));
+    const shown = () => card.list.filter(o => o instanceof Phaser.GameObjects.Text && o.visible && o.text).map(o => o.text);
+    expect(shown()).toContain('NOT ABLE');
+    expect(shown()).not.toEqual(expect.arrayContaining(['HP']));
+    expect(textsIn(card)).not.toContain('7/20');
+    expect(textsIn(card)).not.toContain('BRN');
+    expect(card._bars.commands).toEqual([]);
+    card.setMon(monView(0, { hp: 7, status: 'BURNED' }));
+    expect(shown()).toEqual(expect.arrayContaining(['HP', '7/20', 'BRN']));
+    expect(shown()).not.toContain('NOT ABLE');
+  });
+
   test('the card shows the status badge only: Pokérus is left to the summary', () => {
     const { card } = make(28);
     card.setMon(monView(0, { pokerus: 'infected', status: 'BURNED' }));
@@ -252,7 +266,8 @@ describe('SummaryScreen', () => {
     expect(textsIn(s)).toEqual(expect.arrayContaining(['ATTACK', '11', 'EXP. POINTS', '120', 'NEXT LV.', '80']));
     s.handle('right');
     expect(s.page).toBe('moves');
-    expect(textsIn(s)).toEqual(expect.arrayContaining(['POUND', 'PP 35/35', 'POWER 40', 'ACC 100']));
+    expect(textsIn(s)).toEqual(expect.arrayContaining(['POUND', 'PP 35/35']));
+    expect(textsIn(s)).not.toContain('POWER 40'); // a move's details show once it is picked
     s.handle('right');
     expect(s.page).toBe('info');
     s.handle('left');
@@ -308,14 +323,14 @@ describe('SummaryScreen', () => {
     expect(s.statView).toBe('stat');
   });
 
-  test('MOVES: confirm picks a move, ▲▼ move the pick and its description fills the message box', () => {
+  test('MOVES: confirm picks a move, ▲▼ move the pick; its description shows under the moves, the keys stay in the message box', () => {
     const { s } = make();
     s.open([monView(0), monView(1)], 0, { page: 'moves' });
     expect(s.moveCursor).toBeNull();
     expect(textsIn(s)).toContain('◄► PAGE   ▲▼ POKéMON   Z DETAILS   X BACK');
     s.handle('confirm');
     expect(s.moveCursor).toBe(0);
-    expect(textsIn(s)).toContain('Pounds the foe with forelegs or tail.');
+    expect(textsIn(s)).toEqual(expect.arrayContaining(['POWER 40', 'ACC 100', 'Pounds the foe with forelegs or tail.', '▲▼ MOVE   X BACK']));
     s.handle('down');
     expect(s.moveCursor).toBe(1);
     expect(textsIn(s)).toContain('Frightens the foe with a leer to lower DEFENSE.');
@@ -328,6 +343,43 @@ describe('SummaryScreen', () => {
     expect(s.moveCursor).toBeNull();
     expect(s.visible).toBe(true);
     expect(textsIn(s)).toContain('◄► PAGE   ▲▼ POKéMON   Z DETAILS   X BACK');
+  });
+
+  test('MOVES: with onSwapMoves, confirm takes the picked move up and confirm again swaps it with the pick', () => {
+    const { s } = make();
+    const swaps = [];
+    const party = [monView(0), monView(1)];
+    const names = () => party[0].moves.map(m => m.name);
+    const before = names();
+    s.open(party, 0, { page: 'moves', onSwapMoves: (...args) => { swaps.push(args); } });
+    s.handle('confirm');
+    expect(textsIn(s)).toContain('▲▼ MOVE   Z SWAP   X BACK');
+    s.handle('confirm');
+    expect(s.swapFrom).toBe(0);
+    expect(textsIn(s)).toEqual(expect.arrayContaining(['Swap with which move?', '▲▼ MOVE   Z SWAP   X CANCEL']));
+    s.handle('down');
+    s.handle('confirm');
+    expect(swaps).toEqual([[0, 0, 1]]);
+    expect(names()).toEqual([before[1], before[0]]);
+    expect([s.swapFrom, s.moveCursor]).toEqual([null, 1]);
+    // Cancel puts a taken-up move back, then the pick down.
+    s.handle('confirm');
+    s.handle('cancel');
+    expect([s.swapFrom, s.moveCursor]).toEqual([null, 1]);
+    // Refused (the battle says no): nothing moves.
+    s.open(party, 0, { page: 'moves', onSwapMoves: () => false });
+    s.handle('confirm'); s.handle('confirm'); s.handle('down'); s.handle('confirm');
+    expect(names()).toEqual([before[1], before[0]]);
+  });
+
+  test('MOVES: without onSwapMoves, confirm on a picked move does nothing', () => {
+    const { s } = make();
+    const party = [monView(0)];
+    s.open(party, 0, { page: 'moves' });
+    s.handle('confirm');
+    expect(s.hint).toBe('▲▼ MOVE   X BACK');
+    s.handle('confirm');
+    expect(s.swapFrom).toBeNull();
   });
 
   test('MOVES: confirm does nothing for a Pokémon with no moves', () => {

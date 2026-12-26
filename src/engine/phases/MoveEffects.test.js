@@ -142,6 +142,44 @@ describe('MovePhase: M4 move effects', () => {
     expect(h.player().hasTag('DESTINY_BOND')).toBe(false);
   });
 
+  // Destiny Bond against Protect: Gengar (Destiny Bond, Protect) and a faster Tyranitar (Protect, Crunch) whose
+  // Crunch KOs Gengar. `aiMove` picks Tyranitar's move: 0 Protect, 1 Crunch.
+  const bondVsProtect = () => duel(['destiny bond', 'protect'],
+    { species: 'tyranitar', level: 60, moves: ['protect', 'crunch'] }, { playerSpecies: 'gengar', playerLevel: 30 });
+
+  test('Protect does not block Destiny Bond (it targets its user)', () => {
+    const h = bondVsProtect();
+    h.force('aiMove', 0).fight(0);
+    expect(texts(h)).toEqual(expect.arrayContaining(['Wild TYRANITAR protected itself!',
+      'GENGAR is trying to take its foe with it!']));
+    expect(h.player().hasTag('DESTINY_BOND')).toBe(true);
+  });
+
+  test('a bond set while the foe protected takes down a faster foe that KOs the user next turn', () => {
+    const h = bondVsProtect();
+    expect(h.enemy().stats.speed).toBeGreaterThan(h.player().stats.speed);
+    h.force('aiMove', 0).fight(0);
+    // Turn 2: Crunch lands before Gengar moves again, so the turn-1 bond is still up.
+    h.force('aiMove', 1).forceHit().forceNoCrit().forceRoll(0).fight(0);
+    expect(texts(h).filter(t => t === 'GENGAR used DESTINY BOND!')).toHaveLength(1);
+    expect(texts(h)).toContain('GENGAR took Wild TYRANITAR with it!');
+    expect(h.events('damage').filter(e => e.cause === 'destinyBond').map(e => [e.battlerIndex, e.hp])).toEqual([[1, 0]]);
+    expect(h.events('faint').map(e => e.battlerIndex).sort()).toEqual([0, 1]);
+  });
+
+  test('the user\'s own Protect ends its bond: the hit is blocked, and a later KO spares the attacker', () => {
+    const h = bondVsProtect();
+    h.force('aiMove', 0).fight(0);
+    h.force('aiMove', 1).fight(1);
+    expect(h.events('move:protected')).toHaveLength(1);
+    expect(h.player().hasTag('DESTINY_BOND')).toBe(false);
+    // Turn 3: the faster Tyranitar KOs Gengar before it can bond again, and nothing takes Tyranitar down.
+    h.force('aiMove', 1).forceHit().forceNoCrit().forceRoll(0).fight(0);
+    expect(h.events('faint').map(e => e.battlerIndex)).toEqual([0]);
+    expect(texts(h)).not.toContain('GENGAR took Wild TYRANITAR with it!');
+    expect(h.battle.field.enemy.party[0].hp).toBeGreaterThan(0);
+  });
+
   test('Lock-On makes the next move hit without an accuracy roll', () => {
     const h = duel(['lock-on', 'zap cannon'], {}, { playerSpecies: 'magnemite' });
     h.forceHit().fight(0);

@@ -13,6 +13,16 @@ describe('Battler.view', () => {
     expect(v.moves[1].power).toBeNull();
   });
 
+  test('a female Meowstic battles as her Female form (Competitive as her hidden ability)', () => {
+    const spec = { species: 'meowstic', level: 30, abilitySlot: 2, moves: ['tackle'] };
+    const female = new Battler({ ...spec, gender: 'FEMALE' }, 6);
+    const male = new Battler({ ...spec, gender: 'MALE' }, 6);
+    expect([female.gender, female.ability, female.species.key]).toEqual(['FEMALE', 'COMPETITIVE', 'MEOWSTIC_F']);
+    expect([male.gender, male.ability, male.species.key]).toEqual(['MALE', 'PRANKSTER', 'MEOWSTIC']);
+    expect(female.stats).toEqual(male.stats);
+    expect(new Battler(spec, 6).gender).toBe('MALE'); // no gender given: the male default form
+  });
+
   test('Gen 1/2 IVs are DVs; Gen 1 has no ability', () => {
     const v = new Battler({ species: 'pikachu', level: 10, ivs: { attack: 31 }, moves: ['tackle'] }, 1).view();
     expect(v.ivs.attack).toBe(15);

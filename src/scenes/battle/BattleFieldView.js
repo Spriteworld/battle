@@ -89,15 +89,17 @@ export default class BattleFieldView {
 
   /**
    * The sprite texture for a battler view (back for the player's side). A shiny with no shiny sprite shows the plain
-   * one, and a Pokémon with no back sprite (the Gen 9 ones) shows its front.
+   * one, and a Pokémon with no back sprite (the Gen 9 ones) shows its front. A female's own sprite comes first.
    */
   textureFor(b) {
     const shiny = !!b.shiny;
     const faces = b.side === 0 ? [true, false] : [false];
     for (const back of faces) {
       for (const s of shiny ? [true, false] : [false]) {
-        const key = pokemonSprite(b.species, { back, shiny: s }).key;
-        if (this.scene.textures.exists(key)) return key;
+        for (const gender of [b.gender, null]) {
+          const key = pokemonSprite(b.species, { back, shiny: s, gender }).key;
+          if (this.scene.textures.exists(key)) return key;
+        }
       }
     }
     return '__MISSING';
