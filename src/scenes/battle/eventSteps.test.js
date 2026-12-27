@@ -96,6 +96,18 @@ describe('stepsForEvent', () => {
     expect(['caught', 'breakFree']).toContain(kinds.find(k => k === 'caught' || k === 'breakFree'));
   });
 
+  test('the SILPH SCOPE unveils a ghost', () => {
+    expect(stepsForEvent({ type: 'ghost:unveil', battlerIndex: 1 })).toEqual([{ kind: 'unveil', battlerIndex: 1 }]);
+  });
+
+  test('Safari Zone: bait and rocks are thrown, the Pokémon reacts, the ball count is the view\'s', () => {
+    expect(stepsForEvent({ type: 'safari:throw', battlerIndex: 0, target: 1, thrown: 'bait' }))
+      .toEqual([{ kind: 'safariThrow', thrown: 'bait', target: 1 }]);
+    expect(stepsForEvent({ type: 'safari:reaction', battlerIndex: 1, reaction: 'eating' }))
+      .toEqual([{ kind: 'safariReaction', battlerIndex: 1, reaction: 'eating' }]);
+    expect(stepsForEvent({ type: 'safari:balls', balls: 29 })).toEqual([]);
+  });
+
   test('the last step is the end of the battle', () => {
     const { steps, battle } = play('wild-gen3');
     expect(steps[steps.length - 1]).toMatchObject({ kind: 'end', outcome: battle.outcome });

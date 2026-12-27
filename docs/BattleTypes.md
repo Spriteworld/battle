@@ -52,9 +52,47 @@ with one trainer per slot, human or AI, dropping out and joining back).
 **ruleset** ([Rulesets](#rulesets)). Raids have one trainer per slot, each played by a person or the AI, and their
 own rules ([Raids](#raids)).
 
-Not supported or planned: rotation battles, Safari Zone, Battle Tower / Frontier rule sets, link battles. Multi
+Not supported or planned: rotation battles, Battle Tower / Frontier rule sets, link battles. Multi
 battles work on the player's side only (`player.trainers` in a double, [Raids](#raids)); the enemy side has one
 trainer.
+
+## Safari Zone
+
+`safari: { balls = 30, fleeRate, noRoom = false }` makes a wild single a Safari Zone battle (pokefirered). No Pokémon of the
+player's comes out, so `player.party` may be empty. Each turn is one `SafariPhase` in place of the command, move and
+end-of-turn phases. Its request is `{ kind: 'safari', turn, balls, pokemon, commands }`, answered with `{ type }`:
+
+| Command | What it does |
+|---|---|
+| `ball` | Throws a SAFARI BALL (×1.5) at the catch rate bait and rocks have made it. Missing with the last one ends the battle (`noSafariBalls`). Refused with "The BOX is full! You can't catch any more!" when `noRoom` is set |
+| `bait` | Halves the catch rate and makes it likelier to stay for 2–6 turns |
+| `rock` | Doubles the catch rate and makes it likelier to flee for 2–6 turns |
+| `run` | Always works, without a word |
+
+Then the wild Pokémon flees (`fled`) or stays. It makes up its mind before the player chooses, so bait or a rock
+changes the odds from the next turn on. The numbers are data's `Mechanics.safari*` (data `docs/BattleRules.md`).
+`fleeRate` defaults to the species' own. `result.safariBalls` is the number left.
+
+## Ghosts
+
+`ghost: { unveiled = false }` makes a wild single one of Pokémon Tower's ghosts (pokefirered `BATTLE_TYPE_GHOST`). Until
+it is identified the wild Pokémon is "GHOST": its `switch:in` and `getState()` view carry `ghost: true`, no gender, no
+types and no shininess (`species` is there, for loading its sprite).
+
+- **Unidentified** (no SILPH SCOPE): the player's Pokémon "is too scared to move!" and the ghost only says "Get out……",
+  so nobody uses a move or PP. Running always works. Intimidate and Trace don't act, and weather doesn't hurt the ghost.
+- **`unveiled: true`**: "SILPH SCOPE unveiled the GHOST's identity!" and a `ghost:unveil` event come before the player's
+  Pokémon is out. From then on it is an ordinary wild battle.
+- Either way it dodges every ball (`options.canCatch` is `false`).
+
+## Roaming Pokémon
+
+`roamer: true` makes the Pokémon of a wild single flee instead of choosing a move (pokefirered `AI_Roaming`; outcome
+`fled`, `WildFleePhase`). It goes at priority 0 by Speed, so a faster Pokémon, a priority move, a ball or an item gets
+in first. It stays and fights while it can't leave: Mean Look, a binding move, or a foe's Shadow Tag or Arena Trap.
+Mean Look used just before it would have fled gives "Can't escape!".
+
+`result.roamer` is `{ hp, status, statusTurns? }`, whatever the outcome: the game keeps them for the next meeting.
 
 ## Config rules
 
@@ -65,7 +103,10 @@ trainer.
 | The [ruleset](#rulesets) allows the format (default: the generation's mainline formats) | `The battle ruleset doesn't allow triple battles (allowed: single, double)` |
 | The ruleset allows the format against the battle type (`horde` and `raid` are wild only by default) | `A horde battle can't be a trainer battle` |
 | `ruleset` is a valid ruleset | the data error, e.g. `ruleset.formats: unknown format "rotation" (…)` |
-| `player.party` and `enemy.party` have at least one Pokémon | `player.party is required` / `enemy.party is required` |
+| `safari` is for wild singles only | `safari is for wild single battles` |
+| `ghost` is for wild singles only, and not with `safari` | `ghost is for wild single battles` |
+| `roamer` is for wild singles only, and not with `safari` | `roamer is for wild single battles` |
+| `player.party` and `enemy.party` have at least one Pokémon (`player.party` may be empty in a Safari Zone battle) | `player.party is required` / `enemy.party is required` |
 | A wild party fits on the field (the format's enemy slots: 1 in singles, 2 in doubles, 5 in a horde). A wild side has no trainer to send in more | `A wild single battle has at most 1 enemy Pokémon (got 2)` |
 | `player.bag` maps item ids to counts, or is a `{ list, remove }` bag | `player.bag must map item ids to counts or be a { list, remove } bag` |
 

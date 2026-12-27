@@ -9,13 +9,14 @@ import { format, itemName, abilityName } from '../../engine/text/messages.js';
 import { RESTRICTION_TEXT } from '../../engine/moves/restrictions.js';
 
 /** Command menu labels, by CommandFlow command id. */
-export const COMMAND_LABELS = { fight: 'FIGHT', bag: 'BAG', pokemon: 'POKéMON', run: 'RUN', shift: 'SHIFT' };
+export const COMMAND_LABELS = { fight: 'FIGHT', bag: 'BAG', pokemon: 'POKéMON', run: 'RUN', shift: 'SHIFT',
+  ball: 'BALL', bait: 'BAIT', rock: 'ROCK' };
 
 /**
- * The command menu entries for a command screen. In a battle with no running (a trainer's), a slot that can
+ * The command menu entries for a command (or Safari) screen. In a battle with no running (a trainer's), a slot that can
  * Shift (triples) shows SHIFT in RUN's place.
  *
- * @param {object} screen CommandFlow `command` screen
+ * @param {object} screen CommandFlow `command` or `safari` screen
  * @returns {{label: string, value: string, disabled: boolean}[]}
  */
 export function commandItems(screen) {
@@ -56,6 +57,11 @@ export function hasBackButton(screen) {
 /** The prompt next to the command menu. */
 export function commandPrompt(name) {
   return `What will\n${name} do?`;
+}
+
+/** The prompt next to the Safari Zone menu (pokefirered gText_WhatWillPlayerThrow). */
+export function safariPrompt(player) {
+  return `What will\n${player} throw?`;
 }
 
 /**

@@ -3,6 +3,8 @@ import {
   normalizeEvolutionData, frontSprite, buildSwapSchedule, formAt, EVOLUTION_TEXT,
 } from './evolution/sequence.js';
 import { ENV_ASSETS_URL } from './assets/envBase.js';
+import { assetUrl } from './party/textureLoader.js';
+import { playCry, cryAsset } from './audio/cry.js';
 import { resolveVolume, VOLUME_KEY } from './audio/volume.js';
 import { UI_ACTION_EVENT } from './input/InputController.js';
 
@@ -63,6 +65,9 @@ export default class EvolutionScene extends Phaser.Scene {
     for (const { key, url } of Object.values(this.sprites)) {
       if (!this.textures.exists(key)) this.load.image(key, url);
     }
+    for (const cry of [cryAsset(fromSpecies), cryAsset(toSpecies)]) {
+      if (cry && !this.cache.audio.exists(cry.key)) this.load.audio(cry.key, assetUrl(cry.path, basePath));
+    }
     if (this.opts.music && !this.cache.audio.exists(MUSIC_KEY)) {
       this.load.audio(MUSIC_KEY, `${basePath}bgm/evolution.ogg`);
     }
@@ -93,6 +98,7 @@ export default class EvolutionScene extends Phaser.Scene {
     this.cameras.main.fadeIn(300, 0, 0, 0);
     this.say(EVOLUTION_TEXT.start(this.opts), false);
     this.state = 'intro';
+    this.cry(this.opts.fromSpecies);
     this.introTimer = this.time.delayedCall(INTRO_AUTO_MS, () => this.beginMorph());
   }
 
@@ -136,6 +142,7 @@ export default class EvolutionScene extends Phaser.Scene {
     this.fromImage.setVisible(false);
     this.toImage.setVisible(true).clearTint();
     this.say(EVOLUTION_TEXT.done(this.opts), true);
+    this.cry(this.opts.toSpecies);
     this.didEvolve = true;
   }
 
@@ -145,7 +152,13 @@ export default class EvolutionScene extends Phaser.Scene {
     this.fromImage.setVisible(true).clearTint();
     this.stopMusic();
     this.say(EVOLUTION_TEXT.cancelled(this.opts), true);
+    this.cry(this.opts.fromSpecies);
     this.didEvolve = false;
+  }
+
+  /** @param {number} species */
+  cry(species) {
+    playCry(this, species, { volume: this.volume.sfx, basePath: this.opts.basePath });
   }
 
   exit() {

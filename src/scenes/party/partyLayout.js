@@ -14,11 +14,11 @@ export const PARTY_METRICS = Object.freeze({ messageHeight: 26, pad: 4, gap: 2, 
  * The party screen's parts.
  *
  * @param {Rect} rect
- * @param {{menuItems?: number}} [opts] menuItems: rows in the action sub-menu
+ * @param {{menuItems?: number, menuWidth?: number}} [opts] menuItems: rows in the action sub-menu
  * @returns {{rect: Rect, cards: Rect[], pane: Rect, message: Rect, menu: Rect, cardSize: {width: number, height: number}}}
  */
-export function partyLayout(rect, { menuItems = 3 } = {}) {
-  const { messageHeight, pad, gap, menuWidth, menuRow } = PARTY_METRICS;
+export function partyLayout(rect, { menuItems = 3, menuWidth = PARTY_METRICS.menuWidth } = {}) {
+  const { messageHeight, pad, gap, menuRow } = PARTY_METRICS;
   const listWidth = Math.round(Math.max(132, Math.min(200, rect.width * 0.4)));
   const top = rect.y + pad;
   const bottom = rect.y + rect.height - messageHeight - pad;

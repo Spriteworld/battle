@@ -140,15 +140,17 @@ export default class MonCard extends Phaser.GameObjects.Container {
     if (g) this._gender.setColor(g.color);
     this._gender.x = this._name.x + this._name.displayWidth + 1;
     if (g) centreTextOn(this._gender, L.head, { scene: this.scene, theme, style: 'info', size: L.nameSize });
-    this._level.setText(`Lv${mon.level}`);
+    this._level.setText(mon.egg ? '' : `Lv${mon.level}`);
     this._shiny.setVisible(!!mon.shiny);
 
     this._bars.clear();
     const note = mon.note ?? null;
     this._note.setText(note ?? '').setVisible(!!note);
-    this._hpLabel.setVisible(!note);
-    if (this._hpText) this._hpText.setText(note ? '' : `${Math.max(0, mon.hp)}/${mon.maxHp}`);
-    if (note) {
+    // An egg has no HP row either.
+    const noHp = !!note || !!mon.egg;
+    this._hpLabel.setVisible(!noHp);
+    if (this._hpText) this._hpText.setText(noHp ? '' : `${Math.max(0, mon.hp)}/${mon.maxHp}`);
+    if (noHp) {
       this._badge.clear();
       this._badgeText.setText('');
     } else {

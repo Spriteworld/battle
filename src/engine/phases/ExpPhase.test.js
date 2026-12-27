@@ -21,6 +21,7 @@ const battle = (o = {}) => new BattleHarness({
   enemy: o.enemy ?? [mon('rattata', 5, ['splash'], { hp: 1 })],
   enemySide: o.type === 'trainer' ? { name: 'JOEY' } : {},
   options: o.options,
+  features: o.features,
   seed: 1,
 }).start();
 
@@ -309,5 +310,33 @@ describe('ExpPhase: a world dex (config.dex)', () => {
     const h = dexBattle(dex);
     expect(h.battle.field.player.party[0].baseSpecies.types).toEqual(['FIRE']);
     expect(h.battle.serialize().config.dex).toEqual(dex);
+  });
+});
+
+describe('ExpPhase: the levelCap battle feature', () => {
+  const capped = (level, exp, cap, generation = 3) => ko(battle({
+    generation, features: { levelCap: cap }, enemy: [mon('chansey', 50, ['splash'], { hp: 1 })],
+    player: [mon('bulbasaur', level, ['tackle'], exp == null ? {} : { exp })],
+  }));
+
+  test.each([1, 2, 3])('Gen %i: EXP and levels stop at the cap', (generation) => {
+    const h = capped(10, undefined, 14, generation);
+    const [after] = h.request.result.party;
+    expect(after).toMatchObject({ level: 14, exp: expAt(MS, 14) });
+    const [gain] = expEvents(h);
+    expect(gain.exp).toBe(expAt(MS, 14));
+    const last = h.events('level:up').pop();
+    expect(last.expNext).toBe(last.expLevel);
+  });
+
+  test('at the cap or above: no EXP and no text, but its EVs, and it keeps its level', () => {
+    for (const level of [14, 20]) {
+      const h = capped(level, undefined, 14);
+      expect(expEvents(h)).toHaveLength(0);
+      expect(h.messages().some(m => m.includes('EXP. Points'))).toBe(false);
+      const [after] = h.request.result.party;
+      expect(after).toMatchObject({ level, exp: expAt(MS, level) });
+      expect(Object.values(after.evs).some(v => v > 0)).toBe(true);
+    }
   });
 });

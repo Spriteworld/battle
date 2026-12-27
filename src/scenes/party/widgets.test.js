@@ -6,6 +6,7 @@ import { drawHpBar, drawExpBar, drawStatusBadge, drawPokerusMark, POKERUS_MARK }
 import { getTheme } from '../ui/themes.js';
 import { fakeScene, textsIn } from '../testing/fakeScene.testUtil.js';
 import { monView } from './testMons.testUtil.js';
+import { eggMonView } from './monView.js';
 
 const theme = getTheme('dark');
 const images = root => {
@@ -254,6 +255,17 @@ describe('SummaryScreen', () => {
     return { ...f, s: new SummaryScreen(f.scene, { x: 0, y: 0, width: 384, height: 216 }, { theme }) };
   };
 
+  test('says each Pokémon it turns to, for its cry, but not an egg', () => {
+    const shown = [];
+    const s = new SummaryScreen(fakeScene().scene, { x: 0, y: 0, width: 384, height: 216 }, { theme,
+      onShowMon: mon => shown.push(mon.name) });
+    s.open([monView(0), eggMonView(41), monView(2)], 0);
+    s.handle('right');
+    s.handle('down');
+    s.handle('down');
+    expect(shown).toEqual(['MON0', 'MON2']);
+  });
+
   test('opens on INFO and pages with left / right (wrapping)', () => {
     const { s } = make();
     s.open(party, 0);
@@ -436,5 +448,43 @@ describe('SummaryScreen', () => {
     s.setTheme(getTheme('light'));
     s.setRect({ x: 0, y: 0, width: 400, height: 300 });
     expect(textsIn(s)).toContain('MON0');
+  });
+});
+
+describe('an egg', () => {
+  test('MonCard shows its name and icon only', () => {
+    const { scene } = fakeScene();
+    const card = new MonCard(scene, { x: 4, y: 4, width: 150, height: 42 }, { theme });
+    card.setMon(monView(0));
+    card.setMon(eggMonView(3));
+    const shown = textsIn(card).filter(Boolean);
+    expect(shown).toContain('EGG');
+    for (const t of ['Lv5', '0/0', 'FNT', '♂']) expect(shown).not.toContain(t);
+    expect(images(card)).toContain('pokemon-icon-egg');
+    card.setMon(monView(0));
+    expect(textsIn(card)).toEqual(expect.arrayContaining(['Lv5', 'HP', '20/20']));
+  });
+
+  test('MonDetailPane shows how close it is to hatching', () => {
+    const { scene } = fakeScene();
+    const pane = new MonDetailPane(scene, { x: 160, y: 4, width: 220, height: 180 }, { theme });
+    pane.setMon(eggMonView(3));
+    expect(textsIn(pane)).toEqual(['EGG', "It's making sounds. It's almost ready to hatch!"]);
+  });
+
+  test('SummaryScreen has the one page; ▼ goes on to a Pokémon on the page it was on', () => {
+    const { scene } = fakeScene();
+    const s = new SummaryScreen(scene, { x: 0, y: 0, width: 384, height: 216 }, { theme });
+    s.open([eggMonView(41), monView(1)], 0, { page: 'stats' });
+    expect(s.page).toBe('info');
+    const shown = textsIn(s).filter(Boolean);
+    expect(shown).toEqual(expect.arrayContaining(['EGG', 'INFO', 'It looks like this EGG will take a long time to hatch.']));
+    for (const t of ['STATS', 'MOVES', 'FNT', 'TRAINER MEMO', 'ABILITY']) expect(shown).not.toContain(t);
+    expect(shown.some(t => /^Lv\d/.test(t))).toBe(false);
+    s.handle('right');
+    s.handle('confirm');
+    expect(s.page).toBe('info');
+    s.handle('down');
+    expect(s.page).toBe('stats');
   });
 });

@@ -10,6 +10,7 @@ import EndTurnPhase from './EndTurnPhase.js';
 import ResidualPhase from './ResidualPhase.js';
 import AbilityCheckPhase from './AbilityCheckPhase.js';
 import ShiftPhase from './ShiftPhase.js';
+import WildFleePhase from './WildFleePhase.js';
 import TerastallizePhase from './TerastallizePhase.js';
 import { byFieldOrder, slotOfIndex } from '../field/BattleField.js';
 
@@ -66,6 +67,9 @@ export default class TurnStartPhase extends Phase {
       } else if (command.type === 'shift') {
         // Showdown orders a shift among the moves, at priority 0 (battle-queue.ts `shift: 200`).
         priority = 0;
+      } else if (command.type === 'flee') {
+        // A roamer flees among the moves, at priority 0 (pokefirered GetWhoStrikesFirst: no move chosen).
+        priority = 0;
       }
       // Stall (Gen 4): moves after the rest of its priority bracket.
       const last = command.type === 'fight' && battle.features.abilities && battler.hasAbility('STALL');
@@ -97,6 +101,7 @@ export default class TurnStartPhase extends Phase {
       else if (command.type === 'item') battle.queue.add(new ItemPhase(battler, command));
       else if (command.type === 'ball') battle.queue.add(new CapturePhase(battler, command));
       else if (command.type === 'switch') battle.queue.add(new SwitchPhase(battler.side, command.slot, command.partyIndex));
+      else if (command.type === 'flee') battle.queue.add(new WildFleePhase(battler));
       else if (command.type === 'shift') battle.queue.add(new ShiftPhase(battler));
       else battle.queue.add(new MovePhase(battler, command));
       // Gen 1/2: poison, burn, Leech Seed (Nightmare, Curse) after each side's action.

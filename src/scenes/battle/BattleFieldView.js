@@ -1,4 +1,4 @@
-import { arenaTextures, pokemonSprite, ballSprite } from './assets.js';
+import { arenaTextures, pokemonSprite, ballSprite, SAFARI_ITEMS, GHOST_SPRITE } from './assets.js';
 import { footOrigin } from './spriteFeet.js';
 import { statChangeFx, terastallizeFx, teraSparkle, SPARKLE_EVERY } from './pokerogueFx.js';
 import { applyTeraLook } from './teraPipeline.js';
@@ -8,6 +8,17 @@ import { applyTeraLook } from './teraPipeline.js';
  * ball, and the short animations the event steps call for (send-out, recall, faint, hit blink, attack
  * lunge, stat change, Terastallize, catch). Every animation returns a Promise; `speed` scales them all.
  */
+/**
+ * The player's throw by how many frames their back sprite has, as [frame, 60ths of a second] (pokefirered
+ * sAnim_RedLeafBackPic / the Ruby & Sapphire ones): the wind-up, then from the frame that lets go.
+ */
+const THROW_POSES = {
+  5: { idle: 0, windUp: [[1, 20], [2, 6]], release: [[3, 6], [4, 24]] },
+  4: { idle: 3, windUp: [[0, 24], [1, 9]], release: [[2, 24], [0, 9]] },
+};
+/** Where a throw leaves the player's hand, from the sprite's bottom centre. */
+const HAND = { x: 26, y: -40 };
+
 /** Stars in the shiny sparkle. */
 const SPARKLE_COUNT = 8;
 
@@ -34,6 +45,8 @@ export default class BattleFieldView {
     this._blink = null;
     /** The enemy trainer's sprite (showTrainer), or null. */
     this.trainer = null;
+    /** The player's back sprite in a Safari Zone battle (showPlayer), or null. */
+    this.player = null;
     /** The Tera sparkle timer, started by the first Terastallized sprite. */
     this._sparkles = null;
   }
@@ -65,6 +78,10 @@ export default class BattleFieldView {
       this.trainer.setY(at.y).setScale(at.scale);
       if (this.trainer.visible) this.trainer.setX(at.x);
     }
+    if (this.player) {
+      const at = this._playerSpot();
+      this.player.setPosition(at.x, at.y);
+    }
     const was = old?.battlers[this._ballTarget];
     const now = layout.battlers[this._ballTarget];
     if (this.ball && was && now) this.ball.setPosition(this.ball.x + now.x - was.x, this.ball.y + now.y - was.y);
@@ -92,6 +109,7 @@ export default class BattleFieldView {
    * one, and a Pokémon with no back sprite (the Gen 9 ones) shows its front. A female's own sprite comes first.
    */
   textureFor(b) {
+    if (b.ghost && this.scene.textures.exists(GHOST_SPRITE.key)) return GHOST_SPRITE.key;
     const shiny = !!b.shiny;
     const faces = b.side === 0 ? [true, false] : [false];
     for (const back of faces) {
@@ -307,6 +325,19 @@ export default class BattleFieldView {
     if (shown.length) teraSparkle(this.scene, shown);
   }
 
+  /** The SILPH SCOPE shows what a ghost is: it whites out and fades into the Pokémon (pokefirered General_SilphScoped). */
+  async unveil(b) {
+    const s = this.sprites[b.battlerIndex];
+    if (!s?.visible) return this.setSprite(b);
+    s.setTintFill?.(0xffffff);
+    await this.tween({ targets: s, alpha: 0, duration: 500 });
+    this.setSprite(b);
+    await this.tween({ targets: s, alpha: 1, duration: 500 });
+    s.clearTint();
+    if (b.shiny) await this.shinySparkle(b.battlerIndex);
+    return undefined;
+  }
+
   /** A coloured flash (status; stat changes without WebGL). */
   async flash(battlerIndex, color) {
     const s = this.sprites[battlerIndex];
@@ -348,16 +379,12 @@ export default class BattleFieldView {
   async throwBall(ballId, target, { blocked = false } = {}) {
     this.ball?.destroy();
     const spot = this.layout.battlers[target] ?? this.layout.battlers[1];
-    const ball = this.scene.add.image(40, 120, this._ballKey(ballId)).setScale(0.4).setDepth(60);
+    const from = await this._windUp();
+    const ball = this.scene.add.image(from.x, from.y, this._ballKey(ballId)).setScale(0.4).setDepth(60);
     this.ball = ball;
     this._ballTarget = target;
     const endY = spot.y - 40 * spot.scale;
-    await Promise.all([
-      this.tween({ targets: ball, x: spot.x, duration: 500, ease: 'Linear' }),
-      this.tween({ targets: ball, y: endY - 30, duration: 250, ease: 'Sine.easeOut', yoyo: true }),
-      this.tween({ targets: ball, angle: 720, duration: 500 }),
-    ]);
-    ball.y = endY;
+    await Promise.all([this._arc(ball, spot.x, endY), this._followThrough()]);
     if (blocked) {
       await this.tween({ targets: ball, x: spot.x - 40, y: spot.y + 10, alpha: 0, duration: 300 });
       ball.destroy();
@@ -371,6 +398,16 @@ export default class BattleFieldView {
       s.setVisible(false).clearTint();
     }
     await this.tween({ targets: ball, y: spot.y - 6, duration: 300, ease: 'Bounce.easeOut' });
+  }
+
+  /** Fly a thrown thing in a spinning arc to a point. */
+  async _arc(obj, x, y) {
+    await Promise.all([
+      this.tween({ targets: obj, x, duration: 500, ease: 'Linear' }),
+      this.tween({ targets: obj, y: y - 30, duration: 250, ease: 'Sine.easeOut', yoyo: true }),
+      this.tween({ targets: obj, angle: 720, duration: 500 }),
+    ]);
+    obj.y = y;
   }
 
   async shake() {
@@ -396,6 +433,75 @@ export default class BattleFieldView {
     if (!this.ball) return;
     this.ball.setTint(0x808080);
     await this.wait(400);
+  }
+
+  // ─── Safari Zone ──────────────────────────────────────────────────────────
+
+  /** Where the player stands: over their Pokémon's place, cut off by the message box as the games' back sprites are. */
+  _playerSpot() {
+    return { x: this.layout.battlers[0].x, y: this.layout.bottomY };
+  }
+
+  /** Put the player on the field, where their Pokémon would be (a Safari Zone battle sends none out). */
+  showPlayer(key) {
+    const at = this._playerSpot();
+    // Phaser counts the whole sheet as one frame more.
+    this._poses = THROW_POSES[(this.scene.textures.get(key)?.frameTotal ?? 0) - 1] ?? null;
+    this.player?.destroy();
+    this.player = this.scene.add.image(at.x, at.y, key, this._poses?.idle ?? 0).setOrigin(0.5, 1).setDepth(20);
+    return this.player;
+  }
+
+  async _pose(frames) {
+    for (const [frame, ticks] of frames) {
+      this.player.setFrame(frame);
+      await this.wait(ticks * 1000 / 60);
+    }
+  }
+
+  /** The player draws their arm back; answers where the throw starts (off the left edge with nobody on screen). */
+  async _windUp() {
+    if (!this.player) return { x: 40, y: 120 };
+    if (this._poses) await this._pose(this._poses.windUp);
+    return { x: this.player.x + HAND.x, y: this.player.y + HAND.y };
+  }
+
+  async _followThrough() {
+    if (!this.player || !this._poses) return;
+    await this._pose(this._poses.release);
+    this.player.setFrame(this._poses.idle);
+  }
+
+  /**
+   * Throw bait (it lands at the Pokémon's feet) or a rock (it hits the Pokémon).
+   * @param {'bait'|'rock'} thrown
+   * @param {number} target battlerIndex
+   */
+  async throwSafariItem(thrown, target) {
+    const spot = this.layout.battlers[target] ?? this.layout.battlers[1];
+    const from = await this._windUp();
+    const item = this.scene.add.image(from.x, from.y, SAFARI_ITEMS[thrown].key).setDepth(60);
+    const rock = thrown === 'rock';
+    await Promise.all([
+      this._arc(item, rock ? spot.x : spot.x - 24, rock ? spot.y - 30 * spot.scale : spot.y - 4),
+      this._followThrough(),
+    ]);
+    if (!rock) await this.wait(300);
+    item.destroy();
+  }
+
+  /** The wild Pokémon's turn: angry, it shakes; eating, it bobs; watching, it stands still. */
+  async safariReaction(battlerIndex, reaction) {
+    const s = this.sprites[battlerIndex];
+    if (!s?.visible || reaction === 'watching') return;
+    const spot = s.getData('spot');
+    if (reaction === 'angry') {
+      await this.tween({ targets: s, x: { from: spot.x - 3, to: spot.x + 3 }, duration: 50, yoyo: true, repeat: 3 });
+      s.x = spot.x;
+      return;
+    }
+    await this.tween({ targets: s, y: spot.y + 4, duration: 130, yoyo: true, repeat: 1, ease: 'Sine.easeInOut' });
+    s.y = spot.y;
   }
 
   // ─── Enemy trainer ────────────────────────────────────────────────────────
@@ -453,6 +559,7 @@ export default class BattleFieldView {
     this._sparkles?.remove?.();
     this._sparkles = null;
     this.trainer?.destroy();
+    this.player?.destroy();
     for (const s of Object.values(this.sprites)) s.destroy();
     this.ball?.destroy();
     this.bg.destroy();

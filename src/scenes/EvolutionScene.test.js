@@ -70,7 +70,8 @@ function launch(data, { volume, cached = true } = {}) {
   scene.create();
   const press = key => keyboard.emit(`keydown-${key}`);
   const run = ms => { for (let t = 0; t < ms; t += 50) scene.update(t, 50); };
-  return { scene, press, run, played, gameEvents, tracks, loaded, load, tweens, gamepad };
+  const musicTrack = () => tracks.find(t => t.key.startsWith('bgm-'));
+  return { scene, press, run, played, musicTrack, gameEvents, tracks, loaded, load, tweens, gamepad };
 }
 
 // ─── Tests ──────────────────────────────────────────────────────────────────
@@ -89,9 +90,10 @@ describe('EvolutionScene', () => {
     expect(scene.text.text).toBe('What? BULBASAUR is evolving!');
     press('Z');
     expect(scene.state).toBe('morph');
-    expect(played).toEqual(['bgm-evolution']);
+    expect(played).toEqual(['cry-1', 'bgm-evolution']);
     run(5000);
     expect(scene.state).toBe('reveal');
+    expect(played.at(-1)).toBe('cry-2');
     expect(scene.toImage.visible).toBe(true);
     expect(scene.toImage.tinted).toBe(false);
     expect(scene.text.text).toBe('Congratulations! Your BULBASAUR evolved into IVYSAUR!');
@@ -104,28 +106,29 @@ describe('EvolutionScene', () => {
   });
 
   test('music plays at the registry volume and follows a change to it', () => {
-    const { scene, press, tracks } = launch({ fromSpecies: 1, toSpecies: 2 }, { volume: { music: 0.3, sfx: 1 } });
+    const { scene, press, musicTrack } = launch({ fromSpecies: 1, toSpecies: 2 }, { volume: { music: 0.3, sfx: 1 } });
     press('Z');
-    expect(tracks[0].volume).toBe(0.3);
+    expect(musicTrack().volume).toBe(0.3);
     scene.registry.set('volume', { music: 0.8, sfx: 1 });
-    expect(tracks[0].volume).toBe(0.8);
+    expect(musicTrack().volume).toBe(0.8);
   });
 
   test('launch data volume wins over the registry and ignores its changes', () => {
-    const { scene, press, tracks } = launch({ fromSpecies: 1, toSpecies: 2, volume: { music: 0.1 } }, { volume: { music: 0.9 } });
+    const { scene, press, musicTrack } = launch({ fromSpecies: 1, toSpecies: 2, volume: { music: 0.1 } }, { volume: { music: 0.9 } });
     press('Z');
-    expect(tracks[0].volume).toBe(0.1);
+    expect(musicTrack().volume).toBe(0.1);
     scene.registry.set('volume', { music: 0.5 });
-    expect(tracks[0].volume).toBe(0.1);
+    expect(musicTrack().volume).toBe(0.1);
   });
 
   test('cancel during the morph stops the evolution', () => {
     const onComplete = jest.fn();
-    const { scene, press, run } = launch({ fromSpecies: 1, toSpecies: 2, fromName: 'BULBASAUR', onComplete });
+    const { scene, press, run, played } = launch({ fromSpecies: 1, toSpecies: 2, fromName: 'BULBASAUR', onComplete });
     press('Z');
     run(1000);
     press('X');
     expect(scene.text.text).toBe('Huh? BULBASAUR stopped evolving!');
+    expect(played.at(-1)).toBe('cry-1');
     expect(scene.fromImage.visible).toBe(true);
     press('Z');
     expect(onComplete).toHaveBeenCalledWith(false);
@@ -162,7 +165,7 @@ describe('EvolutionScene', () => {
     expect(scene.text.text).toBe('What? BULBASAUR is evolving!');
     press('Z');
     expect(scene.state).toBe('reveal');
-    expect(played).toEqual([]);
+    expect(played).toEqual(['cry-1', 'cry-2']);
     expect(scene.toImage.visible).toBe(true);
     expect(scene.text.text).toBe('Congratulations! Your BULBASAUR evolved into IVYSAUR!');
     press('Z');
@@ -225,12 +228,12 @@ describe('EvolutionScene', () => {
   });
 
   test('a resize lays the scene out again; shutdown stops the music and the listeners', () => {
-    const { scene, press, tracks } = launch({ fromSpecies: 1, toSpecies: 2 });
+    const { scene, press, musicTrack } = launch({ fromSpecies: 1, toSpecies: 2 });
     const layout = jest.spyOn(scene, 'layout');
     scene.scale.emit('resize', { width: 1280, height: 720 });
     expect(layout).toHaveBeenCalledWith(1280, 720);
     press('Z');
-    const stop = jest.spyOn(tracks[0], 'stop');
+    const stop = jest.spyOn(musicTrack(), 'stop');
     scene.events.emit('shutdown');
     expect(stop).toHaveBeenCalled();
     expect(scene.music).toBeNull();

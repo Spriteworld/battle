@@ -42,9 +42,11 @@ this.scene.start(SCENE_KEY, {
 - **Wild send-outs together:** consecutive wild `switch:in` events (a horde's five, a wild double's two) play as one
   step: their boxes take their places, then the Pokémon slide in side by side (`BattleScene._sendOutTogether`).
   Trainers' and the player's Pokémon still come out one at a time.
+- **Safari Zone:** the player stands where their Pokémon would, `SafariBox` ("SAFARI BALLS / Left: 30") takes the place of
+  its info box, and the command menu reads BALL, BAIT, ROCK, RUN.
 - **Status** (for tests and tools): `scene.status = { phase, screen, result, error }`. `phase` is `loading`, `playing`
   (events running), `input` (a menu is up; `screen` is its CommandFlow screen kind: `command`, `fight`, `target`,
-  `bag`, `ballTarget`, `party`, `ppMove`, `learnMove`, `confirm`, `catch`), `ended` or `error` (the error text is in
+  `bag`, `ballTarget`, `party`, `ppMove`, `learnMove`, `confirm`, `catch`, `safari`), `ended` or `error` (the error text is in
   `error`, and logged with `console.error`; nothing is drawn).
 - **Font:** text uses the theme's `font.family` (`Gen3` in the built-in themes). The page must load it with
   `@font-face` (`font/gen3.woff2`); the scene waits for `document.fonts.load` before drawing.
@@ -77,21 +79,35 @@ scene keeps drawing. It pauses the game's sound with it, and gives the sound bac
 | `pokemon/front/<id>.png`, `pokemon/back/<id>.png` (+ `shiny/`) | battle sprites. A shiny with no shiny sprite shows the plain one, and a Pokémon with no back sprite (the Gen 9 ones, #906 on) shows its front (`BattleFieldView.textureFor`). A female of a species with female art uses `female/` below the folder (`front/female/<id>.png`, `back/shiny/female/<id>.png` …; `FEMALE_SPRITES` in `femaleSprites.js` lists them, checked against the folders by its test) |
 | `pokemon/icons/<id>.png` (+ `shiny/`) | party icons for the player side; a shiny Pokémon gets `icons/shiny/<id>.png`, a female with a female icon `icons/female/<id>.png` (`pokemonIcon(id, { shiny, gender })`) |
 | `enemy.sprite` (a path or URL) | the enemy trainer's front sprite: `characters/trainer/<name>.png` (`trainerSpritePath(name)`), as character passes it |
+| `player.sprite` (a path or URL) | Safari Zone battles only: the player's back sprite, `characters/trainer/back/<name>.png` (`playerSpritePath(name)`: `red`, `leaf`, `brendan`, `may`), a strip of 64×64 frames, idle and throwing |
+| `battlescene/effects/safari_{bait,rock}.png`, `items/balls/safari.png` | Safari Zone battles only: what the player throws |
+| `battlescene/effects/ghost.png` | ghost battles only: the unidentified ghost |
 | `items/balls/<name>.png` | `poke_ball` → `poke.png`; the four common balls plus every ball in the player bags |
 | `ui/types/<type>.png`, `ui/categories/<cat>.png` | the fight menu's move info |
 | `ui/windows/*.png` | window skins a theme names (`light`'s Emerald frame, a `windowSkin`) |
 | `battlescene/effects/*` | PokeRogue's stat change pattern, Terastallize graphic, Tera pattern and sparkles (`EFFECTS`; see [PokeRogue effects](#pokerogue-effects)) |
+| `cries/<species>.ogg` | both parties' cries (`src/scenes/audio/cry.js`, Gen 1–9; see [Cries](#cries)) |
 | `se/*.wav` | sound effects (`SOUND_FILES`) |
 | `bgm/<key>.ogg` | battle music and jingles |
 | `font/gen3.woff2` | loaded by the page, not the scene |
 
 This repo's `public/` links these folders from its `worlds/_base` submodule (world-base, which character serves too) (`battlescene`, `pokemon`, `items`, `ui`, `characters`,
-`font`, `bgm`, and `se` → `soundfx`), at the same paths character serves them. So a config from character loads the same
+`font`, `bgm`, `cries`, and `se` → `soundfx`), at the same paths character serves them. So a config from character loads the same
 files on the dev page and in the harness, and character's own asset root works as `basePath`. `characters/` holds the trainer
 battle sprites (`characters/trainer/`) and the overworld sprites. `scenes/battle/publicAssets.test.js` checks that the links
 resolve and that every file the scene asks for is there: every Gen 1–3 Pokémon's sprites and icons (plain and shiny), every Gen 1–3 ball, the
 type and category icons, `BACKGROUNDS`, the PokeRogue effects, sounds, music and the harness presets' trainer sprites. Files character doesn't
 have yet are listed in its `KNOWN_MISSING` (empty at present).
+
+## Cries
+
+A Pokémon cries when it is sent out (a wild one when it appears) and when it faints, and the summary cries for each Pokémon
+it turns to (`PartyScreen`'s `onShowMon`). `cryModeFor` picks the `weak` cry with a status condition or HP at half or less;
+Pokémon sent out together cry one after the other, all but the last cut short; an unidentified ghost is silent. The music
+drops to a third under a cry. `CRY_MODES` has pokefirered's pitches. `EvolutionScene` cries before and after.
+
+`playCry(scene, species, { mode, volume, pan, basePath, onStart })` is exported for the host game: it loads the cry when it
+isn't there yet, and `onStart(ms)` is where the host turns its own music down.
 
 ## Layout
 

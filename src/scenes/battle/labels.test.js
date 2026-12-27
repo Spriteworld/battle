@@ -1,12 +1,20 @@
 import {
   commandItems, commandPrompt, moveDetails, ppColor, bagItems, errorText, learnMovePrompt, giveUpPrompt, confirmPrompt,
-  abilityBarText, withCancel, hasBackButton, CANCEL_LABEL,
+  abilityBarText, withCancel, hasBackButton, CANCEL_LABEL, safariPrompt,
 } from './labels.js';
 import { GEN_3 } from '@spriteworld/data';
 
 const options = (runDisabled = false) => [
   { id: 'fight' }, { id: 'bag' }, { id: 'pokemon' }, { id: 'run', disabled: runDisabled },
 ];
+
+describe('Safari Zone', () => {
+  test('the menu reads BALL, BAIT, ROCK, RUN under the player\'s prompt', () => {
+    const items = commandItems({ kind: 'safari', options: ['ball', 'bait', 'rock', 'run'].map(id => ({ id })) });
+    expect(items.map(i => [i.value, i.label])).toEqual([['ball', 'BALL'], ['bait', 'BAIT'], ['rock', 'ROCK'], ['run', 'RUN']]);
+    expect(safariPrompt('RED')).toMatch(/RED/);
+  });
+});
 
 describe('commandItems', () => {
   test('lists FIGHT, BAG, POKéMON and RUN', () => {

@@ -4,6 +4,7 @@
  * folders in its worlds/_base submodule). The key and URL helpers are pure, so tests check them without Phaser.
  */
 
+import { cryAsset } from '../audio/cry.js';
 import { themeTextures } from '../ui/themes.js';
 import { hasFemaleSprite, isFemale } from './femaleSprites.js';
 
@@ -152,6 +153,12 @@ export function battleSprites(state) {
   return [...out.values()];
 }
 
+/** Both parties' cries. @param {object} state @returns {{key: string, path: string}[]} */
+export function battleCries(state) {
+  const species = new Set((state.sides || []).flatMap(side => (side.party || []).map(p => p.species)));
+  return [...species].map(cryAsset).filter(Boolean);
+}
+
 /**
  * The balls in the player-side bags (`battle.bags`, bag ports with `list()`), so the throw shows the right one.
  *
@@ -188,6 +195,25 @@ export function trainerSprite(sprite) {
   return { key: `trainer-${sprite}`, path: sprite, url: /^(?:[a-z]+:|\/)/i.test(sprite) };
 }
 
+/** Where the player's back sprites live under basePath: 64×64 frames, top to bottom. */
+export const PLAYER_SPRITE_DIR = 'characters/trainer/back';
+/** One frame of a player back sprite. */
+export const PLAYER_FRAME = 64;
+
+/** A player back sprite's path from its name (`red` → characters/trainer/back/red.png). */
+export function playerSpritePath(name) {
+  return `${PLAYER_SPRITE_DIR}/${name}.png`;
+}
+
+/** Pokémon Tower's ghost before the SILPH SCOPE shows what it is (pokefirered graphics/pokemon/ghost). */
+export const GHOST_SPRITE = { key: 'pokemon-front-ghost', path: 'battlescene/effects/ghost.png' };
+
+/** What is thrown in the Safari Zone besides balls (pokefirered's battle animation graphics). */
+export const SAFARI_ITEMS = {
+  bait: { key: 'fx-safari-bait', path: 'battlescene/effects/safari_bait.png' },
+  rock: { key: 'fx-safari-rock', path: 'battlescene/effects/safari_rock.png' },
+};
+
 /**
  * Queue everything one battle needs.
  *
@@ -200,8 +226,10 @@ export function trainerSprite(sprite) {
  * @param {{battle: string, won: string}} [opts.music]
  * @param {string[]} [opts.balls] ball ids to load (default: the common ones)
  * @param {{key: string, path: string, url: boolean}|null} [opts.trainer] the enemy trainer's sprite (trainerSprite)
+ * @param {{key: string, path: string, url: boolean}|null} [opts.player] the player's back sprite (trainerSprite), Safari battles
  */
-export function preloadBattle(scene, { basePath = '/', background = 'field', state, theme, music, balls = [], trainer = null } = {}) {
+export function preloadBattle(scene, { basePath = '/', background = 'field', state, theme, music, balls = [], trainer = null,
+  player = null } = {}) {
   const load = (key, path, kind = 'image') => {
     if (kind === 'image' && scene.textures.exists(key)) return;
     if (kind === 'audio' && scene.cache.audio.exists(key)) return;
@@ -211,7 +239,10 @@ export function preloadBattle(scene, { basePath = '/', background = 'field', sta
   const arena = arenaTextures(background);
   load(arena.bg.key, arena.bg.path);
   load(arena.base.key, arena.base.path);
-  if (state) for (const s of battleSprites(state)) load(s.key, s.path);
+  if (state) {
+    for (const s of battleSprites(state)) load(s.key, s.path);
+    for (const c of battleCries(state)) load(c.key, c.path, 'audio');
+  }
   for (const b of ['poke_ball', 'great_ball', 'ultra_ball', 'master_ball', ...balls]) {
     const s = ballSprite(b);
     load(s.key, s.path);
@@ -221,6 +252,12 @@ export function preloadBattle(scene, { basePath = '/', background = 'field', sta
   if (trainer && !scene.textures.exists(trainer.key)) {
     scene.load.image(trainer.key, trainer.url ? trainer.path : assetUrl(basePath, trainer.path));
   }
+  if (player && !scene.textures.exists(player.key)) {
+    scene.load.spritesheet(player.key, player.url ? player.path : assetUrl(basePath, player.path),
+      { frameWidth: PLAYER_FRAME, frameHeight: PLAYER_FRAME });
+  }
+  if (state?.safari) for (const s of [ballSprite('safari_ball'), ...Object.values(SAFARI_ITEMS)]) load(s.key, s.path);
+  if (state?.ghost) load(GHOST_SPRITE.key, GHOST_SPRITE.path);
   if (theme) for (const t of themeTextures(theme)) load(t.key, t.url);
   for (const fx of Object.values(EFFECTS)) {
     if (scene.textures.exists(fx.key)) continue;

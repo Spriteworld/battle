@@ -14,6 +14,7 @@ import CommandFlow from './commandFlow.js';
  * @param {object} [policy]
  * @param {(screen: object) => string} [policy.command] the command to pick (default `fight`)
  * @param {(screen: object) => *} [policy.bag] the bag item to pick
+ * @param {(screen: object) => string} [policy.safari] the Safari command to pick (default `ball`)
  * @param {(screen: object) => number|undefined} [policy.move] the moveIndex to pick (default the first usable)
  */
 export function autoAnswer(flow, policy = {}) {
@@ -31,6 +32,7 @@ export function autoAnswer(flow, policy = {}) {
       case 'ppMove': out = flow.choose(0); break;
       case 'learnMove': out = flow.choose(s.moves.find(m => m.forgettable !== false).index); break;
       case 'confirm': out = flow.choose(true); break;
+      case 'safari': out = flow.choose(policy.safari?.(s) ?? 'ball'); break;
       case 'catch': out = flow.choose(s.balls[0]?.item ?? null); break;
       default: throw new Error(`unknown screen ${s.kind}`);
     }

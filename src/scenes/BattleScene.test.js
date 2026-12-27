@@ -212,6 +212,40 @@ describe('BattleScene', () => {
     expect(h.tracks.at(-1).playing).toBe(true);
   });
 
+  test('Pokémon cry as they come out and as they faint, over quieter music', async () => {
+    const h = launch({ preset: 'wild-gen3', speed: 4, volume: { music: 0.6, sfx: 1 } });
+    const { scene } = h;
+    const [mine, wild] = scene.driver.getState().sides.map(side => side.party[0].species);
+    await untilScreen(h, 'command');
+    const cries = () => h.played.filter(k => k.startsWith('cry-'));
+    expect(cries()).toEqual([`cry-${wild}`, `cry-${mine}`]);
+    const music = h.tracks.find(t => t.key.startsWith('bgm-'));
+    scene._cry(scene.view.battlers[0]);
+    expect(music.volume).toBeCloseTo(0.2);
+    await h.clock.run({ until: () => music.volume > 0.5 });
+    expect(music.volume).toBeCloseTo(0.6);
+
+    const before = cries().length;
+    await playOut(h);
+    expect(cries().length).toBeGreaterThan(before);
+    const heard = cries().length;
+    scene._cry({ species: 25, ghost: true });
+    expect(cries()).toHaveLength(heard);
+  });
+
+  test('two sent out together cry one after the other', async () => {
+    const shortCries = async (preset) => {
+      const h = launch({ preset, speed: 4 });
+      const cry = jest.spyOn(h.scene, '_cry');
+      await untilScreen(h, 'command');
+      return cry.mock.calls.map(([, opts]) => !!opts?.short);
+    };
+    // Five wild ones at once, then the player's.
+    expect(await shortCries('horde-gen3')).toEqual([true, true, true, true, false, false]);
+    // Trainers send theirs out one at a time.
+    expect(await shortCries('double-gen3')).toEqual([false, false, false, false]);
+  });
+
   test('no music or sound effects when they are not loaded or muted', async () => {
     const h = launch({ preset: 'wild-gen3', speed: 4, volume: { music: 1, sfx: 0 } }, { audio: () => false });
     await playOut(h);
@@ -441,6 +475,46 @@ describe('BattleScene', () => {
     scene.input.emit('pointerdown', centre(scene.infos[other]));
     await h.clock.run({ until: () => scene.status.screen !== 'target' });
     expect(scene.status.screen).not.toBe('target');
+  });
+
+  test('a ghost: its picture and name, unveiled only with the SILPH SCOPE', async () => {
+    const shown = async (preset) => {
+      const h = launch({ preset, speed: 4 });
+      await untilScreen(h, 'command');
+      return [h.scene.field.sprites[1].texture.key, h.scene.view.battlers[1].name];
+    };
+    expect(await shown('ghost-gen3')).toEqual(['pokemon-front-ghost', 'GHOST']);
+    const [key, name] = await shown('ghost-scope-gen3');
+    expect(key).toMatch(/105/);
+    expect(name).toBe('MAROWAK');
+  });
+
+  test('a Safari Zone battle: the player on the field, the ball box, a rock and a ball, then running', async () => {
+    const h = launch({ preset: 'safari-gen3', speed: 4 });
+    const { scene } = h;
+    await untilScreen(h, 'safari');
+    expect(scene.field.player.visible).toBe(true);
+    expect(scene.field.sprites[0]).toBeUndefined(); // no Pokémon of the player's
+    expect(scene.infos[0]?.visible ?? false).toBe(false);
+    expect(scene.safariBox.balls).toBe(30);
+    expect(scene.commandMenu.items.map(i => i.label)).toEqual(['BALL', 'BAIT', 'ROCK', 'RUN']);
+    scene.setTheme('light');
+    // Keep the wild Pokémon there and the ball failing: the battle's own rolls would do either.
+    const battle = scene.driver;
+    for (let i = 0; i < 4; i++) battle.rng.force('safariFlee', 0xffff);
+    const choose = async (id) => {
+      for (let i = 0; i < 40 && scene.status.phase === 'input' && scene.status.screen === 'safari'; i++) {
+        h.press(pickCommand(scene, id));
+        await h.clock.run({ until: () => true });
+      }
+      await untilScreen(h, 'safari');
+    };
+    await choose('rock');
+    battle.rng.force('catch', 0xffff);
+    await choose('ball');
+    expect(scene.safariBox.balls).toBe(29);
+    expect(await playOut(h, s => (s.status.screen === 'safari' ? pickCommand(s, 'run') : null)))
+      .toMatchObject({ phase: 'ended', error: null, result: { outcome: 'run', safariBalls: 29 } });
   });
 
   test('the mouse has a way back everywhere: CANCEL ends the bag, BACK leaves the fight menu', async () => {

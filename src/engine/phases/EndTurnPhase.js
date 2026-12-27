@@ -238,6 +238,7 @@ export default class EndTurnPhase extends Phase {
     if (!immune || !battle.ctx.weather) return;
     for (const b of order) {
       if (b.isFainted() || b.types.some(t => immune.includes(t))) continue;
+      if (battle.ghostVeiled && !b.side.isPlayer) continue; // pokefirered Cmd_weatherdamage
       if (WEATHER_SHELTER.has(b.getTag(VOLATILE.SEMI_INVULNERABLE)?.kind)) continue;
       // Safety Goggles (Gen 6 held item; pokeemerald-expansion HandleEndTurnWeatherDamage).
       if (b.holdEffect === 'SAFETY_GOGGLES') continue;

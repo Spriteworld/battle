@@ -15,6 +15,8 @@ function autoPlay(s, max = 200) {
     const r = s.request;
     if (r.kind === 'switch') s.submit({ switches: r.slots.map((sl, k) => ({ slot: sl.slot, partyIndex: sl.options[k] })) });
     else if (r.kind === 'catch') s.submit({ catches: r.trainers.map(t => ({ owner: t.owner, item: t.balls[0].item })) });
+    else if (r.kind === 'safari') s.submit({ type: 'ball' });
+    else if (s.battle.ghostVeiled) s.submit({ type: 'run' }); // nobody can move
     else s.submit({ commands: r.slots.map(sl => ({ type: 'fight', slot: sl.slot, moveIndex: Math.max(0, sl.moves.findIndex(m => !m.disabled)) })) });
   }
   return s;

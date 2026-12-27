@@ -4,7 +4,9 @@ import { ballIds } from '@spriteworld/data';
 import {
   pokemonSprite, pokemonIcon, ballSprite, typeIcon, categoryIcon, arenaTextures, trainerSpritePath,
   TYPES, SOUND_FILES, MUSIC, BACKGROUNDS, TRAINER_SPRITE_DIR, EFFECTS,
+  playerSpritePath, SAFARI_ITEMS, GHOST_SPRITE,
 } from './assets.js';
+import { cryAsset, LAST_CRY } from '../audio/cry.js';
 import { PRESETS } from '../../dev/harness/presets.js';
 import { spriteFromSetup } from '../../dev/harness/HarnessApp.js';
 
@@ -34,7 +36,7 @@ const SPECIES = Array.from({ length: 386 }, (_, i) => i + 1);
 run('public/ battle assets', () => {
   test('every public/ entry is a link into worlds/_base that resolves', () => {
     const entries = fs.readdirSync(PUBLIC, { withFileTypes: true });
-    expect(entries.map(e => e.name).sort()).toEqual(['battlescene', 'bgm', 'characters', 'font', 'items', 'pokemon', 'se', 'ui']);
+    expect(entries.map(e => e.name).sort()).toEqual(['battlescene', 'bgm', 'characters', 'cries', 'font', 'items', 'pokemon', 'se', 'ui']);
     for (const e of entries) {
       const full = path.join(PUBLIC, e.name);
       expect(fs.lstatSync(full).isSymbolicLink()).toBe(true);
@@ -48,6 +50,10 @@ run('public/ battle assets', () => {
       pokemonSprite(id, { shiny: true }).path, pokemonSprite(id, { back: true, shiny: true }).path,
       pokemonIcon(id).path, pokemonIcon(id, { shiny: true }).path,
     ]))).toEqual([]);
+  });
+
+  test('every Pokémon has its cry', () => {
+    expect(missing(Array.from({ length: LAST_CRY }, (_, i) => cryAsset(i + 1).path))).toEqual([]);
   });
 
   test('every ball in Gens 1–3 has its item icon', () => {
@@ -75,6 +81,16 @@ run('public/ battle assets', () => {
     const presetSprites = PRESETS.filter(p => p.enemySprite).map(p => spriteFromSetup(p.enemySprite));
     expect(presetSprites.length).toBeGreaterThan(0);
     expect(missing(presetSprites)).toEqual([]);
+  });
+
+  test('a Safari Zone battle has the player\'s back sprites, the ball, the bait and the rock', () => {
+    const files = [...['red', 'leaf', 'brendan', 'may'].map(playerSpritePath), ballSprite('safari_ball').path,
+      ...Object.values(SAFARI_ITEMS).map(s => s.path)];
+    expect(missing(files)).toEqual([]);
+  });
+
+  test('a ghost battle has the ghost', () => {
+    expect(missing([GHOST_SPRITE.path])).toEqual([]);
   });
 
   test('KNOWN_MISSING lists only files that are still missing', () => {

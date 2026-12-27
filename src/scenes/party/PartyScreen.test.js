@@ -154,6 +154,24 @@ describe('PartyScreen pointer', () => {
 });
 
 describe('PartyScreen (field, driven by handle)', () => {
+  test('`menu` can give each card its own rows; the window grows to fit them', () => {
+    const { screen } = makeField();
+    const onPick = jest.fn();
+    const menu = i => [...(i === 1 ? [{ label: 'SWEET SCENT', value: 'scent' }] : []), ...FIELD_PARTY_MENU];
+    screen.open(party(2), { menu, onPick });
+    const size = () => ({ w: screen.menu._rect.width, h: screen.menu._rect.height, right: screen.menu._rect.x + screen.menu._rect.width });
+    screen.handle('confirm');
+    const plain = size();
+    expect(screen.menu.items).toHaveLength(3);
+    screen.handle('cancel');
+    screen.handle('down');
+    screen.handle('confirm');
+    expect(size()).toEqual({ w: expect.any(Number), h: plain.h + 14, right: plain.right });
+    expect(size().w).toBeGreaterThan(plain.w);
+    screen.handle('confirm');
+    expect(onPick).toHaveBeenCalledWith(1, 'scent');
+  });
+
   test('SWITCH starts a swap; the second card ends it with onSwap', () => {
     const onSwap = jest.fn();
     const { screen } = makeField();

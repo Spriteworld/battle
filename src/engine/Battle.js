@@ -30,7 +30,7 @@ import { buildCommandRequest } from './phases/CommandPhase.js';
  *   let { events, request } = battle.start();
  *   while (request.kind !== 'end') ({ events, request } = battle.submit(response));
  *
- * Outcomes: 'win', 'lose', 'draw', 'run', 'fled', 'caught'.
+ * Outcomes: 'win', 'lose', 'draw', 'run', 'fled', 'caught', 'noSafariBalls'.
  * Request kinds: 'commands', 'switch', 'end' (more arrive with later milestones; see
  * docs/Integration.md).
  */
@@ -59,6 +59,7 @@ export default class Battle {
     this.field = new BattleField([
       new BattleSide({
         ...player, index: 0, party: trainers.flatMap(t => t.party), tagOwners: ownersTagged,
+        allowEmpty: !!this.config.safari,
         trainers: trainers.map(({ id, name, controller, ai, aiFlags, party }) => ({ id, name, controller, ai, aiFlags, size: party.length })),
       }, layout.player, rules),
       new BattleSide({ ...enemy, index: 1, wild: type === 'wild' }, layout.enemy, rules),
@@ -79,6 +80,14 @@ export default class Battle {
     /** Set by BattleEndPhase on a win: the prize (enemy.prizeMoney) and Pay Day money given, each after the multiplier. */
     this.prizeMoney = 0;
     this.payDayMoney = 0;
+    /**
+     * A Safari Zone battle (config.safari): the balls left, whether there's room for a catch, and data's encounter
+     * state (`Mechanics.safariEncounter`); null in any other.
+     */
+    this.safari = this.config.safari ? startSafari(this.config.safari, this.field.enemy.party[0]) : null;
+    /** A Pokémon Tower ghost (config.ghost): `{ unveiled }`; null in any other battle. The disguise is the Battler's. */
+    this.ghost = this.config.ghost ?? null;
+    if (this.ghost) this.field.enemy.party[0].disguised = true;
     /** Prize money multiplier (Amulet Coin: 2). */
     this.prizeMultiplier = 1;
     /** Last damage any move dealt (pokered wDamage; Gen 1 Counter). */
@@ -109,6 +118,11 @@ export default class Battle {
 
   get playerName() {
     return this.config.player.name;
+  }
+
+  /** Whether the foe is a ghost nobody can identify: no fighting it (pokefirered IS_BATTLE_TYPE_GHOST_WITHOUT_SCOPE). */
+  get ghostVeiled() {
+    return !!this.ghost && !this.ghost.unveiled;
   }
 
   // ─── Public API ───────────────────────────────────────────────────────────
@@ -145,6 +159,8 @@ export default class Battle {
     return {
       turn: this.turn, generation: this.generation, format: this.format, type: this.type,
       ended: this.ended, outcome: this.outcome,
+      ...(this.safari ? { safari: { balls: this.safari.balls } } : {}),
+      ...(this.ghost ? { ghost: { ...this.ghost } } : {}),
       field: {
         weather: this.field.weather, terrain: this.field.terrain,
         conditions: this.field.sides.map(sd => clone(sd.conditions)),
@@ -381,6 +397,12 @@ export default class Battle {
     this.queue.add(new BattleEndPhase(outcome));
   }
 
+  /** What a roaming Pokémon keeps between meetings (pokefirered UpdateRoamerHPStatus): HP and status, not PP. */
+  roamerLeft() {
+    const { hp, status, statusTurns } = this.field.enemy.party[0].toSpec();
+    return { hp, status, ...(statusTurns != null ? { statusTurns } : {}) };
+  }
+
   buildResult(outcome) {
     const side = this.field.player;
     const won = outcome === 'win';
@@ -430,6 +452,10 @@ export default class Battle {
       prizeMultiplier: this.prizeMultiplier,
       expGained: this.field.player.party.map(b => b.battleData.expGained),
       pendingEvolutions: evolutions,
+      // A Safari Zone battle: how many SAFARI BALLs are left.
+      ...(this.safari ? { safariBalls: this.safari.balls } : {}),
+      // A roaming Pokémon: how it left, for the next time it is met.
+      ...(this.config.roamer ? { roamer: this.roamerLeft() } : {}),
     };
   }
 
@@ -493,6 +519,15 @@ export default class Battle {
       }
     }
   }
+}
+
+/** The state of a Safari battle against `wild`, from the config's `safari`. */
+function startSafari({ balls, fleeRate, noRoom }, wild) {
+  const { id, catchRate = 255 } = wild.species;
+  return {
+    balls, noRoom,
+    encounter: Mechanics.safariEncounter({ catchRate, fleeRate: fleeRate ?? Mechanics.SAFARI_FLEE_RATES[id] ?? 0 }),
+  };
 }
 
 const clone = v => (v === undefined ? v : JSON.parse(JSON.stringify(v)));

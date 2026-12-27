@@ -623,6 +623,12 @@ export default class MovePhase extends Phase {
       return false;
     }
 
+    // pokefirered CANCELLER_GHOST: an unidentified ghost. Nobody gets a move off, and no PP is used.
+    if (battle.ghostVeiled) {
+      battle.message(user.side.isPlayer ? 'tooScaredToMove' : 'ghostGetOut', { pokemon: battle.nameOf(user) });
+      return false;
+    }
+
     // pokeemerald CANCELLER_IN_LOVE: after paralysis, 50%.
     if (user.hasTag(VOLATILE.INFATUATED)) {
       const source = battle.field.battler(user.getTag(VOLATILE.INFATUATED).sourceIndex);

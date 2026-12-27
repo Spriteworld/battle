@@ -17,6 +17,7 @@ import { byFieldOrder } from '../../engine/field/BattleField.js';
  * @property {number} level
  * @property {string} [gender]
  * @property {boolean} [shiny]
+ * @property {boolean} [ghost] an unidentified ghost: shown as one, whatever its species
  * @property {number} hp
  * @property {number} maxHp
  * @property {string|null} status
@@ -64,6 +65,7 @@ import { byFieldOrder } from '../../engine/field/BattleField.js';
  *   key → turns left (timed ones count down at `turn:end`, as EndTurnPhase does) and Spikes layers
  * @property {Record<number, Record<string, {turns: number|null}>>} slotEffects by battlerIndex: Future Sight, Wish
  * @property {PartyMemberView[][]} parties by side, in party order (`seedView`)
+ * @property {{balls: number}|null} safari a Safari Zone battle's SAFARI BALLs left
  * @property {number} turn
  * @property {string|null} outcome
  */
@@ -73,7 +75,7 @@ export function createView() {
   return {
     generation: 3, format: 'single', battleType: 'wild', layout: { player: 1, enemy: 1 }, sides: [],
     battlers: {}, weather: null, weatherTurns: null, sideConditions: [{}, {}], slotEffects: {}, parties: [[], []],
-    turn: 0, outcome: null,
+    safari: null, turn: 0, outcome: null,
   };
 }
 
@@ -92,6 +94,7 @@ export function seedView(view, state) {
   view.weatherTurns = null;
   view.sideConditions = [0, 1].map(side => Object.fromEntries(Object.entries(state?.field?.conditions?.[side] ?? {})
     .map(([key, c]) => [key, { turns: c?.turns ?? null, layers: c?.layers ?? null }])));
+  view.safari = state?.safari ? { balls: state.safari.balls } : null;
   view.parties = [[], []];
   for (const side of state?.sides ?? []) {
     view.parties[side.index] = (side.party ?? []).map((p, i) => ({
@@ -110,7 +113,7 @@ export function seedView(view, state) {
 /** Battler payload fields copied from `switch:in`. */
 const VIEW_FIELDS = ['battlerIndex', 'side', 'slot', 'partyIndex', 'name', 'species', 'speciesName', 'level',
   'gender', 'shiny', 'hp', 'maxHp', 'status', 'types', 'stages', 'tags', 'exp', 'expLevel', 'expNext', 'boss', 'passive',
-  'moves', 'teraType'];
+  'moves', 'teraType', 'ghost'];
 
 /** Side conditions that count down by one at the end of each turn (EndTurnPhase's TIMED_CONDITIONS). */
 const TIMED_CONDITIONS = ['REFLECT', 'LIGHT_SCREEN', 'MIST', 'SAFEGUARD'];
@@ -213,6 +216,12 @@ const REDUCERS = {
     patch(view, e.target, { active: false });
     if (b) member(view, b.side, b.partyIndex, { caught: true });
   },
+  'ghost:unveil': (view, e) => {
+    patch(view, e.battlerIndex, { name: e.name, species: e.species, speciesName: e.speciesName, gender: e.gender,
+      shiny: e.shiny, types: [...(e.types || [])], ghost: false });
+    memberOf(view, e, { name: e.name, species: e.species });
+  },
+  'safari:balls': (view, e) => { view.safari = { balls: e.balls }; },
   'run:success': (view, e) => {
     // A wild Pokémon that fled (Teleport, Roar) leaves the field.
     if (e.battlerIndex != null && view.battlers[e.battlerIndex]?.side === 1) patch(view, e.battlerIndex, { active: false });

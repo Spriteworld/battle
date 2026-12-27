@@ -294,6 +294,20 @@ describe('HarnessApp battle', () => {
     expect(() => configFromSetup({ ...app.setup, dexCaught: 'lots' })).toThrow(/whole number/);
   });
 
+  test('Safari Zone: the Safari balls field, its four commands and a ball that catches', () => {
+    const app = mount({ preset: 'safari-gen3' });
+    click('start');
+    expect(app.session.config.safari).toMatchObject({ balls: 30 });
+    expect(setupFromConfig(app.session.config).safari).toBe('30');
+    expect($('request').dataset.kind).toBe('safari');
+    click('safari-rock');
+    expect($('safari-balls').textContent).toMatch(/left: 30/);
+    click('force-catch');
+    click('safari-ball');
+    expect($('outcome').textContent).toMatch(/caught/);
+    expect(app.session.request.result.safariBalls).toBe(29);
+  });
+
   test('Passives: everyone turns on options.extras.passives; Passive: lines set one', () => {
     const app = mount();
     select('passives', '1');

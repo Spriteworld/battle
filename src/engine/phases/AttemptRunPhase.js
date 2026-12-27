@@ -16,8 +16,9 @@ export default class AttemptRunPhase extends Phase {
   start(battle) {
     const side = this.battler.side;
     const foe = battle.field.opponentsOf(this.battler)[0];
-    // Running from a raid (ruleset raid.canRun) is leaving it: it always works.
-    const escaped = !foe || battle.format === 'raid' || Mechanics.rollEscape({
+    // Running from a raid (ruleset raid.canRun) is leaving it: it always works. So does running from an
+    // unidentified ghost (pokefirered TryRunFromBattle).
+    const escaped = !foe || battle.format === 'raid' || battle.ghostVeiled || Mechanics.rollEscape({
       playerSpeed: this.battler.stats.speed,
       enemySpeed: foe.stats.speed,
       attempts: side.runAttempts,

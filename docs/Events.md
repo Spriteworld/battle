@@ -44,15 +44,15 @@ The Phaser scenes' own `game.events` (`evolution-complete`, `battle-complete`) a
 
 | Type | Payload |
 |---|---|
-| `battle:start` | `generation, format` (`single`, `double`, `triple`, `horde`, `boss`, `raid`, `sextuple`), `battleType` (`wild`, `trainer`), `layout: { player, enemy }` (slots per side), `sides: [{ index, name, wild, partySize, trainers? }]` (`trainers: [{ id, name, controller }]` on the player's side when `player.trainers` was given); always the first event |
+| `battle:start` | `generation, format` (`single`, `double`, `triple`, `horde`, `boss`, `raid`, `sextuple`), `battleType` (`wild`, `trainer`), `layout: { player, enemy }` (slots per side), `sides: [{ index, name, wild, partySize, trainers? }]` (`trainers: [{ id, name, controller }]` on the player's side when `player.trainers` was given), `safari: { balls }` in a Safari Zone battle, `ghost: { unveiled }` in a ghost battle; always the first event |
 | `turn:start` | — (empty payload) |
 | `turn:end` | — (emitted after residual damage and the faints it caused, before the end-of-turn replacements: their `switch:in` events follow it; not emitted again after a refill) |
-| `request` | `kind` (`commands`, `switch`, `learnMove` or `catch` (a won raid)). The engine is waiting for input; the full request is what `start` / `submit` return. A `switch` request carries `reason` `faint`, `batonPass` or `shift` (battle style SHIFT's optional offer, Integration.md) |
+| `request` | `kind` (`commands`, `switch`, `learnMove`, `catch` (a won raid) or `safari` (a Safari Zone turn)). The engine is waiting for input; the full request is what `start` / `submit` return. A `switch` request carries `reason` `faint`, `batonPass` or `shift` (battle style SHIFT's optional offer, Integration.md) |
 | `message` | `key` (a MESSAGES key in `text/messages.js`), `text` (the formatted English line) |
 | `trainer:controller` | `trainer` (a player-side trainer id), `controller` (`human` or `ai`): `battle.setController` handed the trainer to a person or the AI (someone dropped out of a raid, or joined back). No text |
 | `trainer:return` | `side` (1), `mid?`, `lines?`: the enemy trainer comes back on screen (the scene slides in `enemy.sprite`). At the end of a won or lost trainer battle, before "Player defeated X!" and their `enemy.text.defeat` line, or their `enemy.text.victory` line and the white-out. With `mid: true`, mid-battle to say the `enemy.text` lines named in `lines` (`start`, `firstDown`, `lastSwitchIn`, `lastLowHp`); the scene fades the enemy's Pokémon out meanwhile, and `trainer:leave` follows the lines. No text of its own |
 | `trainer:leave` | `side` (1): after a mid-battle trainer line; the trainer slides off again and the enemy's Pokémon and boxes come back. No text of its own |
-| `battle:end` | `outcome` (`win`, `lose`, `run` (the player ran, used a Poké Doll, Teleported, or the player's Pokémon was Roared away), `fled` (the wild Pokémon Teleported or was Roared away), `caught`, `draw`), `turns`; always the last event |
+| `battle:end` | `outcome` (`win`, `lose`, `run` (the player ran, used a Poké Doll, Teleported, or the player's Pokémon was Roared away), `fled` (the wild Pokémon Teleported, was Roared away, or fled in the Safari Zone), `caught`, `draw`, `noSafariBalls` (the last SAFARI BALL missed)), `turns`; always the last event |
 
 ## Switching and fainting
 
@@ -176,6 +176,27 @@ the same events, each with `owner` (the trainer id), `side` (1) and `partyIndex`
 | `catch:shake` | `target, shake` (1–3): one per wobble, before the result |
 | `catch:fail` | `target, ball, shakes` (0–3), `critical`: it broke free; the wobble count picks the text |
 | `catch:success` | `target, ball, species`, `critical` (the caught spec's species: Ditto for a transformed Pokémon in Gen 1/2), `remaining` (only when other wild Pokémon still stand: a horde with `horde.catchWhenOneLeft: false`; the caught one leaves the field and the battle goes on). Otherwise `battle:end` with `caught` follows. With the `catchExp` battle feature the caught Pokémon's `exp:gain` (and any `level:up`, `move:learned`) come first |
+
+## Safari Zone
+
+SafariPhase (`config.safari`, [BattleTypes.md](BattleTypes.md#safari-zone)). A thrown SAFARI BALL is `safari:balls`, then
+the catching events above with `ball: 'safari_ball'`. No Pokémon of the player's is out, so `battlerIndex: 0` is the player.
+A wild Pokémon that flees is `run:success` with its `battlerIndex`, then `battle:end` with `fled`.
+
+| Type | Payload |
+|---|---|
+| `safari:balls` | `balls`: SAFARI BALLs left, as one is thrown |
+| `safari:throw` | `battlerIndex` (0), `target`, `thrown` (`bait` or `rock`). The text comes before the event |
+| `safari:reaction` | `battlerIndex` (the wild Pokémon), `reaction` (`watching`, `angry` or `eating`): it stayed. The text comes before the event |
+
+## Ghosts
+
+A `config.ghost` battle ([BattleTypes.md](BattleTypes.md#ghosts)). While the wild Pokémon is unidentified its `switch:in`
+has `ghost: true` and the name `GHOST`.
+
+| Type | Payload |
+|---|---|
+| `ghost:unveil` | the battler's whole view, as in `switch:in` but without `slot`: the SILPH SCOPE shows what it is, before the player's send-out |
 
 ## EXP and level-ups
 

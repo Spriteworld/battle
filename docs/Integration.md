@@ -91,6 +91,9 @@ this.scene.start(SCENE_KEY, { battle: driver, onComplete: () => {} });
 | `type` | `'wild'` | `'wild'` or `'trainer'`. A wild `enemy.party` has at most one Pokémon per field slot |
 | `seed` | `0` | 32-bit integer; same seed + same responses = same events |
 | `player` | — | `{ name = 'PLAYER', party: MonSpec[], bag = {}, caughtSpecies = [] }`, or `{ trainers: [{ id, name?, party, bag?, controller = 'human', ai? }], … }` instead of `party` / `bag`: one trainer, or one per slot (trainer *i* owns slot *i*, refills it from its own party and uses its own bag; `controller: 'ai'` slots are played by the engine, with `ai` / `aiFlags` as for `enemy`; the default is `smart` without switching or items, see [AI.md](AI.md)). See [BattleTypes.md](BattleTypes.md) "Raids". `bag` is the game's own bag (see below); only items in it can be used. `caughtSpecies`: dex numbers or names already caught (Repeat Ball). `caughtCount`: species registered as caught, for the critical capture chance (default `caughtSpecies.length`). `catchingCharm: true` doubles that chance. `expShare: false` switches the Exp. Share off for the battle (the `expShare` [battle feature](BattleFeatures.md) in `'key-item'` / `'toggle'` mode; `'key-item'` also needs `exp_share` in the bag). `badges`: the gym badges the player owns, as numbers 1–8 in the order the region gives them out, mapped from the game's flags; they boost the player's stats (the `badgeBoosts` battle feature). Leave them out for battles without badge boosts (link, Battle Tower / Frontier, Secret Bases) |
+| `safari` | off | `{ balls = 30, fleeRate, noRoom = false }`: a Safari Zone battle (wild singles; `player.party` may be empty). `player.sprite` (scene only) is then the player's back sprite, `playerSpritePath('red')`. See [BattleTypes.md](BattleTypes.md#safari-zone) |
+| `ghost` | off | `{ unveiled = false }`: a Pokémon Tower ghost (wild singles), unidentified or shown by the SILPH SCOPE. See [BattleTypes.md](BattleTypes.md#ghosts). A Pokédex should count it as seen at `ghost:unveil`, not at a `switch:in` with `ghost: true` |
+| `roamer` | off | `true`: a roaming Pokémon (wild singles) that flees each turn unless held; see [BattleTypes.md](BattleTypes.md#roaming-pokémon). Keep `result.roamer` for the next meeting |
 | `enemy` | — | `{ name, party: MonSpec[], ai = 'random', aiFlags = [], items = [], prizeMoney = 0, trainerClass, sprite, text }`; `name` is used for trainer text. `trainerClass` (scene only): picks the battle music (`musicFor`: gym leader, Elite Four, champion …); character passes its AI type. `ai`: an AI preset (the trainer's `use-ai`: `wild`, `trainer`, `gym_leader`, `elite_four`, `champions`, `gen_1` … `gen_8`, or `random`, `smartRandom`, `smart`); `aiFlags` adds flags or, with a leading `-`, removes them; `items` (trainer battles): up to 4 items the trainer uses by pokeemerald's rules. See [AI.md](AI.md). `prizeMoney` (trainer battles): the prize as the game works it out (character: highest level × 50 × `gameDef.prizeMoneyMultiplier`); the engine doubles it for an Amulet Coin and prints it on a win. `sprite` (trainer battles): the trainer's front sprite for the scene, a path under `basePath` or a URL (`/…`, `http:…`, `data:…`); it stands on the enemy base until the first send-out and comes back at the end. `text` (trainer battles): the trainer's own lines, each a string or an array of strings, each said at most once. Each string is cut into messages of at most two lines (`\n` breaks a line; a blank line ends a message early, as FRLG's `\p`). At the end: `defeat` follows "Player defeated X!", `victory` comes before the white-out (event `trainer:return` brings the trainer back first). Mid-battle, the trainer slides in to say them (pokeemerald-expansion's trainer slides): `start` before the first turn, `firstDown` when one of their Pokémon first faints (not their last), `lastSwitchIn` as they send out their last Pokémon, `lastLowHp` when their last Pokémon falls to ¼ HP or less. See `src/engine/field/trainerLines.js` |
 | `field` | `{}` | `{ weather, terrain, fishing, timeOfDay }`: `weather` (`RAIN`, `SUN`, `SANDSTORM`, `HAIL`; later gens also `FOG`, `SNOW`, `HARSH_SUN`, `HEAVY_RAIN`, `STRONG_WINDS`) is the weather the battle starts in, for good (character passes none yet: overworld weather doesn't reach battles); once the leads are out the battle says so ("It is raining."), before any switch-in ability. `terrain` is a data `BATTLE_TERRAIN` key (`UNDERWATER` powers the Dive Ball); `fishing: true` for a fishing encounter (Gen 2 Lure Ball); `timeOfDay`: `'morning'`, `'day'` or `'night'` for day/night friendship evolutions in `result.pendingEvolutions` (unset: they never come up) |
 | `options.*` | | Each option's default comes from the ruleset's `options` when it sets one, else the default below |
@@ -216,12 +219,20 @@ With `player.trainers` it carries `owner`; an AI trainer's Pokémon gives the mo
 Answer `{ catches: [{ owner, item }] }` (`item: null` passes), or `{ item }` when one trainer is asked. AI trainers
 throw their first ball. Catches land in `result.catches` with `owner`.
 
+**`safari`**: a turn of a Safari Zone battle (`config.safari`, [BattleTypes.md](BattleTypes.md#safari-zone)).
+
+```js
+{ kind: 'safari', turn, balls, pokemon /* its name */, commands: ['ball', 'bait', 'rock', 'run'] }
+```
+
+Answer `{ type }` with one of the commands.
+
 **`end`**: `{ kind: 'end', result }`.
 
 ## BattleResult
 
 ```js
-{ outcome: 'win' | 'lose' | 'run' | 'fled' | 'caught' | 'draw', turns, seed,
+{ outcome: 'win' | 'lose' | 'run' | 'fled' | 'caught' | 'draw' | 'noSafariBalls', turns, seed,
   party: MonSpec[],          // player's party after battle (hp, pp, status)
   caught: null | { spec: MonSpec, ball, metLevel },   // outcome 'caught': the wild Pokémon with its HP, status, item
   money: 0,                  // win: prizeMoney + payDayMoney, to add to the player's money
@@ -231,6 +242,8 @@ throw their first ball. Catches land in `result.catches` with `owner`.
   expGained: number[],       // EXP each party member gained, by party index
   pendingEvolutions: [{ partyIndex, species, into, method, alsoCreates? }],
   catches: [{ spec, ball, metLevel, owner? }],
+  safariBalls?: number,      // a Safari Zone battle: SAFARI BALLs left
+  roamer?: { hp, status, statusTurns? },   // config.roamer: how the wild Pokémon left
   trainers?: [{ id, name, controller, party, expGained, pendingEvolutions, caught }] }
 ```
 
@@ -319,7 +332,7 @@ this.scene.get(SCENE_KEY).setFov(store.state.game.fov);     // an options change
 ```
 
 - **Assets** under `basePath`: `battlescene/`, `pokemon/front|back[/shiny]|icons/`, `items/balls/`, `ui/types/`,
-  `ui/categories/`, `ui/windows/`, `se/`, `bgm/` (the layout of `character/worlds/_base`). The page loads the theme's
+  `ui/categories/`, `ui/windows/`, `se/`, `bgm/`, `cries/` (the layout of `character/worlds/_base`). The page loads the theme's
   font (`font/gen3.woff2` as `Gen3`). See [Scene.md](Scene.md#assets-under-basepath).
 - **Reuse:** `Window`, `Menu`, `MessageBox`, `addText`, `InputController` and the theme registry are exported, so the
   consumer's own menus can share the battle's look ([UI.md](UI.md)). So are the party and summary screens

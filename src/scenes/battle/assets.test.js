@@ -96,7 +96,8 @@ describe('preloadBattle', () => {
     expect(images['ball-net']).toBe('/assets/items/balls/net.png');
     expect(images['type-fire']).toBeDefined();
     const audio = Object.fromEntries(scene.loaded.audio);
-    expect(Object.keys(audio)).toHaveLength(Object.keys(SOUND_FILES).length + 2);
+    expect(Object.keys(audio)).toHaveLength(Object.keys(SOUND_FILES).length + 3);
+    expect(audio['cry-1']).toBe('/assets/cries/1.ogg');
     expect(audio['bgm-battle-wild']).toBe('/assets/bgm/battle-wild.ogg');
     expect(scene.loaded.spritesheet).toEqual([
       ['fx-battle-stats', '/assets/battlescene/effects/battle_stats.png', { frameWidth: 32, frameHeight: 32 }],
@@ -105,6 +106,30 @@ describe('preloadBattle', () => {
     expect(images['fx-tera']).toBe('/assets/battlescene/effects/tera.png');
     expect(scene.loaded.atlas).toEqual([
       ['fx-tera-sparkle', '/assets/battlescene/effects/tera_sparkle.png', '/assets/battlescene/effects/tera_sparkle.json']]);
+  });
+
+  test('only a ghost battle loads the ghost', () => {
+    const load = (state) => {
+      const scene = fakeScene();
+      preloadBattle(scene, { basePath: '/assets/', state });
+      return Object.fromEntries(scene.loaded.image)['pokemon-front-ghost'];
+    };
+    expect(load({ sides: [], ghost: { unveiled: false } })).toBe('/assets/battlescene/effects/ghost.png');
+    expect(load({ sides: [] })).toBeUndefined();
+  });
+
+  test('a Safari Zone battle also loads the player\'s back sprite, the SAFARI BALL, bait and rock', () => {
+    const scene = fakeScene();
+    preloadBattle(scene, {
+      basePath: '/assets/', state: { sides: [], safari: { balls: 30 } },
+      player: { key: 'trainer-red', path: 'characters/trainer/back/red.png' },
+    });
+    const images = Object.fromEntries(scene.loaded.image);
+    expect(images['ball-safari']).toBe('/assets/items/balls/safari.png');
+    expect(Object.values(images)).toEqual(expect.arrayContaining(
+      ['/assets/battlescene/effects/safari_bait.png', '/assets/battlescene/effects/safari_rock.png']));
+    expect(scene.loaded.spritesheet).toContainEqual(
+      ['trainer-red', '/assets/characters/trainer/back/red.png', { frameWidth: 64, frameHeight: 64 }]);
   });
 
   test('skips what is already loaded', () => {

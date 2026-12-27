@@ -319,6 +319,24 @@ export const MESSAGES = {
   ballCaught: 'Gotcha! {pokemon} was caught!',
   ballCaughtGen1: 'All right! {pokemon} was caught!',
 
+  // ─── Safari Zone (pokefirered battle_message.c) ───────────────────────────
+  safariThrewBait: '{player} threw some BAIT at the {pokemon}!',
+  safariThrewRock: '{player} threw a ROCK at the {pokemon}!',
+  safariWatching: '{pokemon} is watching carefully!',
+  safariAngry: '{pokemon} is angry!',
+  safariEating: '{pokemon} is eating!',
+  safariOutOfBalls: "ANNOUNCER: You're out of SAFARI BALLS! Game over!",
+  safariBoxFull: "The BOX is full! You can't catch any more!",
+  wildFled: 'Wild {pokemon} fled!',
+
+  // ─── Pokémon Tower's ghosts (pokefirered battle_message.c) ────────────────
+  ghostAppeared: 'The GHOST appeared!',
+  ghostCantId: "Darn! The GHOST can't be ID'd!",
+  silphScopeUnveiled: "SILPH SCOPE unveiled the GHOST's identity!",
+  ghostWas: 'The GHOST was {pokemon}!',
+  tooScaredToMove: '{pokemon} is too scared to move!',
+  ghostGetOut: 'GHOST: Get out…… Get out……',
+
   // ─── Move restrictions ────────────────────────────────────────────────────
   moveDisabled: "{pokemon}'s {move} was disabled!",
   moveIsDisabled: "{pokemon}'s {move} is disabled!",

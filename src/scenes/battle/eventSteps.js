@@ -12,7 +12,7 @@
  * @typedef {object} Step
  * @property {string} kind `text`, `sendOut`, `recall`, `faint`, `moveUse`, `hit`, `hp`, `status`, `stat`,
  *   `refresh`, `ability`, `exp`, `levelUp`, `throw`, `shake`, `breakFree`, `caught`, `blocked`, `boss`, `weather`,
- *   `sound`, `end`, `request`, `damageNumber`
+ *   `sound`, `end`, `request`, `damageNumber`, `safariThrow`, `safariReaction`, `unveil`
  */
 
 const NO_STEPS = () => [];
@@ -120,6 +120,14 @@ export const EVENT_STEPS = {
   'catch:shake': e => [{ kind: 'shake', target: e.target, shake: e.shake }],
   'catch:fail': e => [{ kind: 'breakFree', target: e.target }],
   'catch:success': e => [{ kind: 'caught', target: e.target }],
+
+  // ── Safari Zone ──
+  'safari:balls': NO_STEPS, // the box follows the view
+  'safari:throw': e => [{ kind: 'safariThrow', thrown: e.thrown, target: e.target }],
+  'safari:reaction': e => [{ kind: 'safariReaction', battlerIndex: e.battlerIndex, reaction: e.reaction }],
+
+  // ── Pokémon Tower ──
+  'ghost:unveil': e => [{ kind: 'unveil', battlerIndex: e.battlerIndex }],
 
   // ── EXP ──
   'exp:gain': (e, view) => (onFieldBattler(e, view) ? [{

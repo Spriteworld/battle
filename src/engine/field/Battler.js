@@ -75,6 +75,8 @@ export default class Battler {
     if (!Array.isArray(spec.moves) || spec.moves.length === 0) throw new BattleError(`${species.species}: spec.moves is required`);
 
     this.spec = spec;
+    /** A Pokémon Tower ghost nobody has identified: named GHOST, and `view()` keeps the rest back (Battle.ghost). */
+    this.disguised = false;
     this.generation = generation;
     /** The generation with its battle features (battle.rules); data lookups take it. */
     this.rules = rules;
@@ -250,6 +252,7 @@ export default class Battler {
 
   /** Nickname, else the species' shown name (NIDORAN♀, MR. MIME), in capitals. */
   get name() {
+    if (this.disguised) return 'GHOST'; // pokefirered gText_Ghost
     return (this.nickname ?? this.baseSpecies.displayName ?? this.baseSpecies.species).toUpperCase();
   }
 
@@ -331,9 +334,15 @@ export default class Battler {
 
   // ─── EXP and levels ───────────────────────────────────────────────────────
 
-  /** Add EXP, capped at the level-100 total. Doesn't level up (see setLevel). */
+  /** The level EXP can take it to: the `levelCap` battle feature (100 in the games). */
+  get levelCap() {
+    return Math.floor(Mechanics.feature(this.rules, 'levelCap'));
+  }
+
+  /** Add EXP, capped at the level cap's total (one above the cap keeps what it has). Doesn't level up (see setLevel). */
   gainExp(amount) {
-    this.exp = Mechanics.capExp(this.growth, this.exp + Math.max(0, amount));
+    const most = Math.max(this.exp, Mechanics.expForLevel(this.growth, this.levelCap));
+    this.exp = Math.min(most, this.exp + Math.max(0, amount));
     this.battleData.expGained += Math.max(0, amount);
   }
 
@@ -462,6 +471,8 @@ export default class Battler {
       ...(this.boss ? { boss: { ...this.boss } } : {}),
       ...(this.passive ? { passive: this.passive } : {}),
       ...(this.teraType ? { teraType: this.teraType } : {}),
+      // A veiled ghost gives nothing away but its level and HP. `species` stays, for loading its sprite.
+      ...(this.disguised ? { ghost: true, speciesName: this.name, gender: null, shiny: false, types: [] } : {}),
     };
   }
 
@@ -487,10 +498,10 @@ export default class Battler {
     };
   }
 
-  /** The EXP bar: `exp` (total), `expLevel` (total at the current level), `expNext` (at the next; = expLevel at 100). */
+  /** The EXP bar: `exp` (total), `expLevel` (total at the current level), `expNext` (at the next; = expLevel at the level cap). */
   expView() {
     const expLevel = Mechanics.expForLevel(this.growth, this.level);
-    const expNext = this.level >= 100 ? expLevel : Mechanics.expForLevel(this.growth, this.level + 1);
+    const expNext = this.level >= this.levelCap ? expLevel : Mechanics.expForLevel(this.growth, this.level + 1);
     return { exp: this.exp, expLevel, expNext };
   }
 

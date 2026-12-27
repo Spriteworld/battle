@@ -2,12 +2,13 @@ import Phase from '../core/Phase.js';
 import CommandPhase from './CommandPhase.js';
 import EnemyCommandPhase from './EnemyCommandPhase.js';
 import TurnStartPhase from './TurnStartPhase.js';
+import SafariPhase from './SafariPhase.js';
 import { turnStartItems } from '../items/heldItems.js';
 import { slotOfIndex } from '../field/BattleField.js';
 import { startLine } from '../field/trainerLines.js';
 
 /**
- * Starts a turn: resets per-turn data and queues command collection.
+ * Starts a turn: resets per-turn data and queues command collection (a Safari battle's whole turn is SafariPhase).
  * Triples first auto-centre (Showdown endTurn): when each side has one Pokémon left in all and the two
  * can't reach each other, both move to the centre.
  */
@@ -27,6 +28,10 @@ export default class TurnInitPhase extends Phase {
       if (b.summon.firstTurn > 0) b.summon.firstTurn -= 1;
     }
     battle.emit('turn:start', {});
+    if (battle.safari) {
+      battle.queue.add(new SafariPhase());
+      return;
+    }
     // Gen 2 Berserk Gene / Amulet Coin before the commands (pokecrystal HandleBerserkGene).
     turnStartItems(battle);
     battle.queue.add(new CommandPhase(), new EnemyCommandPhase(), new TurnStartPhase());

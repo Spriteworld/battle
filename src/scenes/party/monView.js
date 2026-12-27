@@ -39,6 +39,8 @@ import { itemName, abilityName } from '../../engine/text/messages.js';
  * @property {number|null} [metLevel] the level it was met at: the trainer memo
  * @property {string|null} [metLocation] the place it was met at ('ROUTE 1'): the trainer memo
  * @property {{label: string, value: string}[]} [info] extra INFO-page rows, after the standard ones
+ * @property {string} [egg] an egg: how close it is to hatching (`eggHatchText`). The widgets then show only its name,
+ *   picture and this line; every other field but `name`, `species` and `selectable` may be left out (`eggMonView`)
  */
 
 /**
@@ -92,8 +94,36 @@ export function evMax(generation = 3) {
 }
 
 /**
+ * How close an egg is to hatching, from its egg cycles left (pokefirered PokeSum_PrintPageHeaderText's
+ * sEggHatchTimeTexts).
+ *
+ * @param {number} cycles
+ * @returns {string}
+ */
+export function eggHatchText(cycles) {
+  if (cycles <= 5) return "It's making sounds. It's almost ready to hatch!";
+  if (cycles <= 10) return 'It occasionally moves. It should hatch soon.';
+  if (cycles <= 40) return 'What will hatch from this? It will take some time.';
+  return 'It looks like this EGG will take a long time to hatch.';
+}
+
+/**
+ * The mon view of an egg: nothing about the Pokémon inside.
+ *
+ * @param {number} cycles egg cycles left (a stored egg's `friendship`)
+ * @returns {MonView}
+ */
+export function eggMonView(cycles) {
+  return {
+    name: 'EGG', species: 'egg', egg: eggHatchText(cycles), level: 0, gender: null, shiny: false, hp: 0, maxHp: 0,
+    status: null, types: [], moves: [], selectable: true,
+  };
+}
+
+/**
  * The INFO page's trainer memo, in the Emerald expansion's wording (src/strings.c): the nature (Gen 3+), then where and
- * at what level it was met. Without a met level only the nature is said ('' in Gen 1/2).
+ * at what level it was met. Without a met level only the nature is said ('' in Gen 1/2). A met level of 0 is a
+ * Pokémon that hatched, which eggs do at Lv5 (gText_PokeSum_Hatched).
  *
  * @param {MonView} mon
  * @param {number} [generation]
@@ -104,6 +134,10 @@ export function trainerMemo(mon, generation = 3) {
   const level = mon?.metLevel;
   if (level == null) return nature ? `${nature} nature.` : '';
   const place = mon?.metLocation ? String(mon.metLocation).toUpperCase() : null;
+  if (level === 0) {
+    const hatched = place ? `Hatched: ${place}\nat Lv5.` : 'Hatched at Lv5.';
+    return nature ? `${nature} nature.\n${hatched}` : hatched;
+  }
   if (!nature) return place ? `Met at Lv${level},\n${place}.` : `Met somewhere at Lv${level}.`;
   return place ? `${nature} nature,\nmet at Lv${level},\n${place}.` : `${nature} nature,\nmet somewhere at Lv${level}.`;
 }

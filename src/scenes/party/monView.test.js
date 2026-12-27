@@ -1,5 +1,6 @@
 import {
   natureEffect, ivMax, evMax, natureName, statRows, battlerToMonView, otIdText, trainerMemo, STAT_LABELS,
+  eggHatchText, eggMonView,
 } from './monView.js';
 
 describe('natureEffect', () => {
@@ -117,5 +118,24 @@ describe('trainerMemo', () => {
     expect(trainerMemo({ nature: 'ADAMANT', metLevel: 5, metLocation: 'ROUTE 1' }, 2)).toBe('Met at Lv5,\nROUTE 1.');
     expect(trainerMemo({ metLevel: 5 }, 1)).toBe('Met somewhere at Lv5.');
     expect(trainerMemo({ nature: 'ADAMANT' }, 2)).toBe('');
+  });
+
+  test('a met level of 0 hatched from an egg', () => {
+    expect(trainerMemo({ nature: 'ADAMANT', metLevel: 0, metLocation: 'Route 1' }, 3))
+      .toBe('ADAMANT nature.\nHatched: ROUTE 1\nat Lv5.');
+  });
+});
+
+describe('eggs', () => {
+  test('the hatch text changes at 5, 10 and 40 cycles', () => {
+    const texts = [0, 5, 6, 10, 11, 40, 41].map(eggHatchText);
+    expect(new Set(texts).size).toBe(4);
+    expect(texts[0]).toBe(texts[1]);
+    expect(texts[2]).toBe(texts[3]);
+    expect(texts[4]).toBe(texts[5]);
+  });
+
+  test('the view says nothing of the Pokémon inside', () => {
+    expect(eggMonView(20)).toMatchObject({ name: 'EGG', species: 'egg', egg: eggHatchText(20), types: [], moves: [] });
   });
 });

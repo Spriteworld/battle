@@ -12,6 +12,7 @@ import { moveName } from '../text/messages.js';
  * - Gen 3: one level at a time, each with "grew to LV. N!" and that level's moves;
  * - Gen 2: one "grew to" for the final level, then the moves of every level passed;
  * - Gen 1: one "grew to", then the final level's moves only (pokered's skipped-levels quirk).
+ * The `levelCap` battle feature stops EXP and levels there; a Pokémon at the cap only gets its EVs / stat exp.
  * A move it already knows is skipped. With four moves the battle suspends with a `learnMove` request:
  * `{ forget: 0–3 }` replaces that move, `{ forget: null }` gives up the new one.
  *
@@ -100,6 +101,10 @@ export default class ExpPhase extends Phase {
 
     for (const grant of grants) {
       const b = party[grant.index];
+      if (b.levelCap < 100 && b.level >= b.levelCap) {
+        b.gainEffort(grant);
+        continue;
+      }
       battle.message('gainedExp', { pokemon: b.name, boosted: grant.boosted ? ' a boosted' : '', exp: grant.exp });
       b.gainEffort(grant);
       b.gainExp(grant.exp);
@@ -112,9 +117,9 @@ export default class ExpPhase extends Phase {
   }
 
   *levelUp(battle, b) {
-    if (b.level >= 100 || b.expLevel <= b.level) return;
+    if (b.level >= b.levelCap || b.expLevel <= b.level) return;
     if (battle.generation >= 3) {
-      while (b.level < 100 && b.expLevel > b.level) {
+      while (b.level < b.levelCap && b.expLevel > b.level) {
         this.grow(battle, b, b.level + 1);
         yield* this.learnMoves(battle, b, b.level);
       }

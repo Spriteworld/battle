@@ -33,6 +33,7 @@ const MAX_COLOR = '#e8b828';
  * - MOVES: a line a move (type, name, PP); confirm picks a move, ▲ / ▼ move the pick, and its category, power,
  *   accuracy and description show under the list; cancel puts it down. With `onSwapMoves`, confirm on the picked move takes it up, ▲ / ▼ choose where it
  *   goes and confirm swaps the two (cancel leaves them as they were).
+ * An egg has the INFO page only, with how close it is to hatching.
  * ◄ / ► change the page, ▲ / ▼ the Pokémon, cancel closes it. Driven through `handle(action)`. Each row's texts, icons
  * and bars are centred on one line (`centreTextOn`), and the level is left-aligned in a slot wide enough for Lv100.
  */
@@ -40,14 +41,16 @@ export default class SummaryScreen extends Phaser.GameObjects.Container {
   /**
    * @param {Phaser.Scene} scene
    * @param {{x: number, y: number, width: number, height: number}} rect
-   * @param {{theme: object, generation?: number, basePath?: string}} opts
+   * @param {{theme: object, generation?: number, basePath?: string, onShowMon?: (mon: object) => void}} opts
+   *   `onShowMon` is called with each Pokémon (not an egg) the summary turns to, for its cry
    */
-  constructor(scene, rect, { theme, generation = 3, basePath = '/' }) {
+  constructor(scene, rect, { theme, generation = 3, basePath = '/', onShowMon = null }) {
     super(scene, 0, 0);
     this._rect = rect;
     this._theme = theme;
     this.generation = generation;
     this._basePath = basePath;
+    this._onShowMon = onShowMon;
     this._party = [];
     this._index = 0;
     this._page = 0;
@@ -64,7 +67,7 @@ export default class SummaryScreen extends Phaser.GameObjects.Container {
   /** The Pokémon shown (party position). */
   get index() { return this._index; }
   /** The page shown: 'info' | 'stats' | 'moves'. */
-  get page() { return SUMMARY_PAGES[this._page]; }
+  get page() { return this._isEgg() ? 'info' : SUMMARY_PAGES[this._page]; }
   /** The STATS page's view: 'stat' | 'iv' | 'ev'. */
   get statView() { return STAT_VIEWS[this._statView]; }
   /** The picked move on the MOVES page (its slot), or null when none is picked. */
@@ -77,6 +80,7 @@ export default class SummaryScreen extends Phaser.GameObjects.Container {
     if (this.page === 'moves' && this._swapFrom != null) return '▲▼ MOVE   Z SWAP   X CANCEL';
     if (this.page === 'moves' && this._moveCursor != null) return this._onSwapMoves ? '▲▼ MOVE   Z SWAP   X BACK' : '▲▼ MOVE   X BACK';
     const action = this.page === 'stats' ? '   Z IV/EV' : this.page === 'moves' ? '   Z DETAILS' : '';
+    if (this._isEgg()) return '▲▼ POKéMON   X BACK';
     return `◄► PAGE   ▲▼ POKéMON${action}   X BACK`;
   }
 
@@ -112,6 +116,7 @@ export default class SummaryScreen extends Phaser.GameObjects.Container {
     this._onSwapMoves = onSwapMoves;
     this.setVisible(true);
     this._render();
+    this._showMon();
     return this;
   }
 
@@ -137,6 +142,7 @@ export default class SummaryScreen extends Phaser.GameObjects.Container {
     if (this._moveCursor != null) return this._handleMovePick(action);
     const n = SUMMARY_PAGES.length;
     if (action === 'left' || action === 'right') {
+      if (this._isEgg()) return true;
       this._page = (this._page + (action === 'right' ? 1 : n - 1)) % n;
       this._render();
       return true;
@@ -159,6 +165,7 @@ export default class SummaryScreen extends Phaser.GameObjects.Container {
         if (this._party[i]) {
           this._index = i;
           this._render();
+          this._showMon();
           break;
         }
       }
@@ -169,6 +176,17 @@ export default class SummaryScreen extends Phaser.GameObjects.Container {
       return true;
     }
     return false;
+  }
+
+  /** Say which Pokémon is up. */
+  _showMon() {
+    const mon = this._party[this._index];
+    if (mon && !mon.egg) this._onShowMon?.(mon);
+  }
+
+  /** Whether the Pokémon shown is an egg. */
+  _isEgg() {
+    return !!this._party[this._index]?.egg;
   }
 
   /** How many moves the Pokémon shown knows. */
@@ -240,7 +258,7 @@ export default class SummaryScreen extends Phaser.GameObjects.Container {
     if (gm) this._textOn(sx + 3 + name.displayWidth, head, gm.char, 'info', { size: size + 1 }).setColor(gm.color);
     const level = this._textOn(sx + sw - 2, head, LEVEL_SLOT_TEXT, 'info', { size });
     level.x = sx + sw - 2 - inkWidth(level);
-    level.setText(`Lv${mon.level}`);
+    level.setText(mon.egg ? '' : `Lv${mon.level}`);
     // Under them: the national dex number, then the ball it was caught in (and a shiny's ★ beside it) on the right.
     const line2 = head + size + 3;
     const dexNo = Number(mon.species);
@@ -269,7 +287,7 @@ export default class SummaryScreen extends Phaser.GameObjects.Container {
     const badgeG = add(new Phaser.GameObjects.Graphics(scene));
     const badgeT = text(0, 0, '', 'info', { size: 8 });
     badgeT.x = tx + 4;
-    const badge = drawStatusBadge(badgeG, badgeT, { x: tx + 2, y: badgeY }, mon.hp <= 0 ? 'FAINT' : mon.status);
+    const badge = drawStatusBadge(badgeG, badgeT, { x: tx + 2, y: badgeY }, mon.hp <= 0 && !mon.egg ? 'FAINT' : mon.status);
     this._centreBadgeText(badgeT, badgeY);
     if (mon.pokerus) {
       const at = { x: tx + 2 + (badge ? badge.width + 2 : 0), y: badgeY };
@@ -288,11 +306,12 @@ export default class SummaryScreen extends Phaser.GameObjects.Container {
     const panel = add(new Window(scene, L.panel.x, L.panel.y, L.panel.width, L.panel.height, { theme, add: false }));
     const pi = panel.inner;
     const tabs = { x: L.panel.x + pi.x, y: L.panel.y + pi.y, width: pi.width, height: L.tabHeight };
+    const pages = mon.egg ? ['info'] : SUMMARY_PAGES;
     const tabW = tabs.width / SUMMARY_PAGES.length;
     const g = add(new Phaser.GameObjects.Graphics(scene));
-    SUMMARY_PAGES.forEach((p, i) => {
+    pages.forEach((p, i) => {
       const x = tabs.x + i * tabW;
-      const on = i === this._page;
+      const on = p === this.page;
       if (on) g.fillStyle(theme.colors.highlight, 1).fillRect(x + 1, tabs.y, tabW - 2, tabs.height);
       g.fillStyle(on ? theme.colors.exp : theme.colors.hpBack, 1).fillRect(x + 1, tabs.y + tabs.height - 2, tabW - 2, 2);
       this._textOn(x + tabW / 2, tabs.y + (tabs.height - 2) / 2, PAGE_LABELS[p], on ? 'windowSelected' : 'windowDim', { size: 10, originX: 0.5 });
@@ -311,7 +330,8 @@ export default class SummaryScreen extends Phaser.GameObjects.Container {
     const page = { x: tabs.x + 2, y: pageTop + 2, width: tabs.width - 4, height: L.panel.y + pi.y + pi.height - pageTop - 4 };
     const pageSize = Math.max(9, Math.min(13, Math.round(page.height / 13)));
     const ctx = { scene, theme, add, g, page, size: pageSize, mon };
-    if (this.page === 'moves') this._moves(ctx);
+    if (mon.egg) text(page.x, page.y, mon.egg, 'window', { size: pageSize, wrap: page.width });
+    else if (this.page === 'moves') this._moves(ctx);
     else if (this.page === 'stats') this._stats(ctx);
     else this._info(ctx);
   }

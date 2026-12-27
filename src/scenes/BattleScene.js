@@ -14,6 +14,7 @@ import { createView, applyEvent, seedView } from './battle/viewState.js';
 import { stepsForEvent } from './battle/eventSteps.js';
 import CommandFlow from './battle/commandFlow.js';
 import { preloadBattle, musicFor, bagBalls, trainerSprite } from './battle/assets.js';
+import { playCry, cryModeFor } from './audio/cry.js';
 import { resolveVolume, VOLUME_KEY } from './audio/volume.js';
 import BattleFieldView from './battle/BattleFieldView.js';
 import BattleInfo from './battle/BattleInfo.js';
@@ -22,6 +23,7 @@ import PartyScreen, { BATTLE_PARTY_MENU } from './party/PartyScreen.js';
 import { battlerToMonView } from './party/monView.js';
 import FightMenu from './battle/FightMenu.js';
 import SideHud from './battle/SideHud.js';
+import SafariBox from './battle/SafariBox.js';
 import WeatherView from './battle/WeatherView.js';
 import SideEffectsView from './battle/SideEffectsView.js';
 import DamageNumbers from './battle/DamageNumbers.js';
@@ -29,13 +31,17 @@ import Tooltip from './ui/Tooltip.js';
 import { trayBalls, conditionChips, sideSlotEffects } from './battle/indicators.js';
 import { itemName } from '../engine/text/messages.js';
 import { commandItems, commandPrompt, bagItems, errorText, learnMovePrompt, confirmPrompt, withCancel, hasBackButton,
-  BACK_LABEL } from './battle/labels.js';
+  safariPrompt, BACK_LABEL } from './battle/labels.js';
 
 /** Default scene key; consumers may register the class under another key. */
 export const SCENE_KEY = 'BattleScene';
 
 /** Returned by a screen when the player backs out of it. */
 const BACK = Symbol('back');
+
+/** The music's level under a cry (pokefirered's 85/256), and how far apart the cries of Pokémon sent out together are. */
+const DUCKED = 1 / 3;
+const CRY_GAP_MS = 480;
 
 const PARTY_PROMPTS = {
   switch: 'Choose a POKéMON.',
@@ -93,6 +99,8 @@ export default class BattleScene extends Phaser.Scene {
     this.volume = resolveVolume(data.volume ?? this.registry.get(VOLUME_KEY));
     /** The enemy trainer's battle sprite (`enemy.sprite`), shown until their first Pokémon comes out. */
     this._trainerSprite = state.type === 'trainer' ? trainerSprite(b?.enemy?.sprite) : null;
+    /** The player's back sprite (`player.sprite`), on the field in a Safari Zone battle, where no Pokémon of theirs is. */
+    this._playerSprite = state.safari ? trainerSprite(b?.player?.sprite) : null;
     this._music = data.music === false ? null
       : musicFor({ type: state.type, trainerClass: b?.enemy?.trainerClass ?? null }, data.music || {});
     /** For tests and tools: where the scene is (`loading`, `playing`, `input`, `ended`) and on which screen. */
@@ -110,7 +118,7 @@ export default class BattleScene extends Phaser.Scene {
     preloadBattle(this, {
       basePath: this._assets.basePath, background: this._assets.background, state: this.driver.getState(),
       theme: this.theme, music: this._music, balls: bagBalls(this.driver.bags?.values?.()),
-      trainer: this._trainerSprite,
+      trainer: this._trainerSprite, player: this._playerSprite,
     });
   }
 
@@ -230,10 +238,15 @@ export default class BattleScene extends Phaser.Scene {
       .map(st => [st, this.view.battlers[st.battlerIndex]]).filter(([, b]) => b);
     for (const [, b] of battlers) this.infos[b.battlerIndex]?.setBattler(b);
     await this._reflowInfos(battlers.map(([, b]) => b.battlerIndex));
-    await Promise.all(battlers.map(async ([st, b]) => {
+    await Promise.all(battlers.map(async ([st, b], i) => {
       await field.sendOut(b, { ball: st.ball });
+      // One after another, all but the last cut short.
+      const cried = new Promise(resolve => this.time.delayedCall(i * CRY_GAP_MS, () => {
+        this._cry(b, { short: i < battlers.length - 1 });
+        resolve();
+      }));
       field.substitute(b.battlerIndex, false);
-      await this.infos[b.battlerIndex]?.show();
+      await Promise.all([cried, this.infos[b.battlerIndex]?.show()]);
     }));
   }
 
@@ -247,6 +260,7 @@ export default class BattleScene extends Phaser.Scene {
     const v = this.view;
     this.weatherView.set(v.weather, v.weatherTurns);
     this.sideFx.sync(v);
+    if (v.safari) this.safariBox?.setBalls(v.safari.balls);
     for (const [side, hud] of Object.entries(this.huds)) {
       hud.setBalls(trayBalls(v.parties[side], { own: Number(side) === 0 }));
       hud.setChips(conditionChips(v.sideConditions[side], sideSlotEffects(v.slotEffects, Number(side))));
@@ -358,6 +372,7 @@ export default class BattleScene extends Phaser.Scene {
         info?.setBattler(b);
         await this._reflowInfos(step.battlerIndex);
         await field.sendOut(b, { ball: step.ball });
+        this._cry(b);
         field.substitute(step.battlerIndex, false);
         return info?.show();
       }
@@ -373,6 +388,7 @@ export default class BattleScene extends Phaser.Scene {
         info?.hide();
         return field.recall(step.battlerIndex);
       case 'faint':
+        this._cry(v.battlers[step.battlerIndex], { mode: 'faint' });
         await field.faint(step.battlerIndex);
         info?.hide();
         return this._reflowInfos();
@@ -419,8 +435,18 @@ export default class BattleScene extends Phaser.Scene {
       case 'sprite':
         if (v.battlers[step.battlerIndex]) field.setSprite(v.battlers[step.battlerIndex]);
         return undefined;
+      case 'unveil':
+        await field.unveil(v.battlers[step.battlerIndex]);
+        info?.setBattler(v.battlers[step.battlerIndex]);
+        return undefined;
       case 'throw': return field.throwBall(step.ball, step.target);
       case 'blocked': return field.throwBall(step.ball, step.target, { blocked: true });
+      case 'safariThrow':
+        await field.throwSafariItem(step.thrown, step.target);
+        if (step.thrown !== 'rock') return undefined;
+        this._sound('hit');
+        return field.hit(step.target);
+      case 'safariReaction': return field.safariReaction(step.battlerIndex, step.reaction);
       case 'shake': return field.shake();
       case 'breakFree': return field.breakFree(step.target);
       case 'caught':
@@ -488,9 +514,11 @@ export default class BattleScene extends Phaser.Scene {
     // trainer's name).
     for (const side of [0, 1]) {
       this.huds[side] = new SideHud(this, this.layout.huds[side], { theme: this.theme, tooltip: this.tooltip,
-        speed: this.speed, showTray: side === 0 || this._battleType === 'trainer',
+        speed: this.speed, showTray: side === 0 ? !this.view.safari : this._battleType === 'trainer',
         name: side === 1 ? this._enemyName : this._playerName });
     }
+    this.safariBox = this.view.safari
+      ? new SafariBox(this, this.layout.infos[0], { theme: this.theme, balls: this.view.safari.balls }) : null;
     this._syncIndicators();
     for (const hud of Object.values(this.huds)) hud.slideIn();
     this.abilityBars = Object.fromEntries(Object.entries(this.layout.abilityBars)
@@ -507,8 +535,11 @@ export default class BattleScene extends Phaser.Scene {
     this.yesNo.setVisible(false);
     this.backButton = new BackButton(this, this.layout.back, { theme: this.theme, input: this.controls, label: BACK_LABEL });
     this.party = new PartyScreen(this, { theme: this.theme, input: this.controls, screen: this.screen,
-      generation: this.generation, basePath: this._assets.basePath });
+      generation: this.generation, basePath: this._assets.basePath,
+      onShowMon: mon => playCry(this, mon.species, { mode: cryModeFor(mon), volume: this.volume.sfx,
+        basePath: this._assets.basePath, onStart: ms => this._duck(ms) }) });
     if (this._trainerSprite && this.textures.exists(this._trainerSprite.key)) this.field.showTrainer(this._trainerSprite.key);
+    if (this._playerSprite && this.textures.exists(this._playerSprite.key)) this.field.showPlayer(this._playerSprite.key);
     if (this._music?.battle && this.cache.audio.exists(`bgm-${this._music.battle}`)) {
       this._bgm = this.sound.add(`bgm-${this._music.battle}`, { loop: true, volume: this.volume.music });
       this._bgm.play();
@@ -520,6 +551,35 @@ export default class BattleScene extends Phaser.Scene {
     if (key && this.volume.sfx > 0 && this.cache.audio.exists(`se-${key}`)) {
       this.sound.play(`se-${key}`, { volume: this.volume.sfx });
     }
+  }
+
+  /**
+   * A battler's cry, from its side of the field, with the music turned down under it (pokefirered's
+   * `PlayCry_ByMode`). An unidentified ghost has none.
+   *
+   * @param {object} b the battler's view
+   * @param {{mode?: string, short?: boolean}} [opts] default mode: how well it is; `short` cuts it off
+   */
+  _cry(b, { mode = cryModeFor(b), short = false } = {}) {
+    if (!b || b.ghost) return;
+    playCry(this, b.species, {
+      mode: short ? (mode === 'weak' ? 'weakDoubles' : 'doubles') : mode,
+      volume: this.volume.sfx,
+      pan: b.side === 1 ? 0.2 : -0.2,
+      basePath: this._assets.basePath,
+      onStart: ms => this._duck(ms),
+    });
+  }
+
+  /** Turn the music down to a third for `ms`. */
+  _duck(ms) {
+    if (!this._bgm) return;
+    this._duckTimer?.remove();
+    this._bgm.setVolume(this.volume.music * DUCKED);
+    this._duckTimer = this.time.delayedCall(ms, () => {
+      this._duckTimer = null;
+      this._bgm?.setVolume(this.volume.music);
+    });
   }
 
   /**
@@ -607,6 +667,7 @@ export default class BattleScene extends Phaser.Scene {
     this._hideMenus(screen.kind);
     switch (screen.kind) {
       case 'command': return this._commandScreen(screen);
+      case 'safari': return this._safariScreen(screen);
       case 'fight': {
         this.message.clear();
         const index = await this.fight.select(screen.moves);
@@ -683,6 +744,19 @@ export default class BattleScene extends Phaser.Scene {
       this.message.setWrapWidth(null);
       return picked.item.value;
     }
+  }
+
+  /** BALL / BAIT / ROCK / RUN. There is nothing to back out to, so cancel just asks again. */
+  async _safariScreen(screen) {
+    this.message.setWrapWidth(this._commandWrap());
+    this.message.prompt(safariPrompt(this.view.sides?.[0]?.name ?? 'PLAYER'));
+    this.commandMenu.setItems(commandItems(screen), this._commandIndex?.safari ?? 0);
+    let picked = null;
+    while (!picked) picked = await this.commandMenu.select();
+    this._commandIndex = { ...(this._commandIndex || {}), safari: picked.index };
+    this.commandMenu.hide();
+    this.message.setWrapWidth(null);
+    return picked.item.value;
   }
 
   /**
@@ -815,6 +889,7 @@ export default class BattleScene extends Phaser.Scene {
     const spots = compactInfos(this.layout, shown);
     for (const [bi, box] of Object.entries(this.infos)) box.place(spots[bi] ?? this.layout.infos[bi]);
     for (const [side, bar] of Object.entries(this.abilityBars)) bar.place(this.layout.abilityBars[side]);
+    this.safariBox?.place(this.layout.infos[0]);
     this.message.setRect(this.layout.message);
     if (this.commandMenu.visible) this.message.setWrapWidth(this._commandWrap());
     this.commandMenu.setRect(this.layout.command);
@@ -834,6 +909,7 @@ export default class BattleScene extends Phaser.Scene {
     for (const box of Object.values(this.infos)) box.setTheme(this.theme);
     for (const bar of Object.values(this.abilityBars ?? {})) bar.setTheme(this.theme);
     for (const hud of Object.values(this.huds ?? {})) hud.setTheme(this.theme);
+    this.safariBox?.setTheme(this.theme);
     this.tooltip?.setTheme(this.theme);
     this.weatherView?.setTheme(this.theme);
     this.sideFx?.setTheme(this.theme);

@@ -22,6 +22,7 @@ export {
   themeTextures, hpColor, infoSelectedFill, DEFAULT_THEME,
 } from './ui/themes.js';
 export { resolveVolume, DEFAULT_VOLUME, VOLUME_KEY } from './audio/volume.js';
+export { playCry, cryAsset, cryModeFor, CRY_MODES } from './audio/cry.js';
 export {
   default as InputController, actionForKey, actionForPadButton, actionForStick, UI_ACTION_EVENT,
 } from './input/InputController.js';
@@ -33,11 +34,12 @@ export { createView, applyEvent, activeBattlers } from './battle/viewState.js';
 export { stepsForEvent, EVENT_STEPS } from './battle/eventSteps.js';
 export { default as CommandFlow } from './battle/commandFlow.js';
 export {
-  preloadBattle, musicFor, battleSprites, pokemonSprite, pokemonIcon, ballSprite, typeIcon, categoryIcon, TYPES,
+  preloadBattle, musicFor, playerSpritePath, battleSprites, pokemonSprite, pokemonIcon, ballSprite, typeIcon, categoryIcon, TYPES,
 } from './battle/assets.js';
 export { FEMALE_SPRITES, hasFemaleSprite } from './battle/femaleSprites.js';
 export { default as BattleInfo } from './battle/BattleInfo.js';
 export { default as AbilityBar } from './battle/AbilityBar.js';
+export { default as SafariBox } from './battle/SafariBox.js';
 export { default as BattleFieldView } from './battle/BattleFieldView.js';
 export { drawHpBar, drawExpBar, drawStatusBadge, drawPokerusMark, POKERUS_MARK } from './battle/unitFrame.js';
 
@@ -47,7 +49,7 @@ export { default as SummaryScreen, SUMMARY_PAGES } from './party/SummaryScreen.j
 export { default as MonCard, iconScale } from './party/MonCard.js';
 export { default as MonDetailPane } from './party/MonDetailPane.js';
 export {
-  battlerToMonView, natureEffect, statRows, ivMax, natureName, STAT_LABELS, NATURE_COLORS,
+  battlerToMonView, eggMonView, eggHatchText, natureEffect, statRows, ivMax, natureName, STAT_LABELS, NATURE_COLORS,
 } from './party/monView.js';
 export { partyLayout, cardLayout, summaryLayout, PARTY_METRICS } from './party/partyLayout.js';
 export { ensureTexture, assetUrl } from './party/textureLoader.js';

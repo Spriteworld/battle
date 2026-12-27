@@ -230,6 +230,48 @@ describe('BattleFieldView', () => {
     await field.caught();
   });
 
+  test('Safari Zone: the player winds up and throws from their hand, and stands again', async () => {
+    const { field, play, scene } = makeField();
+    const get = scene.textures.get;
+    scene.textures.get = key => ({ ...get(key), frameTotal: 6 });
+    const player = field.showPlayer('red');
+    expect([player.x, player.y]).toEqual([single.battlers[0].x, single.bottomY]);
+    const frames = [];
+    const setFrame = player.setFrame.bind(player);
+    player.setFrame = (f) => { frames.push(f); return setFrame(f); };
+    await play(field.sendOut(PIDGEY, { ball: false }));
+    await play(field.throwBall('safari_ball', 1));
+    expect(field.ball.texture.key).toBe('ball-safari');
+    expect(frames.length).toBeGreaterThan(2);
+    expect(frames.at(-1)).toBe(0);
+  });
+
+  test('Safari Zone: bait and a rock are thrown and gone; the Pokémon ends where it stood', async () => {
+    const { field, play, displayList } = makeField();
+    field.showPlayer('red'); // a sheet with no throwing frames still throws
+    await play(field.sendOut(PIDGEY, { ball: false }));
+    for (const thrown of ['bait', 'rock']) {
+      const before = displayList.length;
+      await play(field.throwSafariItem(thrown, 1));
+      expect(displayList.slice(before).every(o => o.destroyed)).toBe(true);
+    }
+    const spot = single.battlers[1];
+    for (const reaction of ['angry', 'eating', 'watching']) {
+      await play(field.safariReaction(1, reaction));
+      expect([field.sprites[1].x, field.sprites[1].y]).toEqual([spot.x, spot.y]);
+    }
+  });
+
+  test('a ghost shows the ghost picture until the SILPH SCOPE unveils it', async () => {
+    const { field, play } = makeField();
+    await play(field.sendOut({ ...PIDGEY, ghost: true }, { ball: false }));
+    expect(field.sprites[1].texture.key).toBe('pokemon-front-ghost');
+    await play(field.unveil(PIDGEY));
+    expect(field.sprites[1].texture.key).not.toBe('pokemon-front-ghost');
+    expect(field.sprites[1].visible).toBe(true);
+    expect(field.sprites[1].alpha).toBe(1);
+  });
+
   test('a blocked throw bounces off; a throw at an empty spot aims at battler 1', async () => {
     const { field, play } = makeField();
     await play(field.throwBall('poke_ball', 1, { blocked: true }));

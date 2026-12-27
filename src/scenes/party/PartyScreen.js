@@ -10,10 +10,14 @@ import MonDetailPane from './MonDetailPane.js';
 import SummaryScreen from './SummaryScreen.js';
 import { partyLayout, PARTY_METRICS } from './partyLayout.js';
 
-/** The battle's action sub-menu (main games: SHIFT / SUMMARY / CANCEL). */
 /** The prompt's text size (nominal px): one line of it fits the prompt box. */
 const PROMPT_SIZE = PARTY_METRICS.promptSize;
 
+/** The sub-menu widens for a long row ('SWEET SCENT'): px a letter, and for the cursor and the frame. */
+const MENU_CHAR_WIDTH = 7;
+const MENU_SIDES = 24;
+
+/** The battle's action sub-menu (main games: SHIFT / SUMMARY / CANCEL). */
 export const BATTLE_PARTY_MENU = Object.freeze([
   { label: 'SHIFT', value: 'shift' }, { label: 'SUMMARY', value: 'summary' }, { label: 'CANCEL', value: 'cancel' },
 ]);
@@ -45,15 +49,17 @@ export default class PartyScreen extends Phaser.GameObjects.Container {
    * @param {number} [opts.generation]
    * @param {string} [opts.basePath] asset root for icons and sprites not loaded yet
    * @param {boolean} [opts.shade] dim what is under the screen (the battle)
+   * @param {(mon: import('./monView.js').MonView) => void} [opts.onShowMon] the summary turns to this Pokémon (its cry)
    * @param {boolean} [opts.add] add to the scene (false: the caller adds it to a container)
    */
   constructor(scene, { theme, input = null, screen = null, rect = null, generation = 3, basePath = '/', shade = true,
-    add = true }) {
+    add = true, onShowMon = null }) {
     super(scene, 0, 0);
     this._theme = theme;
     this._input = input;
     this.generation = generation;
     this._basePath = basePath;
+    this._onShowMon = onShowMon;
     this._shadeOn = shade;
     this._fixedRect = rect;
     this._party = [];
@@ -120,7 +126,8 @@ export default class PartyScreen extends Phaser.GameObjects.Container {
    * @param {(import('./monView.js').MonView|null)[]} party
    * @param {object} [opts]
    * @param {string} [opts.prompt]
-   * @param {{label: string, value: string}[]|null} [opts.menu] action items; null picks on confirm
+   * @param {{label: string, value: string}[]|((index: number) => {label: string, value: string}[])|null} [opts.menu]
+   *   action items, or what gives them for a card; null picks on confirm
    * @param {string|null} [opts.swap] the menu value that starts a swap
    * @param {boolean} [opts.canBack]
    * @param {number} [opts.index] the card to start on (default: the cursor's, else the first selectable)
@@ -264,7 +271,7 @@ export default class PartyScreen extends Phaser.GameObjects.Container {
 
   _openMenu() {
     this.mode = 'menu';
-    this._menu.setItems(this._opts.menu, 0).setVisible(true);
+    this._showMenu(0);
     // One line: the prompt box holds one line of 12 px text.
     this._setPrompt(`Do what with ${this._party[this._index]?.name ?? 'this POKéMON'}?`);
     if (this._input) {
@@ -276,6 +283,25 @@ export default class PartyScreen extends Phaser.GameObjects.Container {
     }
   }
 
+  /** The sub-menu's rows for the cursor's card. */
+  _menuItems() {
+    const { menu } = this._opts;
+    return (typeof menu === 'function' ? menu(this._index) : menu) ?? BATTLE_PARTY_MENU;
+  }
+
+  /** Show the cursor card's sub-menu, its window sized for the rows. */
+  _showMenu(index) {
+    const items = this._menuItems();
+    this._menu.setRect(this._menuRect(items));
+    this._menu.setItems([...items], index).setVisible(true);
+  }
+
+  _menuRect(items) {
+    const longest = Math.max(...items.map(item => item.label.length));
+    const menuWidth = Math.max(PARTY_METRICS.menuWidth, longest * MENU_CHAR_WIDTH + MENU_SIDES);
+    return partyLayout(this._rect, { menuItems: items.length, menuWidth }).menu;
+  }
+
   _closeMenu() {
     if (!this._menu) return;
     this._menu.hide();
@@ -284,11 +310,11 @@ export default class PartyScreen extends Phaser.GameObjects.Container {
   /** Keys on the sub-menu when the screen is driven through `handle` (character). */
   _menuAction(action) {
     if (action === 'confirm') {
-      this._menuChoice(this._opts.menu[this._menu.index]?.value ?? 'cancel');
+      this._menuChoice(this._menu.items[this._menu.index]?.value ?? 'cancel');
     } else if (action === 'cancel') {
       this._menuChoice('cancel');
     } else if (action === 'up' || action === 'down') {
-      const next = moveCursor(this._menu.index, action, { count: this._opts.menu.length, columns: 1, wrap: true });
+      const next = moveCursor(this._menu.index, action, { count: this._menu.items.length, columns: 1, wrap: true });
       this._menu.setIndex(next);
     }
     return true;
@@ -379,11 +405,12 @@ export default class PartyScreen extends Phaser.GameObjects.Container {
   /** (Re)build every part for the rect and theme. */
   _build() {
     this._menuRemove?.();
+    const menuIndex = this._menu?.index ?? 0;
     this.removeAll(true);
     this._built = true;
     const scene = this.scene;
     const theme = this._theme;
-    const L = partyLayout(this._rect, { menuItems: (this._opts.menu ?? BATTLE_PARTY_MENU).length });
+    const L = partyLayout(this._rect);
     this._layout = L;
     if (this._shadeOn) {
       const shade = new Phaser.GameObjects.Rectangle(scene, 0, 0, this._screen.width, this._screen.height, theme.colors.shade, 0.55)
@@ -414,15 +441,16 @@ export default class PartyScreen extends Phaser.GameObjects.Container {
     this._promptText = addText(scene, m.x + inner.x + 2, m.y + promptY, '', theme, 'message',
       { size: PROMPT_SIZE, wrap: m.width - L.menu.width - 16, add: false });
     this.add(this._promptText);
-    this._menu = new Menu(scene, L.menu, { theme, input: this._input, items: [...(this._opts.menu ?? BATTLE_PARTY_MENU)],
+    this._menu = new Menu(scene, L.menu, { theme, input: this._input, items: [...BATTLE_PARTY_MENU],
       rowHeight: 14, textSize: 11 });
     scene.children?.remove?.(this._menu);
     this._menu.setVisible(false);
     this.add(this._menu);
-    this._summary = new SummaryScreen(scene, this._rect, { theme, generation: this.generation, basePath: this._basePath });
+    this._summary = new SummaryScreen(scene, this._rect, { theme, generation: this.generation, basePath: this._basePath,
+      onShowMon: this._onShowMon });
     this.add(this._summary);
     this._refresh();
-    if (this.mode === 'menu') this._menu.setItems(this._opts.menu, this._menu.index).setVisible(true);
+    if (this.mode === 'menu') this._showMenu(menuIndex);
     if (this.mode === 'summary') this._openSummary();
   }
 

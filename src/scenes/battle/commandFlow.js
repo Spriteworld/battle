@@ -11,12 +11,13 @@
  *               Pokémon in (`{ switches: [] }`)
  *   learnMove → learnMove → confirm (give up?)
  *   catch     → per trainer: catch (a ball, or pass)
+ *   safari    → safari (BALL / BAIT / ROCK / RUN)
  */
 
 /**
  * @typedef {object} Screen
  * @property {string} kind `command`, `fight`, `target`, `party`, `bag`, `ballTarget`, `ppMove`, `learnMove`,
- *   `confirm`, `catch`
+ *   `confirm`, `catch`, `safari`
  * @property {boolean} canBack whether `back()` does anything here
  */
 
@@ -25,7 +26,7 @@ export const COMMANDS = ['fight', 'bag', 'pokemon', 'run'];
 
 export default class CommandFlow {
   /**
-   * @param {object} request the engine request (`commands`, `switch`, `learnMove` or `catch`)
+   * @param {object} request the engine request (`commands`, `switch`, `learnMove`, `catch` or `safari`)
    * @param {object} [opts]
    * @param {object[]} [opts.party] the player side's party views (`battle.getState().sides[0].party`), for the
    *   party screen and item targets
@@ -97,6 +98,10 @@ export default class CommandFlow {
     if (r.kind === 'learnMove') {
       this._push({ kind: 'learnMove', canBack: false, request: r, pokemon: r.pokemon, moveName: r.moveName,
         moveType: r.moveType, movePp: r.movePp, moves: r.moves });
+      return;
+    }
+    if (r.kind === 'safari') {
+      this._push({ kind: 'safari', canBack: false, balls: r.balls, options: r.commands.map(id => ({ id })) });
       return;
     }
     this._openUnit(0);
@@ -204,6 +209,11 @@ export default class CommandFlow {
 
 /** choose() per screen kind; `this` is the flow. */
 const CHOOSE = {
+  safari(screen, id) {
+    if (!screen.options.some(o => o.id === id)) return { error: `unknown command ${id}` };
+    this.response = { type: id };
+    return undefined;
+  },
   command(screen, id) {
     const slot = this._slot(screen);
     const opt = screen.options.find(o => o.id === id);

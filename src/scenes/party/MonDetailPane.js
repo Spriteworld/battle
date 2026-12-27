@@ -16,7 +16,7 @@ const LINES = 15;
 /**
  * The detail pane beside the party cards: the highlighted Pokémon's name, gender (★ when shiny), level and types; its HP; its
  * stats (value, the nature's ▲ / ▼, an IV bar and the IV); its moves with PP; ability, nature and held item.
- * Rows a mon view leaves out (no stats, no IVs …) are skipped. Each row's texts, icons and bars are centred on the
+ * An egg shows its name and how close it is to hatching. Rows a mon view leaves out (no stats, no IVs …) are skipped. Each row's texts, icons and bars are centred on the
  * row's middle (`centreTextOn`), and the level is left-aligned in a slot wide enough for Lv100. Text sizes follow the pane's height, so the same
  * pane reads at the battle's 216 px screen and in character's taller menu.
  */
@@ -83,6 +83,10 @@ export default class MonDetailPane extends Phaser.GameObjects.Container {
     const name = textOn(left, cy, mon.name ?? '', 'window', { size: size + 1 });
     let nx = left + name.displayWidth + 1;
     const gm = genderMark(mon.gender, mon.name);
+    if (mon.egg) {
+      text(left, y + row + 4, mon.egg, 'window', { wrap: width });
+      return;
+    }
     if (gm) nx += textOn(nx, cy, gm.char, 'window', { size: size + 1 }).setColor(gm.color).displayWidth + 2;
     if (mon.shiny) textOn(nx, cy, '★', 'window', { size: size + 1, own: true }).setColor('#f8d030');
     const level = textOn(right, cy, LEVEL_SLOT_TEXT);

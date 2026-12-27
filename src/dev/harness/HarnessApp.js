@@ -5,7 +5,7 @@ import { FORMAT_LAYOUT, Mechanics } from '@spriteworld/data';
 import { battlerIndexOf, sideOfIndex, slotOfIndex } from '../../engine/field/BattleField.js';
 import { TEST_RULESET } from '../../engine/testing/testRuleset.js';
 import { AI_PRESETS } from '../../engine/ai/presets.js';
-import { TRAINER_SPRITE_DIR, trainerSpritePath, pokemonSprite, pokemonIcon } from '../../scenes/battle/assets.js';
+import { TRAINER_SPRITE_DIR, trainerSpritePath, playerSpritePath, pokemonSprite, pokemonIcon } from '../../scenes/battle/assets.js';
 
 // ─── Battle test harness (DOM) ──────────────────────────────────────────────
 // A plain-DOM page for driving the headless engine by hand: set up a battle, answer its
@@ -55,6 +55,8 @@ export function h(tag, attrs = {}, ...children) {
  *   player team is dealt out in turn (trainer 1 gets Pokémon 1, 5 …) and each trainer gets the bag;
  *   enemyAi: the enemy's AI preset ('' = the engine default); enemyAiFlags: flags to add or, with '-', remove
  *   ('switching, -items'); enemyItems: the enemy trainer's items ('hyper_potion, x_attack'; trainer battles);
+ *   safari: SAFARI BALLs left, for a Safari Zone battle ('' = not one);
+ *   ghost: 'veiled' or 'unveiled', a Pokémon Tower ghost without or with the SILPH SCOPE ('' = not one);
  *   enemySprite: the trainer's battle sprite, a name from characters/trainer ('youngster') or a path (spriteFromSetup)
  */
 export function configFromSetup(setup) {
@@ -98,6 +100,11 @@ export function configFromSetup(setup) {
   } else if (Object.keys(bag).length) config.player.bag = bag;
   if (weather) config.field = { weather };
   if (setup.passives === '1') config.options = { extras: { passives: true } };
+  if (String(setup.safari ?? '').trim() !== '') {
+    config.safari = { balls: Number(setup.safari) };
+    config.player.sprite = playerSpritePath('red');
+  }
+  if (setup.ghost) config.ghost = { unveiled: setup.ghost === 'unveiled' };
   if (setup.catchExp === '1') config.features = { ...config.features, catchExp: true };
   if (setup.abilityGen) config.features = { ...config.features, abilityGen: Number(setup.abilityGen) };
   if (setup.tera) config.features = { ...config.features, terastallization: setup.tera === '1' };
@@ -185,6 +192,8 @@ export function setupFromConfig(config) {
     catchingCharm: config.player.catchingCharm ? '1' : '',
     hordeCatch: config.ruleset?.horde?.catchWhenOneLeft === false ? 'any' : '',
     passives: config.options?.extras?.passives ? '1' : '',
+    safari: config.safari ? String(config.safari.balls ?? '') : '',
+    ghost: config.ghost ? (config.ghost.unveiled ? 'unveiled' : 'veiled') : '',
     catchExp: config.features?.catchExp ? '1' : '',
     abilityGen: config.features?.abilityGen ? String(config.features.abilityGen) : '',
     tera: config.features?.terastallization === undefined ? '' : config.features.terastallization ? '1' : '0',
@@ -494,6 +503,10 @@ export default class HarnessApp {
         h('label', { title: 'Species caught: turns on critical captures (Gen 3; a PokeRogue extra). Empty = off' }, 'Dex caught ',
           h('input', { testid: 'dex-caught', class: 'hx-num-input', value: this.setup.dexCaught ?? '', placeholder: 'off', oninput: set('dexCaught') })),
         h('label', {}, 'Catching Charm ', select('catchingCharm', [['', 'no'], ['1', 'yes']], 'catching-charm')),
+        h('label', { title: 'SAFARI BALLs left: a Safari Zone battle (wild singles). Empty = not one' }, 'Safari balls ',
+          h('input', { testid: 'safari', class: 'hx-num-input', value: this.setup.safari ?? '', placeholder: 'off', oninput: set('safari') })),
+        h('label', { title: 'A Pokémon Tower ghost (wild singles), without or with the SILPH SCOPE' }, 'Ghost ',
+          select('ghost', [['', 'no'], ['veiled', 'unidentified'], ['unveiled', 'Silph Scope']], 'ghost')),
         h('label', { title: 'The catchExp battle feature: a catch gives EXP as a knock-out does (Gen 6+ games)' }, 'Catch EXP ', select('catchExp', [['', 'off'], ['1', 'on']], 'catch-exp')),
         h('label', { title: 'The abilityGen battle feature: which generation\'s version of each ability applies (Sturdy, Static, Sand Veil …)' }, 'Ability gen ',
           select('abilityGen', [['', 'the battle\'s'], ['3', 'Gen 3'], ['4', 'Gen 4'], ['5', 'Gen 5']], 'ability-gen')),
@@ -666,6 +679,7 @@ export default class HarnessApp {
         : req.kind === 'switch' ? this.renderSwitch(req, state)
           : req.kind === 'learnMove' ? this.renderLearnMove(req)
             : req.kind === 'catch' ? this.renderCatch(req)
+            : req.kind === 'safari' ? this.renderSafari(req)
             : req.kind === 'end' ? this.renderEnd(req)
             : h('pre', {}, JSON.stringify(req, null, 2));
     return h('section', { class: 'hx-request', testid: 'request', 'data-kind': req?.kind ?? 'none' }, body);
@@ -968,6 +982,14 @@ export default class HarnessApp {
       this.pending.size ? h('button', {
         class: 'hx-back', testid: 'back', onclick: () => { this.pending.delete([...this.pending.keys()].pop()); this.render(); },
       }, 'Back') : null);
+  }
+
+  /** A Safari Zone turn: BALL, BAIT, ROCK, RUN. */
+  renderSafari(req) {
+    return h('div', { testid: 'safari-turn' },
+      h('div', { class: 'hx-prompt', testid: 'safari-balls' }, `Wild ${req.pokemon}. SAFARI BALLS left: ${req.balls}`),
+      h('div', { class: 'hx-buttons' },
+        req.commands.map(type => h('button', { testid: `safari-${type}`, onclick: () => this.submit({ type }) }, type.toUpperCase()))));
   }
 
   renderEnd(req) {

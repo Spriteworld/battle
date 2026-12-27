@@ -108,11 +108,11 @@ export function tryClearPrimalWeather(battle, leaving = null) {
 /**
  * After every action (pokeemerald HandleFaintedMonActions case 6): pending Intimidate for every
  * battler in battlerIndex order, then pending Trace, then Forecast. Trace stays pending while it
- * has no foe to copy.
+ * has no foe to copy. Neither does anything against an unidentified ghost (pokefirered AbilityBattleEffects).
  */
 export function flushPendingAbilities(battle) {
   if (!battle.features.abilities) return;
-  for (const pass of [0, 1]) {
+  for (const pass of battle.ghostVeiled ? [] : [0, 1]) {
     for (const b of onField(battle)) {
       // Each pending key (the ability, the passive) runs on its own, so an Intimidate passive doesn't end a pending Trace.
       for (const key of [...b.summon.abilityPending]) {

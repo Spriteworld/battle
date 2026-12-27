@@ -25,6 +25,8 @@
  * @property {string} [catchingCharm] - '1': the player has the Catching Charm
  * @property {string} [hordeCatch] - 'any': a ball can be aimed at any of a horde (ruleset `horde.catchWhenOneLeft: false`)
  * @property {string} [trainers] - controllers for `player.trainers` ('human, ai, ai, ai'); the team is dealt out in turn
+ * @property {string} [safari] - SAFARI BALLs left: makes it a Safari Zone battle (config `safari`; wild singles)
+ * @property {string} [ghost] - 'veiled' or 'unveiled': a Pokémon Tower ghost, without or with the SILPH SCOPE (config `ghost`; wild singles)
  * @property {string} [catchExp] - '1': a catch gives EXP (the `catchExp` battle feature, Gen 6+ games)
  * @property {string} [passives] - '1': PokeRogue passives for everyone (`options.extras.passives`); `Passive:` team lines set one
  * @property {string} [abilityGen] - '3'–'5': the `abilityGen` battle feature (which generation's ability versions apply)
@@ -1161,6 +1163,47 @@ Level: 8
 - Astonish
 - Growl`,
     bag: 'poke_ball: 10, great_ball: 5, ultra_ball: 5, net_ball: 5, nest_ball: 5, timer_ball: 5, dive_ball: 5, master_ball: 1',
+  },
+  {
+    id: 'ghost-gen3', category: 'catching', name: 'Gen 3 ghost (no Silph Scope)', generation: 3, format: 'single', type: 'wild', seed: 114,
+    ghost: 'veiled', bag: 'poke_ball: 5',
+    description: 'A Pokémon Tower ghost nobody can identify: the player\'s Pokémon is too scared to move, balls are dodged '
+      + 'and running always works.',
+    player: `Pikachu
+Ability: Static
+Level: 25
+- Thunderbolt`,
+    enemy: `Gastly
+Ability: Levitate
+Level: 20
+- Lick`,
+  },
+  {
+    id: 'ghost-scope-gen3', category: 'catching', name: 'Gen 3 ghost (Silph Scope)', generation: 3, format: 'single', type: 'wild', seed: 115,
+    ghost: 'unveiled', bag: 'poke_ball: 5',
+    description: 'The Silph Scope shows the ghost is a Marowak as the battle opens. It fights as usual but still can\'t be caught.',
+    player: `Pikachu
+Ability: Static
+Level: 35
+- Surf`,
+    enemy: `Marowak
+Ability: Rock Head
+Level: 30
+- Bone Club`,
+  },
+  {
+    id: 'safari-gen3', category: 'catching', name: 'Gen 3 Safari Zone', generation: 3, format: 'single', type: 'wild', seed: 113,
+    safari: '30',
+    description: 'BALL, BAIT, ROCK or RUN against a Chansey, with the player on the field in place of a Pokémon. A rock '
+      + 'makes it easier to catch and likelier to flee, bait the reverse. It may flee after any turn.',
+    player: `Bulbasaur
+Ability: Overgrow
+Level: 20
+- Tackle`,
+    enemy: `Chansey
+Ability: Natural Cure
+Level: 23
+- Pound`,
   },
   {
     id: 'catch-critical', category: 'catching', name: 'Critical capture (PokeRogue extra, Gen 3)', generation: 3, format: 'single', type: 'wild', seed: 5,

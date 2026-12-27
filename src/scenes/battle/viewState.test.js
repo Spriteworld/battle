@@ -85,6 +85,14 @@ describe('seedView', () => {
     expect(view.parties[0][1]).toMatchObject({ fainted: false, caught: false, status: null });
   });
 
+  test('a Safari Zone battle\'s SAFARI BALLs, counted down as they are thrown', () => {
+    const view = seedView(createView(), new Battle(configFromSetup(presetById('safari-gen3'))).getState());
+    expect(view.safari).toEqual({ balls: 30 });
+    applyEvent(view, { type: 'safari:balls', balls: 29 });
+    expect(view.safari).toEqual({ balls: 29 });
+    expect(seedView(createView(), new Battle(configFromSetup(presetById('wild-gen3'))).getState()).safari).toBeNull();
+  });
+
   test('takes the weather the battle starts with', () => {
     const state = new Battle(configFromSetup(presetById('weather-sandstorm'))).getState();
     expect(seedView(createView(), state).weather).toBe('SANDSTORM');

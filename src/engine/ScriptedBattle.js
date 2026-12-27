@@ -124,7 +124,7 @@ function moveByName(request, command) {
 
 /**
  * The plainest answer to a request: each slot's first usable move (else Struggle), the first Pokémon that can come in,
- * no new move learned, no raid throw.
+ * no new move learned, no raid throw, a ball in the Safari Zone.
  * @param {object} request
  * @returns {object|undefined}
  */
@@ -140,6 +140,7 @@ export function firstChoice(request) {
   }
   if (request.kind === 'switch') return { switches: request.slots.map(s => ({ slot: s.slot, partyIndex: s.options[0] })) };
   if (request.kind === 'learnMove') return { forget: null };
+  if (request.kind === 'safari') return { type: 'ball' };
   if (request.kind === 'catch') return { catches: request.trainers.map(t => ({ owner: t.owner, item: null })) };
   return undefined;
 }

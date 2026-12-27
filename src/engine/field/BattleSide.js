@@ -14,6 +14,7 @@ export default class BattleSide {
    * @param {object} cfg
    * @param {number} cfg.index - SIDE.PLAYER (0) or SIDE.ENEMY (1)
    * @param {object[]} cfg.party - Battler specs (1–6; per trainer with `trainers`)
+   * @param {boolean} [cfg.allowEmpty] - The party may be empty (the player's in a Safari battle)
    * @param {string} [cfg.name]
    * @param {string} [cfg.ai] - AI preset (ai/presets.js)
    * @param {string[]} [cfg.aiFlags] - Flags added to (or, with '-', removed from) the preset's
@@ -25,7 +26,7 @@ export default class BattleSide {
    * @param {number|object} rules - The generation, or a withFeatures object (battle.rules)
    */
   constructor(cfg, slotCount, rules) {
-    if (!Array.isArray(cfg.party) || cfg.party.length === 0) throw new BattleError(`Side ${cfg.index}: party is empty`);
+    if (!Array.isArray(cfg.party) || (cfg.party.length === 0 && !cfg.allowEmpty)) throw new BattleError(`Side ${cfg.index}: party is empty`);
     if (!cfg.trainers && cfg.party.length > 6) throw new BattleError(`Side ${cfg.index}: party has more than 6 Pokémon`);
     this.index = cfg.index;
     this.name = cfg.name ?? null;

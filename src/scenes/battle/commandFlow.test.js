@@ -316,6 +316,14 @@ describe('CommandFlow: refusals', () => {
     expect(caught.choose('great_ball').error).toBe('noItem');
   });
 
+  test('safari: BALL, BAIT, ROCK or RUN, with no way back', () => {
+    const { request } = new Battle(configFromSetup(presetById('safari-gen3'))).start();
+    const flow = new CommandFlow(request);
+    expect(flow.screen).toMatchObject({ kind: 'safari', canBack: false, balls: 30, options: ['ball', 'bait', 'rock', 'run'].map(id => ({ id })) });
+    expect(flow.back()).toBe(false);
+    expect(flow.choose('rock').response).toEqual({ type: 'rock' });
+  });
+
   test('a request with no slots answers at once; a finished flow refuses more', () => {
     const flow = new CommandFlow({ kind: 'commands', turn: 1 });
     expect(flow.response).toEqual({ commands: [] });
@@ -327,7 +335,7 @@ describe('CommandFlow: refusals', () => {
 });
 
 describe('CommandFlow: whole battles', () => {
-  test.each(['wild-gen3', 'trainer-gen3', 'double-gen3', 'triple-gen3', 'horde-gen3', 'raid-gen3', 'sextuple-gen3'])(
+  test.each(['wild-gen3', 'trainer-gen3', 'double-gen3', 'triple-gen3', 'horde-gen3', 'raid-gen3', 'sextuple-gen3', 'safari-gen3'])(
     '%s plays to the end through the menus', (id) => {
       const { battle } = playPreset(id);
       expect(battle.ended).toBe(true);

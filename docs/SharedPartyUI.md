@@ -15,7 +15,7 @@ the same code.
 | `src/scenes/party/MonCard.js` | One party card: a unit frame (info window, name, gender, level, HP bar and numbers, status badge) with the Pokémon's icon, aimed at `ICON_ART_SCALE` (1.35×) its box (`cardLayout`'s `icon.art`; the 68×56 icons' clear margins absorb it) but drawn at a whole number of canvas pixels per icon pixel (`iconScale`: the nearest to that size that fits the card's height, at least 1; the card reads the camera zoom times its containers' scale), so the pixel art stays even (2× in the battle at 1920×1080, 1× in character's pause menu), and its shiny icon (`pokemon/icons/shiny/<id>.png`) plus a ★ in the card's top-left corner when `shiny`. No Pokérus mark (only the summary shows it). |
 | `src/scenes/party/MonDetailPane.js` | The detail pane: name, gender (★ when shiny), level, types, item, HP, stats (value, nature ▲▼, IV bar), moves with PP, ability and nature. |
 | `src/scenes/party/SummaryScreen.js` | The summary: INFO / STATS / MOVES pages for one Pokémon, as the Emerald expansion and PokeRogue lay them out; ◄► change page, ▲▼ change Pokémon, confirm cycles STATS' IV / EV views or picks a move for its description (and, with `onSwapMoves`, swaps two moves). |
-| `src/scenes/party/PartyScreen.js` | The party screen: the six cards in a column, the detail pane, the prompt, the action sub-menu (SHIFT / SUMMARY / CANCEL in battle, SWITCH / SUMMARY / CANCEL in the pause menu), swapping and the summary. |
+| `src/scenes/party/PartyScreen.js` | The party screen: the six cards in a column, the detail pane, the prompt, the action sub-menu (SHIFT / SUMMARY / CANCEL in battle, SWITCH / SUMMARY / field moves / NICKNAME / CANCEL in the pause menu), swapping and the summary. |
 | `src/scenes/party/textureLoader.js` | `ensureTexture(scene, {key, path}, done)`: a texture now or after a lazy load (party icons and front sprites that the scene has not loaded). |
 
 `PartyMenu` (the old 2×3 battle grid) is gone; `BattleScene.party` is a `PartyScreen`.
@@ -43,6 +43,7 @@ Plain data; both projects build it. Missing optional fields hide their row.
   otId: '00042', otName: 'RED',                  // optional: the INFO page's OT/ line (otIdText)
   ball: 'great_ball',                            // optional: the ball's item id, its icon in the left column
   metLevel: 5, metLocation: 'ROUTE 1',           // optional: the trainer memo (trainerMemo)
+  egg: undefined,                                // an egg: how close it is to hatching; build it with eggMonView(cycles)
   info: [{ label: 'HEIGHT', value: '0.5 m' }],   // optional: extra INFO page rows after the standard ones
 }
 ```
@@ -162,7 +163,7 @@ handler); character's pause menu calls `handle` from its own `InputManager` (key
 | opt | |
 |---|---|
 | `prompt` | Text in the prompt window. The window holds one line (`Do what with CHARMANDER?`), centred by its capitals. |
-| `menu` | The action items (`[{label, value}]`), or `null` to pick on confirm (the battle's item target). `summary` and `cancel` are handled by the screen. |
+| `menu` | The action items (`[{label, value}]`), a function `(index) => items` when they depend on the Pokémon (the field moves it knows), or `null` to pick on confirm (the battle's item target). `summary` and `cancel` are handled by the screen. The window grows to fit the items. |
 | `swap` | The value (`'switch'`) that starts a swap: the next confirm calls `onSwap(a, b)`. |
 | `canBack` | False: cancel on the cards does nothing (a forced replacement). |
 | `index` | The card the cursor starts on (default: the first selectable one). |
@@ -184,7 +185,7 @@ lists it.
 
 ## Character wiring
 
-`TeamScreen` builds a `PartyScreen` (menu SWITCH / SUMMARY / CANCEL, swap on SWITCH →
+`TeamScreen` builds a `PartyScreen` (menu SWITCH / SUMMARY / the Pokémon's field moves / NICKNAME / CANCEL, swap on SWITCH →
 `store.commit('party/SWAP')`; the summary's move swaps → `store.commit('party/SWAP_MOVES', {pid, a, b})`) inside the pause menu's sub panel (a 392×292 rect, `shade: false`, scaled by
 `KIT_SCALE`), and `TeamDetail` is gone: the pause menu's `team-detail` route opens the party screen with the cursor
 Pokémon's summary showing. `PauseMenu` sends every key on the `team` route to `TeamScreen.handle`, which returns

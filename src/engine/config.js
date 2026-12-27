@@ -38,6 +38,16 @@ const PARTNER_AI_FLAGS = Object.freeze(['-switching', '-items']);
  *   'day' | 'night', for day/night friendship evolutions in the result (without it they never come up)
  * @property {Object.<string, boolean|number|string>} [features] - Battle features (single rules changed without
  *   changing the generation: physicalSpecialSplit, useModernCritMultiplier, typeChart, …); see docs/BattleFeatures.md
+ * @property {{balls?:number, fleeRate?:number, noRoom?:boolean}} [safari] - A Safari Zone battle (phases/SafariPhase.js;
+ *   wild singles): the player throws SAFARI BALLs, bait and rocks and sends nothing out, so `player.party` may be
+ *   empty (one that is given comes back in the result). balls: how many are left (default 30); fleeRate: the wild
+ *   species' 0–255 flee rate, for a game whose rates differ (default pokefirered's, `Mechanics.SAFARI_FLEE_RATES`);
+ *   noRoom: true refuses BALL, the party and every box being full
+ * @property {{unveiled?:boolean}} [ghost] - A Pokémon Tower ghost (wild singles): the wild Pokémon shows as "GHOST", the
+ *   player's side is too scared to move, it only says "Get out", balls are dodged and running always works.
+ *   unveiled: true (the SILPH SCOPE) shows what it is as the battle opens, and it then fights as usual, still uncatchable
+ * @property {boolean} [roamer] - A roaming Pokémon (wild singles): it flees every turn it isn't held
+ *   (phases/WildFleePhase.js), and the result's `roamer` says what HP and status it left with
  * @property {object} [dex] - The world's dex (data DexSpec, data/docs/Dex.md): its species set and changes to
  *   species data, evolutions and level-up learnsets. Plain data; the engine builds the Dex (data `createDex`) and
  *   carries it on `rules`, so species, level-up moves and pending evolutions follow the world
@@ -77,12 +87,12 @@ export const CONTROLLERS = Object.freeze(['human', 'ai']);
  * The player side's trainers, normalized: `player.trainers`, or one trainer (id 'player') owning `player.party`.
  * @returns {{trainers:Array<{id:string, name:string, party:object[], bag:object, controller:string, ai:string}>, explicit:boolean}}
  */
-function playerTrainers(player, slots) {
+function playerTrainers(player, slots, safari) {
   if (player.trainers === undefined) {
-    if (!player.party?.length) throw new BattleError('player.party is required');
+    if (!player.party?.length && !safari) throw new BattleError('player.party is required');
     const bag = player.bag ?? {};
     if (!isBag(bag)) throw new BattleError('player.bag must map item ids to counts or be a { list, remove } bag');
-    return { explicit: false, trainers: [{ id: 'player', name: player.name ?? 'PLAYER', party: player.party, bag, controller: 'human', ai: PARTNER_AI, aiFlags: PARTNER_AI_FLAGS }] };
+    return { explicit: false, trainers: [{ id: 'player', name: player.name ?? 'PLAYER', party: player.party ?? [], bag, controller: 'human', ai: PARTNER_AI, aiFlags: PARTNER_AI_FLAGS }] };
   }
   if (player.party !== undefined || player.bag !== undefined) {
     throw new BattleError('Give player.trainers (each with its party and bag) or player.party, not both');
@@ -113,6 +123,34 @@ function playerTrainers(player, slots) {
   return { explicit: true, trainers };
 }
 
+/** `config.safari`, checked and filled in; null for any other battle. */
+function normalizeSafari(safari, format, type) {
+  if (safari == null || safari === false) return null;
+  if (typeof safari !== 'object') throw new BattleError('safari must be an object');
+  if (type !== 'wild' || format !== 'single') throw new BattleError('safari is for wild single battles');
+  const { balls = Mechanics.SAFARI_BALLS, fleeRate = null, noRoom = false } = safari;
+  if (!Number.isInteger(balls) || balls < 1) throw new BattleError('safari.balls must be a whole number ≥ 1');
+  if (fleeRate !== null && (!Number.isInteger(fleeRate) || fleeRate < 0 || fleeRate > 255)) {
+    throw new BattleError('safari.fleeRate must be a whole number 0–255');
+  }
+  return { balls, fleeRate, noRoom: noRoom === true };
+}
+
+/** `config.ghost`, checked and filled in; null for any other battle. */
+function normalizeGhost(ghost, format, type, safari) {
+  if (ghost == null || ghost === false) return null;
+  if (typeof ghost !== 'object') throw new BattleError('ghost must be an object');
+  if (type !== 'wild' || format !== 'single' || safari) throw new BattleError('ghost is for wild single battles');
+  return { unveiled: ghost.unveiled === true };
+}
+
+/** `config.roamer`, checked. */
+function normalizeRoamer(roamer, format, type, safari) {
+  if (!roamer) return false;
+  if (type !== 'wild' || format !== 'single' || safari) throw new BattleError('roamer is for wild single battles');
+  return true;
+}
+
 /**
  * Validate a BattleConfig and fill in defaults.
  *
@@ -138,7 +176,10 @@ export function normalizeConfig(config) {
   const refusal = Mechanics.rulesetRefusal(ruleset, format, type);
   if (refusal) throw new BattleError(refusal);
   if (!config.player || typeof config.player !== 'object') throw new BattleError('player is required');
-  const { trainers, explicit } = playerTrainers(config.player, layout.player);
+  const safari = normalizeSafari(config.safari, format, type);
+  const ghost = normalizeGhost(config.ghost, format, type, safari);
+  const roamer = normalizeRoamer(config.roamer, format, type, safari);
+  const { trainers, explicit } = playerTrainers(config.player, layout.player, safari);
   if (!config.enemy?.party?.length) throw new BattleError('enemy.party is required');
   // A wild side has no trainer to send in more: it is exactly what is on the field.
   if (type === 'wild' && config.enemy.party.length > layout.enemy) {
@@ -191,6 +232,12 @@ export function normalizeConfig(config) {
     /** Slots per side, from data's FORMAT_LAYOUT. */
     layout: { player: layout.player, enemy: layout.enemy, adjacency: layout.adjacency },
     seed: (config.seed ?? 0) >>> 0,
+    /** A Safari Zone battle's balls and rates, only in one. */
+    ...(safari ? { safari } : {}),
+    /** A Pokémon Tower ghost, only in one. */
+    ...(ghost ? { ghost } : {}),
+    /** A roaming Pokémon, only for one. */
+    ...(roamer ? { roamer } : {}),
     player: {
       name: explicit ? trainers[0].name : 'PLAYER', ...config.player,
       ...(explicit ? {} : { bag: trainers[0].bag }), badges: [...new Set(badges)],
@@ -213,6 +260,8 @@ export function normalizeConfig(config) {
       maxTurns: 1000,
       ...ruleOptions,
       ...options,
+      // A ghost dodges every ball, identified or not (pokefirered Cmd_handleballthrow).
+      ...(ghost ? { canCatch: false } : {}),
       extras: { passives: false, bossSegments: false, ...ruleOptions.extras, ...options.extras },
     },
   };
