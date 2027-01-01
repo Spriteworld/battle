@@ -103,6 +103,9 @@ class GameObject extends EventEmitter {
   setScale(x = 1, y = x) { this.scaleX = x; this.scaleY = y; return this; }
   setDepth(d) { this.depth = d; return this; }
   setAngle(a) { this.angle = a; return this; }
+  setFlipX(v) { this.flipX = v; return this; }
+
+  setBlendMode(mode) { this.blendMode = mode; return this; }
   setOrigin(x = 0.5, y = x) { this.originX = x; this.originY = y; return this; }
   setSize(w, h) { this.width = w; this.height = h; return this; }
   setDisplaySize(w, h) { this.width = w; this.height = h; this.scaleX = 1; this.scaleY = 1; return this; }
@@ -115,8 +118,16 @@ class GameObject extends EventEmitter {
   clearTint() { this.tint = null; this.tintFill = false; return this; }
   setTexture(key, frame) { this.texture = { key }; if (frame !== undefined) this.frame = { name: frame }; return this; }
   setFrame(frame) { this.frame = { name: frame }; return this; }
+  getWorldTransformMatrix() {
+    const up = this.parentContainer?.getWorldTransformMatrix() ?? { tx: 0, ty: 0, scaleX: 1, scaleY: 1 };
+    return {
+      tx: up.tx + (this.x ?? 0) * up.scaleX, ty: up.ty + (this.y ?? 0) * up.scaleY,
+      scaleX: up.scaleX * (this.scaleX ?? 1), scaleY: up.scaleY * (this.scaleY ?? 1),
+    };
+  }
   setMask(mask) { this.mask = mask; return this; }
   clearMask() { this.mask = null; return this; }
+  createGeometryMask(shape = this) { return { shape, destroyed: false, destroy() { this.destroyed = true; } }; }
   createBitmapMask(maskObject = this) { return { bitmapMask: maskObject, destroyed: false, destroy() { this.destroyed = true; } }; }
   setPostPipeline(name) { (this.postPipelines ??= []).push({ name, teraColor: null }); return this; }
   getPostPipeline(name) { return (this.postPipelines ?? []).find(p => p.name === name) ?? null; }
@@ -163,6 +174,8 @@ class Container extends GameObject {
     }
     return this;
   }
+
+  getIndex(child) { return this.list.indexOf(child); }
 
   remove(child, destroyChild = false) {
     for (const c of [].concat(child)) {
@@ -312,7 +325,7 @@ const Phaser = {
       static Contains(r, x, y) { return x >= r.x && y >= r.y && x < r.x + r.width && y < r.y + r.height; }
     },
   },
-  BlendModes: { NORMAL: 0, ADD: 1, MULTIPLY: 2, SCREEN: 3 },
+  BlendModes: { NORMAL: 0, ADD: 1, MULTIPLY: 2, SCREEN: 3, DIFFERENCE: 11 },
   Textures: { FilterMode: { LINEAR: 0, NEAREST: 1 } },
 };
 

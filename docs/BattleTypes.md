@@ -27,11 +27,11 @@ a world ruleset (or the test tools' `TEST_RULESET`) has to allow them.
 `sextuple` is our own format (no game has it): with the six-Pokémon party cap, every Pokémon of both sides is on the
 field from the start, so there are no switches or replacements, only fainting.
 
-**Horde, boss, raid and sextuple are field layouts for now (2026-12-01).** They run on the doubles rules, generalised
+**Horde, boss, raid and sextuple** run on the doubles rules, generalised
 to any number of slots: every battler can reach every other, one-target moves pick from every other battler, spread
 moves hit every foe in field order, and the spread and screen cuts apply whenever more than one defender is up.
 
-**Triples (2026-12-02)** follow Gen 5 / Showdown:
+**Triples** follow Gen 5 / Showdown:
 - **Adjacency (`line`):** allies next to each other, and the foes a Pokémon faces: the left edge (0) reaches the centre
   ally (2) and the foes 3 and 5, not the far foe (1). The centre reaches everyone.
 - **Reach:** `NEAR_*` and spread `ALL_NEAR_*` moves (Tackle, Surf, Earthquake …) reach adjacent battlers only. Moves that
@@ -43,8 +43,9 @@ moves hit every foe in field order, and the spread and screen cuts apply wheneve
   it. Its effects go with it; slot effects (Future Sight, Wish) stay with the position. "X moved to the center!",
   `switch:shift`.
 - **Auto-centring:** at the start of a turn, when each side has one Pokémon left in all and the two can't reach each
-  other, both move to the centre. A horde
-opens with "A horde of wild POKéMON appeared!"; boss battles can't be fled, like trainer battles, and a raid offers RUN only when its ruleset says so ([No escape](#boss-segments)). The
+  other, both move to the centre.
+
+A horde (or any other wild side of three or more) opens with "A horde of wild POKéMON appeared!"; boss battles can't be fled, like trainer battles, and a raid offers RUN only when its ruleset says so ([No escape](#boss-segments)). The
 dev harness has a preset for each ([TestHarness.md](TestHarness.md)), and the fuzz plays all of them (raids also
 with one trainer per slot, human or AI, dropping out and joining back).
 
@@ -85,11 +86,19 @@ types and no shininess (`species` is there, for loading its sprite).
   Pokémon is out. From then on it is an ordinary wild battle.
 - Either way it dodges every ball (`options.canCatch` is `false`).
 
+## A wild Pokémon beside a trainer
+
+`enemy.wildPartner: <spec>` puts a wild Pokémon beside a trainer's, in a trainer double (our own rule; no game has it). It
+takes slot 1 ("Wild X joined in!") and is named "Wild X"; the trainer sends their own Pokémon out one at a time in slot 0.
+Both have to be beaten. The trainer blocks every ball, there is no running, and it isn't in the trainer's ball tray, bench or lines.
+The `wild` AI preset plays it, whatever `enemy.ai` says ([AI.md](AI.md)).
+
 ## Roaming Pokémon
 
 `roamer: true` makes the Pokémon of a wild single flee instead of choosing a move (pokefirered `AI_Roaming`; outcome
 `fled`, `WildFleePhase`). It goes at priority 0 by Speed, so a faster Pokémon, a priority move, a ball or an item gets
-in first. It stays and fights while it can't leave: Mean Look, a binding move, or a foe's Shadow Tag or Arena Trap.
+in first. It stays and fights while it can't leave: Mean Look, a binding move, Ingrain, or a foe's Shadow Tag, Arena Trap or (a
+Steel type) Magnet Pull.
 Mean Look used just before it would have fled gives "Can't escape!".
 
 `result.roamer` is `{ hp, status, statusTurns? }`, whatever the outcome: the game keeps them for the next meeting.
@@ -106,6 +115,15 @@ Mean Look used just before it would have fled gives "Can't escape!".
 | `safari` is for wild singles only | `safari is for wild single battles` |
 | `ghost` is for wild singles only, and not with `safari` | `ghost is for wild single battles` |
 | `roamer` is for wild singles only, and not with `safari` | `roamer is for wild single battles` |
+| `safari.balls` is a whole number ≥ 1, `safari.fleeRate` 0–255 | `safari.balls must be a whole number ≥ 1` / `safari.fleeRate must be a whole number 0–255` |
+| `enemy.wildPartner` is for trainer doubles only | `enemy.wildPartner is for trainer doubles` |
+| `player.trainers` lists 1 trainer or one per slot, with no `player.party` or `player.bag` beside it ([Raids](#trainers-and-controllers)) | `player.trainers must list 1 or 4 trainers (one per slot)` / `Give player.trainers (each with its party and bag) or player.party, not both` |
+| `player.badges` lists badge numbers 1–8 | `player.badges must be a list of badge numbers 1–8` |
+| `enemy.prizeMoney` is a whole number ≥ 0, for trainer battles only | `enemy.prizeMoney must be a whole number ≥ 0` / `enemy.prizeMoney is for trainer battles` |
+| `enemy.items` is for trainer battles only, at most 4 | `enemy.items is for trainer battles` / `enemy.items holds at most 4 items (got 5)` |
+| `enemy.text` has known keys (`start`, `firstDown`, `lastSwitchIn`, `lastLowHp`, `defeat`, `victory`), each a string or strings | `enemy.text.…: unknown (…)` / `enemy.text.… must be a string or strings` |
+| `options.battleStyle` is `shift` or `set` | `options.battleStyle must be shift or set` |
+| `features` are valid battle features | the data error ([BattleFeatures.md](BattleFeatures.md)) |
 | `player.party` and `enemy.party` have at least one Pokémon (`player.party` may be empty in a Safari Zone battle) | `player.party is required` / `enemy.party is required` |
 | A wild party fits on the field (the format's enemy slots: 1 in singles, 2 in doubles, 5 in a horde). A wild side has no trainer to send in more | `A wild single battle has at most 1 enemy Pokémon (got 2)` |
 | `player.bag` maps item ids to counts, or is a `{ list, remove }` bag | `player.bag must map item ids to counts or be a { list, remove } bag` |
@@ -118,8 +136,8 @@ when the leads are picked.
 ## Rulesets
 
 A battle **ruleset** is the world's say over battle formats: which formats its battles may use, against which battle
-types, default battle options, and per-format settings. It is plain data passed as `config.ruleset` (a world keeps it
-in `character/worlds/<world>/`, M12); data's `Mechanics.resolveRuleset(generation, overrides)` merges it onto the
+types, default battle options, and per-format settings. It is plain data passed as `config.ruleset` (character passes one only to
+let hordes in: `hordeRuleset` in its `src/battle/toBattleConfig.js`); data's `Mechanics.resolveRuleset(generation, overrides)` merges it onto the
 generation's default and checks it, and the engine keeps the frozen result as `battle.ruleset`. Battle features
 ([BattleFeatures.md](BattleFeatures.md)) stay the switch for single rules; a ruleset doesn't change how a move works.
 
@@ -138,7 +156,7 @@ new Battle({ generation: 3, format: 'triple', type: 'trainer', ruleset: {
 |---|---|---|
 | `formats` | the generation's mainline formats: Gens 1–2 `single`; Gens 3–4 + `double`; Gen 5 + `triple`; Gen 6 + `triple`, `horde`; Gen 7+ `single`, `double`. `boss`, `raid` and `sextuple` are never on by default | Formats a battle may use (data `Mechanics.ALL_FORMATS` lists them all) |
 | `formatTypes` | `horde` and `raid`: `['wild']`; the rest `['wild', 'trainer']` | Battle types each format allows |
-| `options` | `{}` | Defaults for the battle's `options` (`canRun`, `canCatch`, `exp`, `maxTurns`, `extras` key by key); the battle's own `options` override them |
+| `options` | `{}` | Defaults for the battle's `options` (`canRun`, `canCatch`, `alwaysCatch`, `exp`, `pokerus`, `whiteOut`, `battleStyle`, `maxTurns`, `extras` key by key); the battle's own `options` override them |
 | `horde.catchWhenOneLeft` | `true` | `true`: a ball can be thrown once one horde Pokémon is left standing (balls are refused while more are). `false`: a ball can be thrown at any of the horde's Pokémon. While more than one stands, the commands request carries `ballTargets` (their battlerIndexes) and the `ball` command needs a `target` from it. A Pokémon caught while others stand leaves the field (its slot stays empty) and the battle goes on; catching the last one ends it as `caught`. Every catch is in `result.catches` |
 | `boss.actionsPerTurn` | `1` | Actions a turn for a boss whose spec doesn't set its own `boss.actionsPerTurn` ([Boss segments](#boss-segments)) |
 | `raid.canRun` | `false` | RUN is offered in a raid (`options.canRun` overrides it). Running leaves the raid: it always works, outcome `run` |
@@ -156,13 +174,13 @@ every format in any generation. Multi-slot formats in Gens 1–2 run, but their 
 
 | | Wild | Trainer |
 |---|---|---|
-| Intro text | "Wild X appeared!" / "Wild X and Y appeared!"; the wild Pokémon appear with no send-out line | "BLUE would like to battle!", then "BLUE sent out X!" for each lead (`enemy.name`, default `TRAINER`) |
+| Intro text | "Wild X appeared!" / "Wild X and Y appeared!" / "A horde of wild POKéMON appeared!" (three or more); the wild Pokémon appear with no send-out line | "BLUE would like to battle!", then "BLUE sent out X!" for each lead (`enemy.name`, default `TRAINER`) |
 | Enemy name in text | "Wild X" | "Foe X" |
-| Enemy replacements | None; the battle is won when every wild Pokémon has fainted | The next healthy party member, in party order, at the end of the turn ("BLUE sent out Y!"), or with the `switching` AI flag the best matchup on the bench. With that flag the AI also switches out voluntarily ([AI.md](AI.md)) |
-| Running | Allowed (`options.canRun`, default `true`). One attempt per turn for the whole side, using the gen's escape formula (Gen 3: Smoke Ball and Run Away always escape). A trapped Pokémon (Mean Look / Spider Block, Wrap and the other binding moves, Ingrain, a foe's Shadow Tag, Arena Trap unless it flies or levitates, Magnet Pull on a Steel type) has `canRun: false` and no `switchOptions`; Gen 3+ Smoke Ball and Run Away still run (not switch) | Never: a `run` command throws `BattleError` ("Can't run from this battle"). `canRun: true` in the config doesn't change this |
+| Enemy replacements | None; the battle is won when every wild Pokémon has fainted | The next healthy party member, in party order, at the end of the turn ("BLUE sent out Y!"), or with the `switching` AI flag the best matchup on the bench. In a single with `options.battleStyle: 'shift'` the player hears who comes next and may switch first (`ShiftOfferPhase`, a `switch` request with `reason: 'shift'`). With that flag the AI also switches out voluntarily ([AI.md](AI.md)) |
+| Running | Allowed (`options.canRun`, default `true`). One attempt per turn for the whole side, using the gen's escape formula (Gen 3: Smoke Ball and Run Away always escape). A trapped Pokémon (Mean Look / Spider Block, Wrap and the other binding moves, Ingrain, a foe's Shadow Tag, Arena Trap unless it flies or levitates, Magnet Pull on a Steel type) has `canRun: false` and no `switchOptions` (from Gen 6 a Ghost type is never trapped); Gen 3+ Smoke Ball and Run Away still run (not switch) | Never: a `run` command throws `BattleError` ("Can't run from this battle"). `canRun: true` in the config doesn't change this |
 | Poké Doll / Fluffy Tail | Ends the battle (`outcome: 'run'`) | Left out of `request.bag`; using one throws |
 | Roar / Whirlwind | Gen 1–2: the level check, then the battle ends. Gen 3: the level check, then the battle ends with no text. The outcome is `run` when the player's Pokémon is blown away, `fled` when the wild one is | Gen 1: "X is unaffected!". Gen 2: drags out a random benched Pokémon if the user moved last. Gen 3: the level check, then a random benched Pokémon. Fails with no benched Pokémon |
-| Teleport | Flees: `run` for the player, `fled` for the wild Pokémon (per-gen checks in data's `TeleportAttr`) | "But it failed!" |
+| Teleport | Flees: `run` for the player, `fled` for the wild Pokémon (per-gen checks in data's `TeleportAttr`). Gen 8 on: the player's Pokémon switches out instead | "But it failed!"; Gen 8 on: the user switches out |
 | Beat Up (Gen 2) | A wild user strikes once with its own Attack | One strike per healthy party member |
 | Win text | — | "Player defeated BLUE!" |
 | Catching | A `ball` command; needs exactly one wild Pokémon standing (a horde refuses the throw until one is left, unless the ruleset's `horde.catchWhenOneLeft: false` lets the ball be aimed at any of them). `options.canCatch: false` makes every ball miss ("It dodged the thrown BALL!") | The trainer blocks the ball ("Don't be a thief!"); the ball is still used up |
@@ -206,10 +224,11 @@ See [Generations.md](Generations.md) for the per-gen rule differences inside a b
 | `result.outcome` | When |
 |---|---|
 | `win` | Every enemy Pokémon has fainted |
-| `lose` | Every player Pokémon has fainted ("PLAYER is out of usable POKéMON! PLAYER whited out!") |
+| `lose` | Every player Pokémon has fainted ("PLAYER is out of usable POKéMON! PLAYER whited out!"), or a raid reached its turn or faint limit |
 | `draw` | Both sides ran out on the same action (Explosion, Destiny Bond, Perish Song), or `options.maxTurns` (1000) was reached |
-| `run` | Wild only: the player ran, used a Poké Doll / Fluffy Tail, Teleported, or had a Pokémon Roared away |
-| `fled` | Wild only: the wild Pokémon Teleported or was Roared away |
+| `run` | Wild only: the player ran, used a Poké Doll / Fluffy Tail, Teleported, or had a Pokémon Roared away; or left a Safari Zone battle, or a raid with `raid.canRun` |
+| `fled` | Wild only: the wild Pokémon Teleported or was Roared away, a roaming Pokémon fled, or one in the Safari Zone did |
+| `noSafariBalls` | Safari Zone only: the last SAFARI BALL missed |
 | `caught` | Wild only: a ball caught the wild Pokémon. `result.caught` is `{ spec, ball, metLevel }`. `result.catches` lists every catch of the battle in order, whatever the outcome (several in a horde with `horde.catchWhenOneLeft: false`, where a battle won or run from can still have catches) |
 
 ## Options
@@ -217,7 +236,12 @@ See [Generations.md](Generations.md) for the per-gen rule differences inside a b
 | Option | Default | Effect |
 |---|---|---|
 | `options.canRun` | `type === 'wild'`, except boss battles; a raid: `raid.canRun` | `false` makes a wild battle unescapable (scripted encounters). It never makes a trainer battle or a `boss`-format battle escapable; in a raid it overrides `raid.canRun` |
-| `options.canCatch` | `true` | `false`: wild Pokémon dodge every ball (pokered's ghost Marowak); the ball is used up |
+| `options.canCatch` | `true` | `false`: wild Pokémon dodge every ball (pokered's ghost Marowak); the ball is used up. Always `false` with `ghost` |
+| `options.alwaysCatch` | `false` | `true`: every ball catches, with no roll (pokefirered's Old Man tutorial) |
+| `options.exp` | `true` | `false`: no EXP, EVs or level-ups |
+| `options.pokerus` | `true` | `false`: no Pokérus roll and spread after the battle (Gen 2+) |
+| `options.whiteOut` | `true` | `false` leaves the "whited out" text out of a loss (pokefirered's early rival battle) |
+| `options.battleStyle` | `'set'` | `'shift'`: in a single trainer battle the player may switch before the trainer sends its next Pokémon |
 | `options.maxTurns` | `1000` | The battle ends in a draw after this many turns |
 | `options.extras` | off | PokeRogue extras: `passives` ([Passives](#passives)), `bossSegments` ([Boss segments](#boss-segments); on anyway in `boss` and `raid`). With all off the event log is identical to plain mainline. Single generation rules (critical captures in Gen 3/4, the physical/special split …) are [battle features](BattleFeatures.md) |
 
@@ -259,7 +283,7 @@ PokeRogue's boss health bars (a PokeRogue extra; no main-series game has them). 
 - **No escape:** a boss battle (the `boss` or `raid` format, or a wild battle where an enemy has `battler.boss`;
   `Battle.isBossBattle()`) works like a trainer battle for leaving it (`Battle.canFlee()` is false): `canRun` is
   false on every slot and a `run` command throws "Can't run from a boss battle" (`options.canRun: true` doesn't
-  change this); Poké Doll / Fluffy Tail are left out of `request.bag` and refused; Teleport fails; Roar / Whirlwind
+  change this); Poké Doll / Fluffy Tail are left out of `request.bag` and refused; Teleport fails (from Gen 8 it switches the user out); Roar / Whirlwind
   take the trainer path (drag out a benched Pokémon, or fail) instead of ending the battle. The data attrs see this
   as `ctx.canFlee`.
 - Not ported: PokeRogue's boss escape chance and its final-boss minimum segment.
@@ -314,7 +338,7 @@ player: { trainers: [
   so two trainers in a double is a multi battle on the player's side.
 - **Controllers.** `human` (default) slots are in the requests, each entry with `owner` (the trainer id). `ai` slots
   aren't asked: the engine picks their commands with EnemyAI (rng stream `ai`) when the response comes in, sends
-  their first benched Pokémon after a faint, and gives up new moves at a level-up. With no human slot the engine
+  their first benched Pokémon after a faint (the best matchup with the `switching` flag), and gives up new moves at a level-up. With no human slot the engine
   doesn't stop to ask.
 - **Bags.** Each trainer has its own bag (`bag`, default empty). With several trainers each slot of the commands
   request carries its trainer's `bag` (there is no `request.bag`); a trainer's items and balls come from its own bag
@@ -324,7 +348,7 @@ player: { trainers: [
   none, the battle carries on at once). It returns `{ events, request }` like `submit` and is kept in the command
   log as `{ setController: { trainer, controller } }`, which `Battle.replay` plays back.
 - **Result.** With `player.trainers` the result has `trainers: [{ id, name, controller, party, expGained,
-  pendingEvolutions, caught }]` (party indexes within the trainer's own party); the top-level `party`, `expGained`
+  faints, pendingEvolutions, caught }]` (party indexes within the trainer's own party); the top-level `party`, `expGained`, `faints`
   and `pendingEvolutions` are the first human trainer's.
 
 ### Raid rules

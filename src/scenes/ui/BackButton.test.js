@@ -41,8 +41,13 @@ describe('BackButton', () => {
     button.setVisible(true);
     zone.emit('pointerover');
     expect(text.style.color).toBe(theme.text.windowSelected.color);
+    const wash = () => button.list[button.list.indexOf(zone) - 1];
+    expect(wash().visible).toBe(true);
+    button.setRect({ ...RECT, width: 50 });
+    expect([wash().visible, wash().width]).toEqual([true, 46]);
     button.setVisible(false);
     expect(text.style.color).toBe(theme.text.window.color);
+    expect(wash().visible).toBe(false);
   });
 
   test('setRect moves and resizes it with its zone; setTheme re-skins it', () => {

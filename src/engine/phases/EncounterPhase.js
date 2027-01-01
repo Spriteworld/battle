@@ -19,7 +19,7 @@ export default class EncounterPhase extends Phase {
       generation: battle.generation, format: battle.format, battleType: battle.type,
       layout: { player: player.slots.length, enemy: enemy.slots.length },
       sides: battle.field.sides.map(s => ({
-        index: s.index, name: s.name, wild: s.wild, partySize: s.party.length,
+        index: s.index, name: s.name, wild: s.wild, partySize: s.party.length - (s.wildPartner ? 1 : 0),
         ...(s.tagOwners ? { trainers: s.trainers.map(({ id, name, controller }) => ({ id, name, controller })) } : {}),
       })),
       ...(battle.safari ? { safari: { balls: battle.safari.balls } } : {}),
@@ -37,6 +37,11 @@ export default class EncounterPhase extends Phase {
     } else {
       battle.message('trainerWantsToBattle', { trainer: enemy.name ?? 'TRAINER' });
       enemyLeads.forEach(([slot, p]) => battle.sendOut(enemy, slot, p, { deferAbilities: true }));
+      const { wildPartner } = enemy;
+      if (wildPartner) {
+        battle.message('wildJoinedTrainer', { pokemon: wildPartner.name });
+        battle.sendOut(enemy, 1, wildPartner.partyIndex, { silent: true, deferAbilities: true });
+      }
     }
     if (!battle.safari) leads(player).forEach(([slot, p]) => battle.sendOut(player, slot, p, { deferAbilities: true }));
     // The weather the battle starts in, before any ability can change it (pokeemerald TryDoEventsBeforeFirstTurn:

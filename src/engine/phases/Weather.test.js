@@ -30,6 +30,9 @@ describe('battle-start weather', () => {
       HARSH_SUN: 'The sunlight turned extremely harsh!',
       HEAVY_RAIN: 'A heavy rain began to fall!',
       STRONG_WINDS: 'Mysterious strong winds are protecting Flying-type Pokémon!',
+      LIGHT_FOG: 'The mist hangs in the air.',
+      WIND: 'The wind is blowing hard.',
+      ASH: 'Volcanic ash keeps falling.',
     };
     for (const [weather, line] of Object.entries(lines)) {
       expect(duel(['splash'], {}, {}, { field: { weather } }).messages().at(-1)).toBe(line);
@@ -55,6 +58,41 @@ describe('weather at the end of the turn', () => {
     h.fight(0);
     expect(damageTo(h, 0, 'weather')).toEqual([]);
     expect(damageTo(h, 1, 'weather')).toHaveLength(1);
+  });
+});
+
+// ─── The map's weathers ─────────────────────────────────────────────────────
+
+describe('the map\'s weathers', () => {
+  const inWeather = (weather, spec, foe, generation = 3) => duel(['splash'], spec, foe, { generation, field: { weather } });
+
+  test('ash hurts all but Fire types, in any generation', () => {
+    for (const generation of [1, 3, 6]) {
+      const h = inWeather('ASH', {}, { species: 'magmar' }, generation).fight(0);
+      expect(h.messages()).toContain('Volcanic ash keeps falling.');
+      expect(damageTo(h, 0, 'weather')).toEqual([Math.floor(h.battle.field.player.active(0).maxHp / 16)]);
+      expect(damageTo(h, 1, 'weather')).toEqual([]);
+    }
+  });
+
+  test('ash burns now and then', () => {
+    let burned = 0;
+    let turns = 0;
+    for (let seed = 0; seed < 40; seed++) {
+      const h = new BattleHarness({ generation: 3, type: 'wild', player: [mon('mew', 60, ['splash'])],
+        enemy: [mon('magmar', 50, ['splash'])], field: { weather: 'ASH' }, seed }).start();
+      for (let i = 0; i < 5 && !h.battle.field.player.active(0).status; i++) { h.fight(0); turns++; }
+      if (h.battle.field.player.active(0).status) burned++;
+    }
+    expect(burned / turns).toBeGreaterThan(0.04);
+    expect(burned / turns).toBeLessThan(0.2);
+  });
+
+  test('strong winds from the map stay as Pokémon come and go, and no move changes them', () => {
+    const h = duel(['sunny_day'], {}, {}, { generation: 3, field: { weather: 'STRONG_WINDS' }, bench: [mon('pikachu', 50, ['splash'])] });
+    h.fight(0);
+    h.switchTo(1);
+    expect(h.battle.field.weather).toBe('STRONG_WINDS');
   });
 });
 
@@ -135,8 +173,8 @@ describe('primal weathers', () => {
 // ─── Snow ───────────────────────────────────────────────────────────────────
 
 describe('Gen 9 snow', () => {
-  test('Hail sets snow in Gen 9', () => {
-    const h = duel(['hail'], {}, {}, { generation: 9 });
+  test('Snowscape sets snow', () => {
+    const h = duel(['snowscape'], {}, {}, { generation: 9 });
     h.fight(0);
     expect(h.battle.field.weather).toBe('SNOW');
     expect(h.messages()).toContain('It started to snow!');

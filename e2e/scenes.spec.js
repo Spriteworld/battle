@@ -17,7 +17,6 @@ test('a trainer preset loads its trainer sprite from public/characters (characte
   await expect.poll(() => sceneActive(page, 'BattleScene')).toBe(true);
   const key = 'trainer-characters/trainer/youngster.png';
   await expect.poll(() => page.evaluate(k => window.__battleGame.textures.exists(k), key)).toBe(true);
-  await page.screenshot({ path: 'docs/screenshots/trainer-sprite.png' });
 });
 
 test('the harness offers the trainer sprites from public/characters/trainer', async ({ page, errors }) => {
@@ -118,7 +117,6 @@ test('shiny-gen3: shiny sprites and icons load, and the party screen shows the s
   await expect.poll(cards).toEqual(['pokemon-icon-shiny-252', 'pokemon-icon-255', 'pokemon-icon-shiny-258']);
   await page.keyboard.press('ArrowDown'); // the shiny Mudkip: the pane shows its ★
   await expect.poll(() => page.evaluate(() => window.__battleGame.scene.getScene('BattleScene').party.index)).toBe(2);
-  await page.screenshot({ path: 'docs/screenshots/party-shiny.png' });
   await page.keyboard.press('x');
   await expect.poll(async () => (await battleStatus(page))?.screen).toBe('command');
 });
@@ -365,7 +363,7 @@ test('the mouse drives the battle: hover tooltips, click menus, right-click back
   await expect.poll(() => page.evaluate(() => window.__battleGame.scene.getScene('BattleScene').commandMenu.index)).toBe(1);
   await click(menuEntry('commandMenu', 1)); // BAG
   await expect.poll(screen).toBe('bag');
-  await click(menuEntry('listMenu', 0), 'right');
+  await click('scene.bag._zones[4]', 'right');
   await expect.poll(screen).toBe('command');
   await click(menuEntry('commandMenu', 0)); // FIGHT
   await expect.poll(screen).toBe('fight');
@@ -383,6 +381,24 @@ test('the mouse drives the battle: hover tooltips, click menus, right-click back
   expect(errors).toEqual([]);
 });
 
+test('Up from the moves goes to BACK with the keys, and confirming it leaves the menu', async ({ page, errors }) => {
+  await page.goto('./?preset=double-gen3&speed=20');
+  expect((await waitForInput(page)).screen).toBe('command');
+  const screen = async () => (await battleStatus(page)).screen;
+  const lit = () => page.evaluate(() => window.__battleGame.scene.getScene('BattleScene').backButton.lit);
+  await page.keyboard.press('KeyZ');
+  await expect.poll(screen).toBe('fight');
+  await page.keyboard.press('ArrowUp');
+  await expect.poll(lit).toBe(true);
+  await page.keyboard.press('ArrowDown');
+  await expect.poll(lit).toBe(false);
+  await page.keyboard.press('ArrowUp');
+  await expect.poll(lit).toBe(true);
+  await page.keyboard.press('KeyZ');
+  await expect.poll(screen).toBe('command');
+  expect(errors).toEqual([]);
+});
+
 test('in a double battle the mouse picks a target: hover a box to aim, click to pick, right click to go back', async ({ page, errors }) => {
   test.setTimeout(120_000);
   await page.goto('./?preset=double-gen3&speed=20');
@@ -390,7 +406,7 @@ test('in a double battle the mouse picks a target: hover a box to aim, click to 
   const screen = async () => (await battleStatus(page)).screen;
   const blinking = bi => page.evaluate((i) => {
     const s = window.__battleGame.scene.getScene('BattleScene');
-    return s.field._blink?.sprite === s.field.sprites[i];
+    return !!s.field._blink?.sprites.includes(s.field.sprites[i]);
   }, bi);
   await clickOn(page, menuEntry('commandMenu', 0));
   await expect.poll(screen).toBe('fight');

@@ -75,6 +75,7 @@ export function useBagItem(battle, user, command) {
   battle.takeBagItem(effect.id, user.owner);
   battle.emit('item:use', {
     item: effect.id, battlerIndex: user.battlerIndex, side: side.index, partyIndex: target.partyIndex,
+    ...(effect.use === 'escape' && { escape: true }),
   });
   const usedText = () => battle.message(gen === 1 ? 'playerUsedItemGen1' : 'playerUsedItem', { player: battle.playerName, item: name });
 

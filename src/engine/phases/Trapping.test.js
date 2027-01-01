@@ -8,6 +8,7 @@ const wild = (lead, foe, o = {}) => new BattleHarness({
   generation: o.generation ?? 3, seed: 1,
   player: [lead, mon('pidgey', 10, ['tackle'])],
   enemy: [foe],
+  ...(o.features ? { features: o.features } : {}),
 }).start();
 
 const slot = h => h.request.slots[0];
@@ -50,6 +51,38 @@ describe('trapping abilities', () => {
     smoke.run();
     expect(smoke.request.result.outcome).toBe('run');
     expect(slot(wild(mon('ponyta', 30, ['splash'], { ability: 'RUN_AWAY' }), wobbuffet()))).toMatchObject({ switchOptions: [], canRun: true });
+  });
+});
+
+describe('trapAndWonderGuard off', () => {
+  const features = { trapAndWonderGuard: false };
+
+  test.each([
+    ['wobbuffet', 'SHADOW_TAG', 'machamp'], ['dugtrio', 'ARENA_TRAP', 'machamp'], ['magneton', 'MAGNET_PULL', 'skarmory'],
+  ])('%s\'s %s doesn\'t stop switching or running', (foe, ability, lead) => {
+    const start = o => wild(mon(lead, 30, ['splash']), mon(foe, 30, ['splash'], { ability }), o);
+    expect(slot(start())).toMatchObject({ switchOptions: [], canRun: false });
+    const h = start({ features });
+    expect(slot(h)).toMatchObject({ switchOptions: [1], canRun: true });
+    expect(slot(h).trappedBy).toBeUndefined();
+    h.switchTo(1);
+    expect(h.events('switch:in').some(e => e.battlerIndex === 0)).toBe(true);
+  });
+
+  test('Mean Look still holds', () => {
+    const h = wild(mon('machamp', 30, ['splash']), mon('umbreon', 30, ['mean look']), { features });
+    h.forceHit().fight(0);
+    expect(slot(h)).toMatchObject({ switchOptions: [], canRun: false });
+  });
+
+  test('Wonder Guard doesn\'t block a hit', () => {
+    const hits = o => {
+      const h = wild(mon('machamp', 30, ['water gun']), mon('shedinja', 30, ['splash'], { ability: 'WONDER_GUARD' }), o);
+      h.forceHit().fight(0);
+      return h.events('damage').some(e => e.battlerIndex === 1);
+    };
+    expect(hits()).toBe(false);
+    expect(hits({ features })).toBe(true);
   });
 });
 

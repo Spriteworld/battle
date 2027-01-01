@@ -9,7 +9,7 @@
  *   switch    → per slot: party (replace; no back from the first)
  *               reason `shift`: confirm (change POKéMON?) → party (replace); backing out of either keeps the
  *               Pokémon in (`{ switches: [] }`)
- *   learnMove → learnMove → confirm (give up?)
+ *   learnMove → confirm (make room?) → learnMove; NO, or cancelling the list → confirm (give up?), whose NO asks again
  *   catch     → per trainer: catch (a ball, or pass)
  *   safari    → safari (BALL / BAIT / ROCK / RUN)
  */
@@ -54,7 +54,7 @@ export default class CommandFlow {
   /**
    * Pick an option on the current screen.
    *
-   * @param {*} value what the screen offers: a command id, moveIndex, battlerIndex, partyIndex, item id, or
+   * @param {*} value what the screen offers: a command id (or `{ ball: item }`, the quick ball button), moveIndex, battlerIndex, partyIndex, item id, or
    *   `true` / `false` on a confirm
    * @returns {{error?: string, response?: object}} `error` when the option can't be picked (the screen stays)
    */
@@ -80,6 +80,10 @@ export default class CommandFlow {
       this.response = { switches: [] };
       return true;
     }
+    if (this.request.kind === 'learnMove') {
+      this.choose(false); // B is NO to either question
+      return true;
+    }
     if (screen.kind === 'command' || (screen.kind === 'party' && screen.mode === 'replace') || screen.kind === 'catch') {
       // Back to the previous slot's first screen, undoing its choice.
       this._chosen.pop();
@@ -96,8 +100,7 @@ export default class CommandFlow {
   _start() {
     const r = this.request;
     if (r.kind === 'learnMove') {
-      this._push({ kind: 'learnMove', canBack: false, request: r, pokemon: r.pokemon, moveName: r.moveName,
-        moveType: r.moveType, movePp: r.movePp, moves: r.moves });
+      this._askMakeRoom();
       return;
     }
     if (r.kind === 'safari') {
@@ -105,6 +108,17 @@ export default class CommandFlow {
       return;
     }
     this._openUnit(0);
+  }
+
+  /** A new move with four known: whether to delete one for it, before the moves are shown. */
+  _askMakeRoom() {
+    const { pokemon, moveName } = this.request;
+    this._stack = [{ kind: 'confirm', canBack: true, question: 'makeRoom', moveName, pokemon }];
+  }
+
+  _askGiveUp() {
+    const { pokemon, moveName } = this.request;
+    this._push({ kind: 'confirm', canBack: true, question: 'giveUp', moveName, pokemon });
   }
 
   /** A battle style SHIFT offer: a `switch` request the player may decline. */
@@ -133,13 +147,13 @@ export default class CommandFlow {
       this._push({
         kind: 'command', canBack, slot: u.slot, battlerIndex: u.battlerIndex, name: u.name, unit: i,
         options: COMMANDS.map(id => ({ id, disabled: !this._commandEnabled(u, id, i) })),
-        canShift: !!u.canShift,
+        canShift: !!u.canShift, balls: this._bag(u).filter(e => e.use === 'ball'),
       });
     } else if (this._isShiftOffer) {
       this._push({ kind: 'confirm', canBack: true, question: 'shift', slot: u.slot, player: r.player,
         incoming: r.incoming });
     } else if (r.kind === 'switch') {
-      this._push(this._partyScreen('replace', u, this._switchOptions(u), canBack));
+      this._push(this._partyScreen('replace', u, this._switchOptions(u), canBack, { reason: this.request.reason }));
     } else if (r.kind === 'catch') {
       this._push({ kind: 'catch', canBack, owner: u.owner, name: u.name, balls: u.balls, pokemon: r.pokemon, unit: i });
     }
@@ -159,6 +173,13 @@ export default class CommandFlow {
     this._chosen.push(choice);
     this._stack = [];
     this._openUnit(this._chosen.length);
+  }
+
+  /** Throw a ball, asking at which Pokémon when there is a choice. */
+  _throwBall(slot, item) {
+    const targets = this.request.ballTargets;
+    if (targets?.length > 1) this._push({ kind: 'ballTarget', canBack: true, slot: slot.slot, item, targets });
+    else this._commit({ type: 'ball', slot: slot.slot, item });
   }
 
   _finish() {
@@ -216,6 +237,7 @@ const CHOOSE = {
   },
   command(screen, id) {
     const slot = this._slot(screen);
+    if (id?.ball) return screen.balls.some(b => b.item === id.ball) ? this._throwBall(slot, id.ball) : { error: 'noItem' };
     const opt = screen.options.find(o => o.id === id);
     if (id === 'shift' && screen.canShift) return this._commit({ type: 'shift', slot: slot.slot });
     if (!opt) return { error: `unknown command ${id}` };
@@ -281,14 +303,7 @@ const CHOOSE = {
     const entry = screen.items.find(e => e.item === item);
     if (!entry) return { error: 'noItem' };
     const slot = this._slot(screen);
-    if (entry.use === 'ball') {
-      const targets = this.request.ballTargets;
-      if (targets?.length > 1) {
-        this._push({ kind: 'ballTarget', canBack: true, slot: slot.slot, item, targets });
-        return undefined;
-      }
-      return this._commit({ type: 'ball', slot: slot.slot, item });
-    }
+    if (entry.use === 'ball') return this._throwBall(slot, item);
     if (entry.use === 'medicine' || entry.use === 'pp') {
       const party = this._partyFor(slot).map(p => p.partyIndex);
       this._push(this._partyScreen('item', slot, party, true, { item, use: entry.use, ppOne: !!entry.ppOne }));
@@ -310,8 +325,7 @@ const CHOOSE = {
 
   learnMove(screen, index) {
     if (index === null || index === undefined) {
-      this._push({ kind: 'confirm', canBack: true, question: 'giveUp', moveName: screen.moveName,
-        pokemon: screen.pokemon });
+      this._askGiveUp();
       return undefined;
     }
     const mv = screen.moves.find(m => m.index === index);
@@ -327,9 +341,17 @@ const CHOOSE = {
       else this._push(this._partyScreen('replace', this._units[0], this._switchOptions(this._units[0]), true));
       return undefined;
     }
+    if (screen.question === 'makeRoom') {
+      const r = this.request;
+      if (yes) {
+        this._push({ kind: 'learnMove', canBack: false, request: r, pokemon: r.pokemon, moveName: r.moveName,
+          moveType: r.moveType, movePp: r.movePp, moves: r.moves });
+      } else this._askGiveUp();
+      return undefined;
+    }
     if (screen.question === 'giveUp') {
       if (yes) this.response = { forget: null };
-      else this._stack.pop();
+      else this._askMakeRoom();
     }
     return undefined;
   },

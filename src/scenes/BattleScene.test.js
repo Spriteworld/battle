@@ -7,6 +7,7 @@ import { VOLUME_KEY } from './audio/volume.js';
 import { itemName } from '../engine/text/messages.js';
 import { getTheme } from './ui/themes.js';
 import { attachFakeSystems } from './testing/fakeScene.testUtil.js';
+import { startBattleMusic } from './battle/assets.js';
 import DamageNumbers from './battle/DamageNumbers.js';
 import BattleFieldView from './battle/BattleFieldView.js';
 
@@ -49,6 +50,7 @@ async function playOut(h, policy = () => null, maxPresses = 3000) {
 /** Confirm, except on a move that can't be picked (no PP, disabled): move off it. */
 function autoKey(scene, n) {
   const moves = scene.fight?.menu;
+  if (scene.status.screen === 'fight' && scene.backButton?.lit) return 'ArrowDown'; // Up went past the moves
   if (scene.status.screen === 'fight' && moves?.visible && moves.items[moves.index]?.disabled) {
     return ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'][n % 4];
   }
@@ -120,7 +122,7 @@ const SCRIPT = [
     { type: 'weather:end' },
     { type: 'exp:gain', battlerIndex: 0, side: 0, partyIndex: 0, exp: 170, expLevel: 135, expNext: 179 },
     { type: 'level:up', battlerIndex: 0, side: 0, partyIndex: 0, level: 6, hp: 13, maxHp: 23, exp: 190, expLevel: 179,
-      expNext: 236 },
+      expNext: 236, oldStats: { hp: 20, attack: 9 }, stats: { hp: 23, attack: 10 } },
     { type: 'switch:out', battlerIndex: 0 },
     { type: 'switch:in', ...A, level: 6 },
     { type: 'run:success', battlerIndex: 1 },
@@ -200,7 +202,11 @@ describe('BattleScene', () => {
     expect(complete).toHaveBeenCalledWith(status.result);
     expect(h.camera.faded).toEqual({ in: 300 });
     expect(h.tracks[0]).toMatchObject({ loop: true });
-    expect(h.tracks[0].playing).toBe(false); // the battle:end step stops it
+    expect(h.tracks.at(-1).playing).toBe(true); // to the end, until the scene goes
+    h.scene.fadeMusic(250);
+    h.scene.setVolume({ music: 1 }); // the option doesn't bring it back
+    await h.clock.run({ until: () => !h.tracks.at(-1).playing });
+    expect(h.tracks.at(-1)).toMatchObject({ playing: false, volume: 0 });
     expect(h.played.some(k => k.startsWith('se-'))).toBe(true);
   });
 
@@ -209,7 +215,96 @@ describe('BattleScene', () => {
     const status = await playOut(h);
     expect(status.result.outcome).toBe('win');
     expect(h.tracks.at(-1).key).toMatch(/won/);
-    expect(h.tracks.at(-1).playing).toBe(true);
+    expect(h.tracks.at(-1)).toMatchObject({ playing: true, loop: true });
+  });
+
+  test('music started before the scene (launch data bgm) carries on instead of starting again', async () => {
+    const outside = attachFakeSystems(new BattleScene());
+    const battle = configFor('wild-gen3');
+    const bgm = startBattleMusic(outside.scene, { battle, volume: { music: 0.5, sfx: 1 } });
+    expect(bgm).toMatchObject({ key: 'bgm-battle-wild', loop: true, volume: 0.5, playing: true });
+    expect(startBattleMusic(outside.scene, { battle, music: false })).toBeNull();
+    expect(startBattleMusic(attachFakeSystems(new BattleScene(), { audio: () => false }).scene, { battle })).toBeNull();
+
+    const h = launch({ battle, bgm, volume: { music: 0.3, sfx: 1 } });
+    await untilScreen(h, 'command');
+    expect(h.tracks.filter(t => t.key.startsWith('bgm-'))).toEqual([]);
+    expect(bgm.playing).toBe(true);
+    expect(bgm.volume).toBeLessThanOrEqual(0.3); // the launch's volume, or quieter under a cry
+    h.scene.events.emit('shutdown');
+    expect(bgm.playing).toBe(false);
+  });
+
+  /** A wild battle whose one answer catches the wild Pokémon. */
+  const caughtBattle = (result = {}) => scripted([
+    { events: [{ type: 'battle:start', generation: 3, format: 'single', battleType: 'wild', layout: { player: 1, enemy: 1 }, sides: [] },
+      { type: 'switch:in', ...B }, { type: 'switch:in', ...A }],
+    request: { kind: 'learnMove', partyIndex: 0, battlerIndex: 0, pokemon: 'TREECKO', moveId: 'absorb',
+      moveName: 'Absorb', moves: MOVES.map((m, index) => ({ ...m, index })) } },
+    { events: [{ type: 'catch:success', target: 1 }, { type: 'message', text: 'Gotcha!' }, { type: 'battle:end', outcome: 'caught' }],
+      request: { kind: 'end', result: { outcome: 'caught', catches: [{ spec: { species: 261 } }], ...result } } },
+  ], PARTY);
+
+  test('the learn-move screen shows the categories the battle gives, not the generation\'s', async () => {
+    const leaf = { id: 'leaf blade', name: 'LEAF BLADE', type: 'GRASS', category: 'PHYSICAL', pp: 15, maxPp: 15 };
+    const h = launch({ battle: scripted([
+      { events: [{ type: 'battle:start', generation: 3, format: 'single', battleType: 'wild', layout: { player: 1, enemy: 1 }, sides: [] },
+        { type: 'switch:in', ...B }, { type: 'switch:in', ...A }],
+      request: { kind: 'learnMove', partyIndex: 0, battlerIndex: 0, pokemon: 'TREECKO', moveId: 'razor leaf', moveName: 'RAZOR LEAF',
+        moveType: 'GRASS', moveCategory: 'PHYSICAL', movePp: 25, moves: [{ ...leaf, index: 0 }] } },
+      { events: [], request: { kind: 'end', result: { outcome: 'won' } } },
+    ], PARTY), speed: 4 });
+    await untilScreen(h, 'confirm');
+    h.press('KeyZ');
+    await untilScreen(h, 'learnMove');
+    expect(h.scene.learnMove.moves[0].category).toBe('physical');
+    expect(h.scene.learnMove.newMove.category).toBe('physical');
+  });
+
+  test('a catch plays the caught fanfare as the ball locks, then its music', async () => {
+    const h = launch({ battle: caughtBattle() });
+    await playOut(h);
+    expect(h.tracks.some(t => /won/.test(t.key))).toBe(false);
+    const fanfare = h.tracks.find(t => t.key === 'bgm-caught');
+    expect(fanfare.playing).toBe(true);
+    expect(h.tracks.find(t => t.key === 'bgm-battle-wild')?.playing).not.toBe(true);
+    fanfare.finish();
+    expect(h.tracks.at(-1)).toMatchObject({ key: 'bgm-battle-caught', playing: true });
+  });
+
+  test('a catch plays the victory music when the game brings its own', async () => {
+    const h = launch({ battle: caughtBattle(), music: { won: 'own-won' } });
+    await playOut(h);
+    const won = h.tracks.filter(t => /won/.test(t.key));
+    expect(won).toHaveLength(1);
+    expect(won[0].playing).toBe(true);
+    expect(h.tracks.find(t => t.key === 'bgm-battle-wild')?.playing).not.toBe(true);
+  });
+
+  test('onCatch: the game asks about the catch before the battle is over, and can change it', async () => {
+    const complete = jest.fn();
+    const seen = [];
+    const onCatch = jest.fn(async (entry, ui) => {
+      expect(complete).not.toHaveBeenCalled();
+      const yes = await ui.confirm('Name it?');
+      await ui.away(async () => { seen.push(yes, ui.scene.controls.enabled); });
+      entry.spec.nickname = 'POOCH';
+    });
+    const h = launch({ battle: caughtBattle(), onCatch, onComplete: complete });
+    const screens = [];
+    await playOut(h, (scene) => { screens.push(scene.status.screen); return null; });
+    expect(screens).toContain('caught');
+    expect(seen).toEqual([true, false]);
+    expect(h.scene.controls.enabled).toBe(true);
+    expect(complete).toHaveBeenCalledWith(expect.objectContaining({ catches: [{ spec: { species: 261, nickname: 'POOCH' } }] }));
+  });
+
+  test('onCatch: not asked in a scripted battle; one that fails does not hold up the end', async () => {
+    const onCatch = jest.fn(async () => { throw new Error('boom'); });
+    await playOut(launch({ battle: caughtBattle({ scripted: true }), onCatch }));
+    expect(onCatch).not.toHaveBeenCalled();
+    expect((await playOut(launch({ battle: caughtBattle(), onCatch }))).phase).toBe('ended');
+    expect(onCatch).toHaveBeenCalledTimes(1);
   });
 
   test('Pokémon cry as they come out and as they faint, over quieter music', async () => {
@@ -259,6 +354,21 @@ describe('BattleScene', () => {
     expect(h.scene.status.phase).toBe('playing');
     expect(h.scene.message._waiting ?? h.scene.message.visible).toBeTruthy();
     expect((await playOut(h)).phase).toBe('ended');
+  });
+
+  test('B on the commands of a wild battle moves to RUN; in a trainer battle it stays', async () => {
+    const h = launch({ speed: 4 });
+    await untilScreen(h, 'command');
+    h.press('KeyX');
+    await h.clock.run();
+    expect(h.scene.status.screen).toBe('command');
+    expect(command(h.scene)).toBe('run');
+
+    const t = launch({ preset: 'trainer-gen3', speed: 4 });
+    await untilScreen(t, 'command');
+    t.press('KeyX');
+    await t.clock.run();
+    expect(command(t.scene)).toBe('fight');
   });
 
   test('backing out of menus: fight, party and a forbidden run in a trainer battle', async () => {
@@ -443,6 +553,64 @@ describe('BattleScene', () => {
     await untilScreen(h, 'fight');
   });
 
+  test('the arrow keys reach BACK: over the moves, and past the first or last target', async () => {
+    const h = launch({ preset: 'double-gen3', speed: 4 });
+    const { scene, press } = h;
+    await untilScreen(h, 'command');
+    press('KeyZ');
+    await untilScreen(h, 'fight');
+    press('ArrowUp');
+    expect(scene.backButton.lit).toBe(true);
+    press('KeyZ');
+    await untilScreen(h, 'command');
+    expect(scene.backButton.visible).toBe(false);
+
+    const ask = (...codes) => {
+      scene.backButton.setVisible(true);
+      const picked = scene._targetScreen({ kind: 'ballTarget', targets: [1, 3] });
+      codes.forEach(press);
+      return { lit: scene.backButton.lit, blinking: !!scene.field._blink, picked };
+    };
+    for (const codes of [['ArrowUp'], ['ArrowDown', 'ArrowDown']]) {
+      const { lit, blinking, picked } = ask(...codes);
+      expect([lit, blinking]).toEqual([true, false]);
+      press('KeyZ');
+      expect([1, 3]).not.toContain(await picked);
+    }
+    for (const [codes, target] of [[['ArrowUp', 'ArrowDown'], 1], [['ArrowUp', 'ArrowUp'], 3], [['ArrowLeft'], 3], [['ArrowRight', 'ArrowDown', 'ArrowLeft'], 3]]) {
+      const { lit, blinking, picked } = ask(...codes);
+      expect([lit, blinking]).toEqual([false, true]);
+      press('KeyZ');
+      expect(await picked).toBe(target);
+    }
+  });
+
+  test('the target screen says how the move does against each foe, as far as the player may know', async () => {
+    const h = launch({ preset: 'double-gen3', speed: 4 });
+    const { scene } = h;
+    await untilScreen(h, 'command');
+    const { battlers } = scene.view;
+    battlers[1].types = ['WATER'];
+    battlers[3].types = ['GROUND'];
+    const said = (effectiveness) => {
+      scene._data.effectiveness = effectiveness;
+      scene._targetScreen({ kind: 'target', move: { id: 'thunderbolt', type: 'ELECTRIC' },
+        targets: [1, 3, 2].map(battlerIndex => ({ battlerIndex })) });
+      const lines = [1, 3, 2].map(() => {
+        const [, note = null] = scene.message.text.split('\n');
+        h.press('ArrowRight');
+        return note;
+      });
+      h.press('KeyX');
+      return lines;
+    };
+    expect(said(true)).toEqual(['Super effective', 'No effect', null]); // the ally isn't rated
+    expect(said(false)).toEqual([null, null, null]);
+    battlers[1].species = 7;
+    battlers[3].species = 27;
+    expect(said(species => species === 27)).toEqual([null, 'No effect', null]);
+  });
+
   test('the mouse works too: click FIGHT and a move, hover and click a target, right-click to go back', async () => {
     const h = launch({ preset: 'double-gen3', speed: 4 });
     const { scene } = h;
@@ -462,7 +630,7 @@ describe('BattleScene', () => {
     expect(sawTarget).toBe(true);
     // Hovering the other enemy's box moves the blink there; a right click backs out to the moves.
     const enemies = [1, 3].filter(bi => scene.infos[bi]?.visible);
-    const blinking = bi => scene.field._blink?.sprite === scene.field.sprites[bi];
+    const blinking = bi => scene.field._blink?.sprites.includes(scene.field.sprites[bi]);
     const other = enemies.find(bi => !blinking(bi));
     expect(other).toBeDefined();
     scene.input.emit('pointermove', centre(scene.infos[other]));
@@ -496,6 +664,11 @@ describe('BattleScene', () => {
     expect(scene.field.player.visible).toBe(true);
     expect(scene.field.sprites[0]).toBeUndefined(); // no Pokémon of the player's
     expect(scene.infos[0]?.visible ?? false).toBe(false);
+    h.press('KeyX');
+    await h.clock.run();
+    expect(command(scene)).toBe('run');
+    h.press('ArrowUp');
+    h.press('ArrowLeft');
     expect(scene.safariBox.balls).toBe(30);
     expect(scene.commandMenu.items.map(i => i.label)).toEqual(['BALL', 'BAIT', 'ROCK', 'RUN']);
     scene.setTheme('light');
@@ -517,7 +690,7 @@ describe('BattleScene', () => {
       .toMatchObject({ phase: 'ended', error: null, result: { outcome: 'run', safariBalls: 29 } });
   });
 
-  test('the mouse has a way back everywhere: CANCEL ends the bag, BACK leaves the fight menu', async () => {
+  test('the mouse has a way back everywhere: the keys box in the bag, BACK leaves the fight menu', async () => {
     const h = launch({ preset: 'catch-gen3', speed: 4 });
     const { scene } = h;
     const zone = (menu, i) => menu.list.find(o => o.itemIndex === i && o.visible);
@@ -526,10 +699,9 @@ describe('BattleScene', () => {
     expect(scene.backButton.visible).toBe(false); // the first command screen has nowhere to go back to
     zone(scene.commandMenu, 1).emit('pointerdown', { button: 0 }); // BAG
     await untilScreen(h, 'bag');
-    const items = scene.listMenu.items;
-    expect(items[items.length - 1]).toEqual({ label: 'CANCEL', cancel: true });
-    expect(scene.backButton.visible).toBe(false); // the list's CANCEL is the way back
-    zone(scene.listMenu, items.length - 1).emit('pointerdown', { button: 0 });
+    expect(scene.bag.visible).toBe(true);
+    expect(scene.backButton.visible).toBe(false); // the bag has its own way back
+    scene.bag._zones[3].emit('pointerdown', { button: 0 }); // X  BACK
     await untilScreen(h, 'command');
     zone(scene.commandMenu, 0).emit('pointerdown', { button: 0 }); // FIGHT
     await untilScreen(h, 'fight');
@@ -548,14 +720,14 @@ describe('BattleScene', () => {
       if (s.status.screen === 'command') return pickCommand(s, 'bag');
       if (s.status.screen === 'bag') {
         bagged++;
-        expect(s.listMenu.visible).toBe(true);
+        expect(s.bag.visible).toBe(true);
         return 'KeyZ';
       }
       return 'KeyZ';
     });
     expect(bagged).toBeGreaterThan(0);
     expect(status.result.caught ?? status.result.outcome).toBeTruthy();
-    expect(scene.field.ball).toBeTruthy();
+    expect(h.played).toEqual(expect.arrayContaining(['se-ball_throw', 'se-ball_open', 'se-ball_bounce_4']));
   });
 
   test('a ball at a trainer\'s Pokémon is blocked', async () => {
@@ -577,9 +749,10 @@ describe('BattleScene', () => {
     h.press('ArrowRight');
     h.press('KeyZ');
     await untilScreen(h, 'bag');
-    expect(h.scene.message.text).toMatch(/Use which item/);
+    expect(h.scene.bag.visible).toBe(true);
     h.press('KeyX');
     await untilScreen(h, 'command');
+    expect(h.scene.bag.visible).toBe(false);
   });
 
   test('a horde\'s five Pokémon slide in together; a trainer\'s come out one at a time', async () => {
@@ -816,9 +989,13 @@ describe('BattleScene', () => {
     const driver = scripted(SCRIPT, PARTY);
     const h = launch({ battle: driver, speed: 4 });
     const { scene, press, clock } = h;
+    await untilScreen(h, 'confirm'); // whether to make room comes before the moves
+    expect(scene.learnMove.visible).toBe(false);
+    press('KeyZ');
     await untilScreen(h, 'learnMove');
-    expect(scene.message.text).toMatch(/forgotten for Absorb/);
-    expect(scene.listMenu.items.map(i => i.label)).toEqual(['TACKLE', 'GROWL', 'ABSORB']);
+    expect(scene.learnMove.prompt).toBe('Forget TACKLE for ABSORB?');
+    expect(scene.learnMove.moves.map(m => m.name)).toEqual(['TACKLE', 'GROWL']);
+    expect(scene.learnMove.newMove).toMatchObject({ name: 'ABSORB', type: 'GRASS', power: 20 });
     expect(scene.infos[0].list.find(o => o.text === 'Lv6')).toBeTruthy();
     expect(scene.field.sprites[1].visible).toBe(false); // it fled
     expect(scene.weatherView.tint.fillAlpha).toBe(0);
@@ -827,7 +1004,9 @@ describe('BattleScene', () => {
     press('KeyX'); // giving up asks first …
     await untilScreen(h, 'confirm');
     expect(scene.yesNo.visible).toBe(true);
-    press('KeyX'); // … backing out returns to the list
+    press('KeyX'); // … backing out asks again
+    await untilScreen(h, 'confirm');
+    press('KeyZ');
     await untilScreen(h, 'learnMove');
     press('ArrowDown');
     press('ArrowDown');
@@ -835,15 +1014,17 @@ describe('BattleScene', () => {
     await untilScreen(h, 'confirm');
     press('ArrowDown');
     press('KeyZ'); // NO
+    await untilScreen(h, 'confirm');
+    press('KeyZ');
     await untilScreen(h, 'learnMove');
     press('KeyZ'); // forget Tackle
     await untilScreen(h, 'command');
     expect(driver.responses[0]).toEqual({ forget: 0 });
 
-    press('KeyX'); // the first command can't go back
+    press('KeyX'); // the first command can't go back: the cursor goes to RUN
     await clock.run();
     expect(scene.status.screen).toBe('command');
-    press('ArrowRight');
+    press('ArrowUp');
     press('KeyZ');
     await untilScreen(h, 'bag');
     press('KeyZ'); // Ether
@@ -864,6 +1045,35 @@ describe('BattleScene', () => {
     press('KeyX'); // the only trainer: cancel means don't throw
     expect((await playOut(h)).result).toEqual({ outcome: 'win' });
     expect(driver.responses[2]).toEqual({ catches: [{ owner: 'a', item: null }] });
+  });
+
+  describe('move animations', () => {
+    /** Every move has an animation: one empty frame. */
+    const json = new Proxy({}, { get: (_, key) => (key === 'move-anims'
+      ? ['tackle', 'scratch', 'ember', 'growl', 'tail-whip', 'focus-energy'] : [{ graphic: '', frames: [[]], events: {} }]) });
+
+    async function calls(data) {
+      const h = launch({ preset: 'wild-gen3', music: false, ...data }, { json });
+      await untilScreen(h, 'command');
+      const { field } = h.scene;
+      const played = jest.spyOn(field, 'moveAnim');
+      const lunged = jest.spyOn(field, 'lunge');
+      await playOut(h);
+      return { played, lunged };
+    }
+
+    test('a move plays its animation, with who used it on whom', async () => {
+      const { played, lunged } = await calls();
+      expect(played).toHaveBeenCalled();
+      expect(played.mock.calls.every(([, o]) => o.targets.length && o.user != null)).toBe(true);
+      expect(lunged).not.toHaveBeenCalled();
+    });
+
+    test('moveAnimations false: the user lunges', async () => {
+      const { played, lunged } = await calls({ moveAnimations: false });
+      expect(played).not.toHaveBeenCalled();
+      expect(lunged).toHaveBeenCalled();
+    });
   });
 
   test('damage numbers: every HP change splashes its number, an attack\'s with the hit\'s crit and effectiveness', async () => {
@@ -944,6 +1154,75 @@ describe('BattleScene', () => {
       expect(load).toHaveBeenCalledWith(expect.stringContaining(h.scene.theme.font.family));
     } finally {
       delete global.document;
+    }
+  });
+});
+
+describe('BattleScene command cursor', () => {
+  test('starts on FIGHT in the next battle, wherever the last one left it', async () => {
+    const h = launch();
+    await untilScreen(h, 'command');
+    while (command(h.scene) !== 'bag') h.press(pickCommand(h.scene, 'bag'));
+    h.press('KeyZ');
+    await untilScreen(h, 'bag');
+    h.press('KeyX');
+    await untilScreen(h, 'command');
+    expect(command(h.scene)).toBe('bag'); // kept within the battle
+
+    // Phaser starts the same scene object again.
+    const { scene } = h;
+    scene.events.emit('shutdown');
+    const again = attachFakeSystems(scene);
+    scene.init({ battle: configFor('wild-gen3') });
+    scene.preload();
+    scene.create();
+    await untilScreen(again, 'command');
+    expect(command(scene)).toBe('fight');
+  });
+});
+
+describe('BattleScene quick ball button', () => {
+  const keyUp = (h, code) => h.scene.input.keyboard.emit('keyup', { code });
+
+  test('R held changes the ball with ◄ ►, X puts it away, and letting go throws', async () => {
+    const onThrow = jest.fn();
+    const h = launch({ ballButton: { last: null, onThrow } });
+    await untilScreen(h, 'command');
+    const { ballButton: button, commandMenu } = h.scene;
+    expect(button.visible).toBe(true);
+    const [first, second] = h.scene._flow.screen.balls.map(b => b.item);
+    expect(second).toBeDefined();
+    const at = commandMenu.index;
+    h.press('KeyR');
+    h.press('KeyR'); // the key repeats
+    h.press('ArrowRight');
+    expect([button.held, button.ball.item, commandMenu.index]).toEqual([true, second, at]);
+    h.press('KeyX');
+    expect(button.held).toBe(false);
+    keyUp(h, 'KeyR');
+    expect(onThrow).not.toHaveBeenCalled();
+    h.press('KeyR');
+    h.press('ArrowLeft');
+    keyUp(h, 'KeyR');
+    await h.clock.run({ until: () => onThrow.mock.calls.length > 0 });
+    expect(onThrow).toHaveBeenCalledWith(first);
+    expect(button.visible).toBe(false);
+  });
+
+  test('starts on the last ball thrown', async () => {
+    const h = launch({ ballButton: { last: 'ultra_ball' } });
+    await untilScreen(h, 'command');
+    const { balls } = h.scene._flow.screen;
+    expect(h.scene.ballButton.ball.item).toBe(balls.some(b => b.item === 'ultra_ball') ? 'ultra_ball' : balls[0].item);
+  });
+
+  test('is not there against a trainer, nor unless asked for', async () => {
+    for (const data of [{ preset: 'trainer-gen3', ballButton: { last: null } }, {}]) {
+      const h = launch(data);
+      await untilScreen(h, 'command');
+      expect(h.scene.ballButton.visible).toBe(false);
+      h.press('KeyR');
+      expect(h.scene.ballButton.held).toBe(false);
     }
   });
 });

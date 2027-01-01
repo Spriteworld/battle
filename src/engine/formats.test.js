@@ -1,6 +1,6 @@
 import BattleHarness, { mon } from './testing/BattleHarness.js';
 
-// The M7b formats' field layouts. Triple adjacency, Shift and auto-centring are in triples.test.js.
+// The triple, horde, boss and raid formats' field layouts. Triple adjacency, Shift and auto-centring are in triples.test.js.
 // Raid trainers, controllers and rules are in raid.test.js.
 
 const team = (n, species = 'pikachu', moves = ['thundershock', 'surf']) => Array.from({ length: n }, () => mon(species, 50, moves));
@@ -115,5 +115,47 @@ describe('raid battles', () => {
     const b = h();
     expect(b.request.slots.every(s => !s.canRun)).toBe(true);
     expect(() => b.run()).toThrow("Can't run from a boss battle");
+  });
+});
+
+describe('a wild Pokémon beside a trainer (enemy.wildPartner)', () => {
+  const h = (player = team(2), opts = {}) => new BattleHarness({
+    format: 'double', type: 'trainer', player, enemy: team(2, 'rattata', ['splash']),
+    enemySide: { name: 'JOEY', wildPartner: mon('zigzagoon', 5, ['splash']), prizeMoney: 100 }, ...opts,
+  }).start();
+
+  test('takes slot 1 as the trainer sends out slot 0, and is called wild', () => {
+    const b = h();
+    expect(b.enemies().map(e => [e.species.species.toLowerCase(), e.wild])).toEqual([['rattata', false], ['zigzagoon', true]]);
+    expect(b.messages().some(m => /^Wild ZIGZAGOON joined in!$/i.test(m))).toBe(true);
+    expect(b.events('battle:start')[0].sides[1].partySize).toBe(2);
+    b.fight(0, 0);
+    expect(b.messages().some(m => /Wild ZIGZAGOON used SPLASH/i.test(m))).toBe(true);
+    expect(b.messages().some(m => /Foe RATTATA used SPLASH/i.test(m))).toBe(true);
+  });
+
+  test('beaten, its slot stays empty: the trainer goes on with one at a time, and both have to be beaten', () => {
+    const b = h();
+    b.battle.field.enemy.wildPartner.hp = 1;
+    b.forceHit(4).fight({ moveIndex: 0, target: 3 }, { moveIndex: 0, target: 3 });
+    expect(b.battle.field.enemy.active(1)).toBeNull();
+    expect(b.battle.ended).toBe(false);
+    b.battle.field.enemy.party[0].hp = 1;
+    b.forceHit(4).fight({ moveIndex: 0, target: 1 }, { moveIndex: 0, target: 1 });
+    expect(indexes(b.enemies())).toEqual([1, null]);
+    expect(b.battle.field.enemy.active(0).partyIndex).toBe(1);
+  });
+
+  test('one Pokémon can face them both', () => {
+    const b = h(team(1));
+    expect(b.request.slots).toHaveLength(1);
+    expect(b.request.slots[0].moves[0].targets).toEqual(expect.arrayContaining([1, 3]));
+    b.fight(0);
+    expect(b.battle.ended).toBe(false);
+  });
+
+  test('only in a trainer double', () => {
+    expect(() => h(team(2), { format: 'single' })).toThrow(/wildPartner/);
+    expect(() => h(team(2), { type: 'wild' })).toThrow();
   });
 });

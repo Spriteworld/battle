@@ -25,7 +25,7 @@ export const byPlayerFirst = (a, b) => sideOfIndex(a.battlerIndex) - sideOfIndex
   || slotOfIndex(a.battlerIndex) - slotOfIndex(b.battlerIndex);
 
 /** Tags that end when their source leaves the field. */
-const HOLD_TAGS = [VOLATILE.BOUND, VOLATILE.TRAPPED, VOLATILE.INFATUATED];
+const HOLD_TAGS = [VOLATILE.BOUND, VOLATILE.TRAPPED, VOLATILE.INFATUATED, VOLATILE.OCTOLOCK, VOLATILE.SKY_DROPPED, VOLATILE.SYRUP_BOMB];
 
 /**
  * Volatiles Baton Pass hands on (pokeemerald SwitchInClearSetData: confusion, Focus Energy,
@@ -35,6 +35,8 @@ export const BATON_PASS_TAGS = [
   VOLATILE.CONFUSED, VOLATILE.FOCUS_ENERGY, VOLATILE.SUBSTITUTE, VOLATILE.TRAPPED, VOLATILE.CURSED,
   VOLATILE.SEEDED, VOLATILE.LOCK_ON, VOLATILE.PERISH_SONG, VOLATILE.INGRAIN, VOLATILE.MUD_SPORT,
   VOLATILE.WATER_SPORT,
+  VOLATILE.AQUA_RING, VOLATILE.MAGNET_RISE, VOLATILE.EMBARGO, VOLATILE.HEAL_BLOCK, VOLATILE.GASTRO_ACID,
+  VOLATILE.POWER_TRICK, VOLATILE.TELEKINESIS, VOLATILE.LASER_FOCUS, VOLATILE.DRAGON_CHEER,
 ];
 
 /** Both sides plus field-wide state: weather, terrain and slot effects. */
@@ -45,6 +47,7 @@ export default class BattleField {
    */
   constructor(sides, { adjacency = 'all' } = {}) {
     this.sides = sides;
+    for (const side of sides) side.field = this;
     /** `all`, or `line` (triples): see `isAdjacent`. */
     this.adjacency = adjacency;
     this.weather = null;
@@ -55,6 +58,8 @@ export default class BattleField {
      * (Future Sight / Doom Desire, Wish). See BattleContext.addSlotEffect.
      */
     this.slotEffects = {};
+    /** Rooms, Gravity, terrains …: FIELD_CONDITION key → `{ turns }` (BattleContext.addFieldCondition). */
+    this.conditions = {};
   }
 
   get player() { return this.sides[SIDE.PLAYER]; }
@@ -114,8 +119,9 @@ export default class BattleField {
    * Put a party member into a slot.
    * `batonPass`: the newcomer keeps the stat stages and BATON_PASS_TAGS of the battler it
    * replaces, and foes that one trapped or locked on to stay so (they now mean the newcomer).
+   * `substitute`: the substitute Shed Tail leaves for it.
    */
-  place(side, slot, partyIndex, { batonPass = false } = {}) {
+  place(side, slot, partyIndex, { batonPass = false, substitute = null } = {}) {
     const prev = side.active(slot);
     let passed = null;
     if (prev) {
@@ -138,6 +144,7 @@ export default class BattleField {
       Object.assign(b.summon.stages, passed.stages);
       Object.assign(b.summon.tags, passed.tags);
     }
+    if (substitute) b.summon.tags[VOLATILE.SUBSTITUTE] = { ...substitute };
     this.trackParticipants(b);
     return b;
   }
@@ -187,6 +194,7 @@ export default class BattleField {
         t.hitBy = t.hitBy.map(swap);
         t.moveDamage.physicalBy = swap(t.moveDamage.physicalBy);
         t.moveDamage.specialBy = swap(t.moveDamage.specialBy);
+        t.moveDamage.lastBy = swap(t.moveDamage.lastBy);
       }
     }
     return { a, b };
@@ -215,6 +223,8 @@ export default class BattleField {
         if (batonPass && tag === VOLATILE.TRAPPED) continue;
         if (b !== source && b.getTag(tag)?.sourceIndex === source.battlerIndex) {
           delete b.summon.tags[tag];
+          // Sky Drop's victim comes down with nobody holding it.
+          if (tag === VOLATILE.SKY_DROPPED) delete b.summon.tags[VOLATILE.SEMI_INVULNERABLE];
           this.onRelease?.(b, tag);
         }
       }

@@ -4,7 +4,7 @@ import BattleError from '../core/BattleError.js';
  * AI presets and flags (docs/AI.md).
  *
  * A preset says how a move is picked from the scored list and which behaviours (flags) are on:
- * - `random`: any usable move at a random foe (the M2 AI, the default).
+ * - `random`: any usable move at a random foe (the default).
  * - `smartRandom`: PokeRogue SMART_RANDOM: walk the moves best first, stopping on each with 5/8.
  * - `smart`: PokeRogue SMART: move on to the next move only when its score is close to this one's.
  * - `deviation`: the trainer-class ladder: the best move, except with chance `deviation` a random usable move.

@@ -1,5 +1,5 @@
 import {
-  commandItems, commandPrompt, moveDetails, ppColor, bagItems, errorText, learnMovePrompt, giveUpPrompt, confirmPrompt,
+  commandItems, commandPrompt, moveDetails, moveExtras, targetPrompt, ppColor, errorText, giveUpPrompt, confirmPrompt,
   abilityBarText, withCancel, hasBackButton, CANCEL_LABEL, safariPrompt,
 } from './labels.js';
 import { GEN_3 } from '@spriteworld/data';
@@ -51,6 +51,36 @@ describe('moveDetails', () => {
   });
 });
 
+describe('moveExtras', () => {
+  test('gives the priority, contact, crits, effect chance, hits and targets', () => {
+    expect(moveExtras('quick-attack', GEN_3)).toBe('PRIORITY +1 · CONTACT');
+    expect(moveExtras('counter', GEN_3)).toMatch(/^PRIORITY −5/);
+    expect(moveExtras('slash', GEN_3)).toContain('HIGH CRIT');
+    expect(moveExtras('flamethrower', GEN_3)).toBe('PRIORITY 0 · EFFECT 10%');
+    expect(moveExtras('double-kick', GEN_3)).toContain('HITS ×2');
+    expect(moveExtras('fury-attack', GEN_3)).toContain('HITS ×2–5');
+    expect(moveExtras('surf', GEN_3)).toContain('HITS ALL');
+    expect(moveExtras('earthquake', GEN_3)).toContain('HITS ALLY TOO');
+  });
+
+  test('says nothing of an unknown move', () => expect(moveExtras(99999, GEN_3)).toBe(''));
+
+  test('Hidden Power\'s own type and power come first', () => {
+    expect(moveExtras('hidden_power', GEN_3, { type: 'ICE', power: 64 })).toBe('ICE 64 · PRIORITY 0');
+    expect(moveExtras('hidden_power', GEN_3)).toBe('PRIORITY 0');
+  });
+});
+
+describe('targetPrompt', () => {
+  test('names the target, and how the move does against it when there is something to say', () => {
+    expect(targetPrompt({ name: 'GENGAR' })).toBe('Target: GENGAR');
+    expect(targetPrompt({ name: 'GENGAR' }, 'none')).toBe('Target: GENGAR\nNo effect');
+    expect(targetPrompt({ name: 'ONIX' }, 'super')).toBe('Target: ONIX\nSuper effective');
+    expect(targetPrompt({ name: 'ONIX' }, 'resisted')).toBe('Target: ONIX\nNot very effective');
+    expect(targetPrompt(null)).toBe('Choose a target.');
+  });
+});
+
 describe('ppColor', () => {
   test('is red at none, orange at a quarter, yellow at half, plain above', () => {
     expect(ppColor(0, 20)).toBe('#e13d3d');
@@ -58,17 +88,6 @@ describe('ppColor', () => {
     expect(ppColor(10, 20)).toBe('#ccbe00');
     expect(ppColor(11, 20)).toBeNull();
     expect(ppColor(3, 0)).toBeNull();
-  });
-});
-
-describe('bagItems', () => {
-  test('lists balls first, with names and counts', () => {
-    const items = bagItems([
-      { item: 'potion', count: 2, use: 'heal' },
-      { item: 'great_ball', count: 5, use: 'ball' },
-    ], GEN_3);
-    expect(items.map(i => [i.value, i.detail])).toEqual([['great_ball', '×5'], ['potion', '×2']]);
-    expect(items[0].label).toBe('GREAT BALL');
   });
 });
 
@@ -87,13 +106,13 @@ describe('errorText', () => {
 });
 
 describe('learn-move prompts', () => {
-  test('name the new move', () => {
-    expect(learnMovePrompt({ moveName: 'ABSORB' })).toContain('ABSORB');
+  test('giving up names the new move', () => {
     expect(giveUpPrompt({ moveName: 'ABSORB' })).toContain('ABSORB');
   });
 
   test('confirmPrompt asks the SHIFT question, or about giving up the move', () => {
     expect(confirmPrompt({ question: 'shift', player: 'RED' })).toBe('Will RED change POKéMON?');
+    expect(confirmPrompt({ question: 'makeRoom', moveName: 'ABSORB' })).toBe('Delete a move to make room for ABSORB?');
     expect(confirmPrompt({ question: 'giveUp', moveName: 'ABSORB' })).toBe(giveUpPrompt({ moveName: 'ABSORB' }));
   });
 });

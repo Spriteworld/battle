@@ -192,7 +192,12 @@ describe('stepsForEvent (single events)', () => {
       { kind: 'hp', battlerIndex: 0, from: 10, to: 13, maxHp: 23, instant: true },
       { kind: 'exp', battlerIndex: 0, from: 179, to: 190, expLevel: 179, expNext: 236 },
     ]);
-    expect(stepsForEvent({ ...e, partyIndex: 3 }, view)).toEqual([]); // a benched member
+    // A benched member makes the sound; both show their stats when the event has them.
+    expect(stepsForEvent({ ...e, partyIndex: 3 }, view)).toEqual([{ kind: 'sound', key: 'level_up' }]);
+    const stats = { oldStats: { hp: 20 }, stats: { hp: 23 } };
+    const last = ev => stepsForEvent({ ...e, ...stats, ...ev }, view).at(-1);
+    expect(last()).toEqual({ kind: 'levelStats', partyIndex: 0, onField: true, level: 6, ...stats });
+    expect(last({ battlerIndex: -1, partyIndex: 3 })).toEqual({ kind: 'levelStats', partyIndex: 3, onField: false, level: 6, ...stats });
   });
 
   test('exp:gain on a benched member shows nothing; a new battler fills from its event', () => {
@@ -222,7 +227,7 @@ describe('stepsForEvent (single events)', () => {
     const view = twoOnField();
     expect(stepsForEvent({ type: 'run:success', battlerIndex: 1 }, view)).toEqual([{ kind: 'flee', battlerIndex: 1 }]);
     expect(stepsForEvent({ type: 'run:success', battlerIndex: 0 }, view))
-      .toEqual([{ kind: 'sound', key: 'flee', optional: true }]);
+      .toEqual([{ kind: 'sound', key: 'flee' }]);
   });
 
   test('a continued move (a multi-turn move\'s later turns) has no lunge', () => {
@@ -240,6 +245,12 @@ describe('stepsForEvent (single events)', () => {
       .toEqual([{ kind: 'hit', battlerIndex: 1, substitute: true, sound: 'hit' }]);
   });
 
+  test('an item used makes its sound, but not one that ends the battle', () => {
+    expect(stepsForEvent({ type: 'item:use', item: 'full_heal', battlerIndex: 0, side: 0, partyIndex: 0 }))
+      .toEqual([{ kind: 'sound', key: 'use_item', wait: false }]);
+    expect(stepsForEvent({ type: 'item:use', item: 'poke_doll', battlerIndex: 0, side: 0, partyIndex: 0, escape: true })).toEqual([]);
+  });
+
   test('stats, types, forms and Transform', () => {
     const view = twoOnField();
     expect(stepsForEvent({ type: 'stat:change', battlerIndex: 1, delta: -1 }, view))
@@ -250,7 +261,8 @@ describe('stepsForEvent (single events)', () => {
     expect(stepsForEvent({ type: 'types:change', battlerIndex: 1 }, view)).toEqual([{ kind: 'refresh', battlerIndex: 1 }]);
     expect(stepsForEvent({ type: 'tera:activate', battlerIndex: 1, teraType: 'FIRE', types: ['FIRE'] }, view))
       .toEqual([{ kind: 'tera', battlerIndex: 1, teraType: 'FIRE' }]);
-    expect(stepsForEvent({ type: 'form:change', battlerIndex: 1 }, view)).toEqual([{ kind: 'sprite', battlerIndex: 1 }]);
+    expect(stepsForEvent({ type: 'form:change', battlerIndex: 1 }, view))
+      .toEqual([{ kind: 'sprite', battlerIndex: 1, sound: 'form_change' }]);
     expect(stepsForEvent({ type: 'transform', battlerIndex: 1 }, view)).toEqual([{ kind: 'sprite', battlerIndex: 1 }]);
   });
 
@@ -270,7 +282,7 @@ describe('stepsForEvent (single events)', () => {
   test('a blocked throw bounces off its target (the Pokémon stays); catch:blocked adds nothing; ability:show for a battler that left', () => {
     const view = twoOnField();
     expect(stepsForEvent({ type: 'catch:throw', ball: 'poke_ball', target: 1, critical: false, blocked: 'trainer' }, view))
-      .toEqual([{ kind: 'blocked', ball: 'poke_ball', target: 1 }]);
+      .toEqual([{ kind: 'blocked', ball: 'poke_ball', target: 1, blocked: 'trainer' }]);
     expect(stepsForEvent({ type: 'catch:throw', ball: 'poke_ball', target: 1, critical: false }, view))
       .toEqual([{ kind: 'throw', ball: 'poke_ball', target: 1, critical: false }]);
     expect(stepsForEvent({ type: 'catch:blocked', ball: 'poke_ball', reason: 'trainer' }, view)).toEqual([]);

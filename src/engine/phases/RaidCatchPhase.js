@@ -15,7 +15,7 @@ import { ballContext, criticalCapture } from './CapturePhase.js';
  * the throws happen at once.
  *
  * Throws go in trainer order, each rolled by data's rollCatch as if the boss had 1 HP and no status (rng
- * `catch`). Each one emits `catch:throw`, `catch:shake`s and `catch:success` or `catch:fail`, all with `owner`
+ * `catch`), or caught for certain with `options.alwaysCatch`. Each one emits `catch:throw`, `catch:shake`s and `catch:success` or `catch:fail`, all with `owner`
  * and the boss's `side` / `partyIndex` (it has left the field). Each success is a catch for that trainer
  * (`result.catches`, `result.trainers[].caught`): the boss's spec with full HP, no status and no boss settings.
  */
@@ -97,7 +97,7 @@ export default class RaidCatchPhase extends Phase {
     battle.takeBagItem(ball.id, trainer.id);
     battle.message('ballUsed', { player: trainer.name, item: ball.name });
     const thrower = side.party.find(b => b.owner === trainer.id) ?? side.party[0];
-    const roll = Mechanics.rollCatch({
+    const roll = battle.config.options.alwaysCatch ? { caught: true, shakes: 4, critical: false } : Mechanics.rollCatch({
       catchRate: boss.species.catchRate ?? 255,
       ball: ball.id,
       hp: 1,

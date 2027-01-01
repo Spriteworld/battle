@@ -52,6 +52,12 @@ export const WEATHER_FX = {
     speedX: [-18, 12], speedY: [28, 52], lifespan: 6000, alpha: [1, 0.6] } },
   FOG: { tint: { color: 0xc0c0c0, alpha: 0.3 }, particles: { texture: 'fx-fog', from: 'area', rate: 350, count: 1,
     speedX: [4, 14], speedY: [-2, 2], lifespan: 7000, alpha: [0, 0.35], scale: [2, 4] } },
+  LIGHT_FOG: { tint: { color: 0xc0c0c0, alpha: 0.14 }, particles: { texture: 'fx-fog', from: 'area', rate: 700, count: 1,
+    speedX: [4, 14], speedY: [-2, 2], lifespan: 7000, alpha: [0, 0.25], scale: [2, 4] } },
+  WIND: { tint: null, particles: { texture: 'fx-wind', from: 'left', rate: 320, count: 1,
+    speedX: [240, 340], speedY: [-6, 6], lifespan: 1900, alpha: [0.5, 0] } },
+  ASH: { tint: { color: 0x504848, alpha: 0.24 }, particles: { texture: 'fx-snow', from: 'top', rate: 90, count: 1,
+    speedX: [-24, 4], speedY: [24, 44], lifespan: 6500, alpha: [0.75, 0.4] } },
   STRONG_WINDS: { tint: null, particles: { texture: 'fx-wind', from: 'left', rate: 140, count: 1,
     speedX: [380, 480], speedY: [-6, 6], lifespan: 1400, alpha: [0.6, 0] } },
 };

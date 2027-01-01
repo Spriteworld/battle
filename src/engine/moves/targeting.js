@@ -20,6 +20,9 @@ export const NEAR = new Set([
   MOVE_TARGET.CURSE,
 ]);
 
+/** Snipe Shot ignores Follow Me, Lightning Rod and Storm Drain. */
+const SNIPE_SHOT_ID = 745;
+
 /**
  * Whether a move with this target can reach battler `b` from `user` (Showdown `validTarget`): the `NEAR`
  * kinds only adjacent battlers (triples; elsewhere everyone is adjacent), the rest (`OTHER`,
@@ -91,6 +94,7 @@ const REDIRECTORS = { ELECTRIC: 'LIGHTNING_ROD', WATER: 'STORM_DRAIN' };
  * @returns {import('../field/Battler.js').default|null}
  */
 export function lightningRodTarget(field, user, move, chosen, turnOrder = [], abilityGen = 3) {
+  if (move.id === SNIPE_SHOT_ID) return null;
   const ability = REDIRECTORS[move.type];
   if (fieldSlots(field) <= 2 || !ability || !ONE_FOE.has(move.target) || user.hasAbility('NORMALIZE')) return null;
   if (centerOfAttention(field, user, move.target)) return null;
@@ -119,7 +123,7 @@ export function lightningRodTarget(field, user, move, chosen, turnOrder = [], ab
  * @param {string} target - MOVE_TARGET
  * @param {number|undefined} chosen - battlerIndex picked at command time
  * @param {import('../core/BattleRng.js').default} rng
- * @param {{retargetFaintedTargets?: boolean}} [opts] - retargetFaintedTargets (battle feature, default true): false
+ * @param {{retargetFaintedTargets?: boolean, move?: object}} [opts] - move: Snipe Shot can't be drawn away; retargetFaintedTargets (battle feature, default true): false
  *   leaves a move aimed at a foe that fainted with no target instead of moving it to another foe
  * @returns {import('../field/Battler.js').default[]}
  */
@@ -160,7 +164,7 @@ export function resolveTargets(field, user, target, chosen, rng, opts = {}) {
 
   if (ONE_FOE.has(target)) {
     // Follow Me draws the move, even one aimed at an ally (pokeemerald HandleAction_UseMove).
-    const center = centerOfAttention(field, user, target);
+    const center = opts.move?.id === SNIPE_SHOT_ID ? null : centerOfAttention(field, user, target);
     if (center) return [center];
     if (target !== MOVE_TARGET.RANDOM_NEAR_ENEMY && alive(chosenBattler) && chosenBattler !== user
       && (target === MOVE_TARGET.ATTACKER || reach(chosenBattler))) return [chosenBattler];

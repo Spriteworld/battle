@@ -19,6 +19,16 @@ describe('CommandFlow: commands', () => {
     expect(flow.screen.options.map(o => o.id)).toEqual(['fight', 'bag', 'pokemon', 'run']);
   });
 
+  test('the quick ball button throws a ball in the bag from the command menu, and no other item', () => {
+    const { battle, flow } = start('wild-gen3');
+    const [ball] = flow.screen.balls;
+    expect(flow.screen.balls.every(b => b.use === 'ball')).toBe(true);
+    expect(flow.choose({ ball: 'potion' })).toEqual({ error: 'noItem' });
+    const out = flow.choose({ ball: ball.item });
+    expect(out.response).toEqual({ commands: [{ type: 'ball', slot: 0, item: ball.item }] });
+    expect(() => battle.submit(out.response)).not.toThrow();
+  });
+
   test('FIGHT → a move gives a fight command the engine accepts', () => {
     const { battle, flow } = start('wild-gen3');
     flow.choose('fight');
@@ -168,15 +178,23 @@ describe('CommandFlow: other requests', () => {
     const request = { kind: 'learnMove', partyIndex: 0, battlerIndex: 0, pokemon: 'A', moveId: 'x', moveName: 'X',
       moves: [{ index: 0, id: 'cut', forgettable: false }, { index: 1, id: 'tackle', forgettable: true }] };
     let flow = new CommandFlow(request);
+    expect(flow.screen).toMatchObject({ kind: 'confirm', question: 'makeRoom', moveName: 'X' }); // before the moves
+    flow.choose(true);
+    expect(flow.screen.kind).toBe('learnMove');
     expect(flow.choose(0).error).toBe('hm');
     expect(flow.choose(1).response).toEqual({ forget: 1 });
 
     flow = new CommandFlow(request);
+    flow.choose(true);
     flow.choose(null);
     expect(flow.screen).toMatchObject({ kind: 'confirm', question: 'giveUp' });
     flow.choose(false);
-    expect(flow.screen.kind).toBe('learnMove');
-    flow.choose(null);
+    expect(flow.screen).toMatchObject({ kind: 'confirm', question: 'makeRoom' });
+    expect(flow.back()).toBe(true); // B is NO
+    expect(flow.screen).toMatchObject({ kind: 'confirm', question: 'giveUp' });
+    expect(flow.back()).toBe(true);
+    expect(flow.screen).toMatchObject({ kind: 'confirm', question: 'makeRoom' });
+    flow.choose(false);
     expect(flow.choose(true).response).toEqual({ forget: null });
   });
 
@@ -310,6 +328,7 @@ describe('CommandFlow: refusals', () => {
 
   test('learnMove refuses a move it doesn\'t list; catch refuses a ball it doesn\'t have', () => {
     const learn = new CommandFlow({ kind: 'learnMove', moveName: 'X', moves: [{ index: 0, forgettable: true }] });
+    learn.choose(true);
     expect(learn.choose(3).error).toBe('noMove');
     const caught = new CommandFlow({ kind: 'catch', pokemon: {}, trainers: [{ owner: 'a', name: 'A', balls: [{ item: 'poke_ball', count: 0 }] }] });
     expect(caught.choose('poke_ball').error).toBe('noItem');

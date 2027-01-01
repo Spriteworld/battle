@@ -23,6 +23,16 @@ describe('Battler.view', () => {
     expect(new Battler(spec, 6).gender).toBe('MALE'); // no gender given: the male default form
   });
 
+  test('a forme has its own stats, and the view and spec name it; the plain one names none', () => {
+    const spec = { species: 386, level: 50, moves: ['tackle'] };
+    const plain = new Battler(spec, 3);
+    const attack = new Battler({ ...spec, forme: 'attack' }, 3);
+    expect(attack.stats.attack).toBeGreaterThan(plain.stats.attack);
+    expect(attack.view()).toMatchObject({ species: 386, forme: 'ATTACK' });
+    expect(attack.toSpec().forme).toBe('attack');
+    expect(plain.view()).not.toHaveProperty('forme');
+  });
+
   test('Gen 1/2 IVs are DVs; Gen 1 has no ability', () => {
     const v = new Battler({ species: 'pikachu', level: 10, ivs: { attack: 31 }, moves: ['tackle'] }, 1).view();
     expect(v.ivs.attack).toBe(15);

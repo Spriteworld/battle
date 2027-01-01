@@ -24,4 +24,18 @@ describe('ensureTexture', () => {
     scene.load.emit('filecomplete-image-k');
     expect(done).toHaveBeenCalledTimes(1);
   });
+
+  test('a file another scene has beaten to it leaves the texture alone', () => {
+    let there = false;
+    const { scene } = fakeScene({ textures: () => there });
+    const add = jest.fn();
+    const file = { key: 'k', type: 'image', addToCache: add };
+    scene.load.list = { iterate: fn => [{ key: 'other', type: 'image' }, file].every(f => fn(f) !== false) };
+    ensureTexture(scene, { key: 'k', path: 'k.png' });
+    file.addToCache();
+    expect(add).toHaveBeenCalledTimes(1);
+    there = true;
+    file.addToCache();
+    expect(add).toHaveBeenCalledTimes(1);
+  });
 });

@@ -159,6 +159,7 @@ describe('battle items', () => {
   test('Poké Doll ends a wild battle', () => {
     const h = duel({ poke_doll: 1 });
     h.useItem('poke_doll');
+    expect(h.events('item:use')).toEqual([expect.objectContaining({ item: 'poke_doll', escape: true })]);
     expect(h.request.kind).toBe('end');
     expect(h.request.result.outcome).toBe('run');
     expect(has(h, 'RED used the POKé DOLL.')).toBe(true);

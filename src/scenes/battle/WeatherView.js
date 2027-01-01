@@ -21,6 +21,7 @@ export function ensureFxTextures(scene) {
 /**
  * The weather on the battle screen: a tint over the field (depth 40), its particles (rain, sand, snow, hail, sun
  * glints, fog, wind; depth 41) and a chip at the top right with its name and turns left (hover for the tooltip).
+ * The particles are masked to the logical screen, so none show in the bands around it on a canvas of another shape.
  * `set` is cheap when nothing changed, so the scene can call it after every event.
  *
  * ```js
@@ -42,6 +43,9 @@ export default class WeatherView {
     ensureFxTextures(scene);
     this.tint = scene.add.rectangle(0, 0, layout.full.width, layout.full.height, 0xffffff, 0).setOrigin(0, 0).setDepth(40);
     this.emitter = null;
+    this.maskShape = scene.make.graphics({}, false);
+    this.mask = this.maskShape.createGeometryMask();
+    this._shapeMask();
     this.chip = new Pill(scene, { theme, tooltip }).setDepth(50).setVisible(false);
     scene.add.existing(this.chip);
   }
@@ -72,6 +76,7 @@ export default class WeatherView {
   setLayout(layout) {
     this.layout = layout;
     this.tint.setSize(layout.full.width, layout.full.height);
+    this._shapeMask();
     this._emit();
     this._placeChip();
     return this;
@@ -86,6 +91,8 @@ export default class WeatherView {
   destroy() {
     this.tint.destroy();
     this.emitter?.destroy();
+    this.mask.destroy();
+    this.maskShape.destroy();
     this.chip.destroy();
   }
 
@@ -96,7 +103,13 @@ export default class WeatherView {
     if (!config) return;
     const key = WEATHER_FX[this.weather].particles.texture;
     if (!this.scene.textures.exists(key) || !this.scene.add.particles) return;
-    this.emitter = this.scene.add.particles(0, 0, key, config).setDepth(41);
+    this.emitter = this.scene.add.particles(0, 0, key, config).setDepth(41).setMask(this.mask);
+  }
+
+  /** The mask covers the logical screen (it scales with the camera, as the particles do). */
+  _shapeMask() {
+    const { x, y, width, height } = this.layout.full;
+    this.maskShape.clear().fillStyle(0xffffff, 1).fillRect(x, y, width, height);
   }
 
   _placeChip() {

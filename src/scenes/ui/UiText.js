@@ -138,9 +138,15 @@ export function inkWidth(text) {
 /** Capitals' ink by font, size and shadow (see capsInk). */
 const CAPS_INK = new Map();
 
+/** Whether a web font is there: until then text is drawn, and measured, in a fallback. */
+function fontLoaded(family) {
+  const fonts = typeof document !== 'undefined' ? document.fonts : null;
+  return !fonts?.check || fonts.check(`10px "${family}"`);
+}
+
 /**
  * Where capitals start and end vertically (their shadow included) in text of a theme's style, in logical px from the
- * text's top. Measured once per font, size and shadow. Null when it can't be measured (a test canvas).
+ * text's top. Measured once per font, size and shadow, once the font has loaded. Null when it can't be measured (a test canvas).
  *
  * @param {Phaser.Scene} scene
  * @param {import('./themes.js').Theme} theme
@@ -156,7 +162,7 @@ export function capsInk(scene, theme, styleName, size) {
   const probe = addText(scene, 0, 0, 'HE', theme, styleName, { size, add: false });
   const ink = inkBounds(probe);
   probe.destroy();
-  if (ink) CAPS_INK.set(key, ink);
+  if (ink && fontLoaded(family)) CAPS_INK.set(key, ink);
   return ink;
 }
 
@@ -202,4 +208,25 @@ export function centreTextOn(text, centreY, { scene, theme, style = 'window', si
   text.y = h > 0 ? whole : top;
   if (h > 0) text.setOrigin(text.originX, -(top - whole) / h);
   return text;
+}
+
+/**
+ * The y to put a text at so a block of `lines` lines of it is centred on `centreY`, from the first line's capitals'
+ * top to the last line's bottom: a message box keeps its text there however many lines a message takes.
+ *
+ * @param {Phaser.GameObjects.Text} text its content is left as it was
+ * @param {number} centreY
+ * @param {number} lines
+ * @param {{scene: Phaser.Scene, theme: import('./themes.js').Theme, style?: string, size?: number}} opts
+ * @returns {number} a whole logical pixel
+ */
+export function centreLinesY(text, centreY, lines, { scene, theme, style = 'window', size }) {
+  const shown = text.text;
+  text.setText('HE');
+  const one = text.displayHeight;
+  text.setText('HE\nHE');
+  const line = text.displayHeight - one;
+  text.setText(shown);
+  const ink = capsInk(scene, theme, style, size) ?? { top: 0, bottom: one };
+  return Math.round(centreY - (ink.top + ink.bottom + line * (lines - 1)) / 2);
 }

@@ -1,7 +1,7 @@
 import BattleHarness, { mon } from '../testing/BattleHarness.js';
 
 /**
- * M4b move restrictions: Disable, Encore, Taunt, Torment, Imprison, Spite and Grudge
+ * Move restrictions: Disable, Encore, Taunt, Torment, Imprison, Spite and Grudge
  * (command menu, move cancellers, end-of-turn countdowns). Gen 3 (pokeemerald) unless noted.
  * The player's Bulbasaur (Lv50) outspeeds the enemy's Rattata (Lv20); a Lv80 Jolteon
  * outspeeds the player.

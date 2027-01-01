@@ -159,3 +159,31 @@ describe('applyEvent (against the engine)', () => {
     expect(tags.has('SEEDED')).toBe(true);
   });
 });
+
+describe('the legendsStatus feature', () => {
+  test('sleep shows as drowsy and freeze as frostbite, from the start and as they are set', () => {
+    const view = seedView(createView(), { legendsStatus: true, sides: [{ index: 0, party: [{ name: 'A', hp: 5, maxHp: 5, status: 'SLEEP' }] }] });
+    expect(view.parties[0][0].status).toBe('DROWSY');
+    applyEvent(view, { type: 'switch:in', battlerIndex: 0, side: 0, slot: 0, partyIndex: 0, name: 'A', hp: 5, maxHp: 5, status: 'SLEEP' });
+    expect(view.battlers[0].status).toBe('DROWSY');
+    applyEvent(view, { type: 'status:cure', battlerIndex: 0, side: 0, slot: 0, partyIndex: 0 });
+    applyEvent(view, { type: 'status:set', battlerIndex: 0, side: 0, slot: 0, partyIndex: 0, status: 'FROZEN' });
+    expect(view.battlers[0].status).toBe('FROSTBITE');
+    expect(view.parties[0][0].status).toBe('FROSTBITE');
+  });
+});
+
+test('switch:in: a Substitute only when Baton Pass handed one on', () => {
+  const view = createView();
+  const b = { type: 'switch:in', battlerIndex: 0, side: 0, slot: 0, partyIndex: 1, species: 25, name: 'PIKACHU', hp: 5, maxHp: 5 };
+  applyEvent(view, { ...b, tags: ['SUBSTITUTE'] });
+  expect(view.battlers[0].substitute).toBe(true);
+  applyEvent(view, { ...b, tags: [] });
+  expect(view.battlers[0].substitute).toBe(false);
+});
+
+test('switch:in: the ball it came in, for its send-out', () => {
+  const view = createView();
+  applyEvent(view, { type: 'switch:in', battlerIndex: 0, side: 0, slot: 0, partyIndex: 0, species: 25, name: 'PIKACHU', hp: 5, maxHp: 5, ball: 'luxury_ball' });
+  expect(view.battlers[0].ball).toBe('luxury_ball');
+});

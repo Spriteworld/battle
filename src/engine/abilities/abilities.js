@@ -26,6 +26,8 @@ export function runAbility(battle, hook, battler, params = {}) {
   const p = Object.assign(params, { ctx: battle.ctx, holder: viewOf(battler) });
   // `moldBreaker`: the effect comes from a Mold Breaker's move, which ignores the ignorable abilities.
   const runs = key => !!key && !(p.moldBreaker && Mechanics.IGNORABLE_ABILITIES.has(key));
+  p.applied = false;
+  if (battler.abilitySuppressed) return p; // Gastro Acid, Core Enforcer
   p.applied = runs(battler.ability) && applyAbAttrs(hook, p, battler.ability);
   // PokeRogue passive: the same hook runs for it after the ability, unless the ability already blocked.
   const passive = battler.passive;
@@ -35,12 +37,13 @@ export function runAbility(battle, hook, battler, params = {}) {
 
 /** The battler's ability keys: the ability, then the passive when it has a different one. */
 function abilityKeysOf(battler) {
+  if (battler.abilitySuppressed) return [];
   return [battler.ability, battler.passive !== battler.ability ? battler.passive : null].filter(Boolean);
 }
 
 /** Whether a battler's ability or passive has an attr on `hook` (skips building params). */
 export function hasHook(battle, battler, hook) {
-  if (!battler) return false;
+  if (!battler || battler.abilitySuppressed) return false;
   return (!!battler.ability && abilityRunsOn(battler.ability, hook, battle.rules))
     || (!!battler.passive && abilityRunsOn(battler.passive, hook, battle.rules));
 }
@@ -88,7 +91,8 @@ export function switchOutAbility(battle, battler) {
 
 /**
  * A primal weather (Gen 6) ends once no battler on the field has its ability (pokeemerald-expansion
- * BS_TryToClearPrimalWeather, run after a switch-out and a faint): "The heavy rain has lifted!" …
+ * BS_TryToClearPrimalWeather, run after a switch-out and a faint): "The heavy rain has lifted!" … The one the map has
+ * stays.
  * @param {object} [leaving] - a battler still placed but on its way out
  * @returns {boolean} whether the weather ended
  */
@@ -96,7 +100,7 @@ export function tryClearPrimalWeather(battle, leaving = null) {
   const field = battle.field;
   const weather = field.weather;
   const ability = Mechanics.PRIMAL_WEATHER_ABILITIES[weather];
-  if (!ability) return false;
+  if (!ability || weather === field.mapWeather) return false;
   if (battle.features.abilities && onField(battle).some(b => b !== leaving && b.hasAbility(ability))) return false;
   field.weather = null;
   field.weatherTurns = null;

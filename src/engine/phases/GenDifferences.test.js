@@ -716,6 +716,14 @@ const SCENARIOS = {
       tag.fight(0);
       expect(texts(tag)).toContain("Wild WOBBUFFET's SHADOW TAG made it ineffective!");
     },
+    8: gen => {
+      const h = duel(gen, ['teleport'], {}, { type: 'trainer', bench: [mon('pidgey', 20, ['splash'])] });
+      h.fight(0);
+      expect(h.request).toMatchObject({ kind: 'switch', reason: 'pivot' });
+      const wild = duel(gen, ['splash'], { moves: ['teleport'] });
+      wild.fight(0);
+      expect(wild.battle.outcome).toBe('fled');
+    },
   },
   Pursuit: (() => {
     const paralysedPursuer = gen => {

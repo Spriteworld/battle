@@ -129,6 +129,8 @@ export function measureItems(root, theme, { exclude = [] } = {}) {
     } else if (obj instanceof Phaser.GameObjects.Text) {
       const str = obj.text;
       const ui = obj.getData?.('uiStyle');
+      // The open page's tab stands taller than the others on purpose.
+      if (ui?.styleName === 'tabSelected') return;
       if (!str.trim() || !ui || str.includes('\n') || obj.getWrappedText?.(str)?.length > 1) return;
       const ink = /[A-Za-z0-9]/.test(str) ? capsInk(scene, theme, ui.styleName, ui.opts?.size) : inkBounds(obj);
       if (!ink) return;

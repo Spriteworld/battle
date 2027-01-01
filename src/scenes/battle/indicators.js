@@ -21,7 +21,7 @@ export const VOLATILE_PILLS = {
   CURSED: { label: 'CURSE', tone: 'dark', tip: 'Cursed: loses 1/4 HP each turn' },
   NIGHTMARE: { label: 'NGHTM', tone: 'dark', tip: 'Nightmare: loses 1/4 HP each turn while asleep' },
   PERISH_SONG: { label: 'PERISH', tone: 'dark', tip: 'Perish Song: faints when the count reaches 0' },
-  DROWSY: { label: 'DROWSY', tone: 'sleep', tip: 'Drowsy: falls asleep at the end of the next turn' },
+  DROWSY: { label: 'YAWN', tone: 'sleep', tip: 'Drowsy: falls asleep at the end of the next turn' },
   BOUND: { label: 'BOUND', tone: 'trap', tip: 'Bound: can\'t escape and loses HP each turn' },
   TRAPPED: { label: 'TRAP', tone: 'trap', tip: 'Can\'t escape' },
   INGRAIN: { label: 'ROOTS', tone: 'trap', tip: 'Ingrain: restores HP each turn but can\'t switch out' },
@@ -46,6 +46,21 @@ export const VOLATILE_PILLS = {
   LIGHT_SCREEN_GEN1: { label: 'L.SCRN', tone: 'guard', tip: 'Light Screen: special damage is halved' },
   REFLECT_GEN1: { label: 'REFLCT', tone: 'guard', tip: 'Reflect: physical damage is halved' },
   MIST_GEN1: { label: 'MIST', tone: 'guard', tip: 'Mist: its stats can\'t be lowered' },
+  AQUA_RING: { label: 'AQUA', tone: 'guard', tip: 'Aqua Ring: restores HP every turn' },
+  MAGNET_RISE: { label: 'MAGNET', tone: 'boost', tip: 'Magnet Rise: Ground moves can\'t hit it' },
+  LASER_FOCUS: { label: 'LASER', tone: 'boost', tip: 'Laser Focus: its next move is a critical hit' },
+  TELEKINESIS: { label: 'TELEK', tone: 'mind', tip: 'Telekinesis: held in the air; nearly every move hits it' },
+  MIRACLE_EYE: { label: 'M.EYE', tone: 'neutral', tip: 'Miracle Eye: evasion is ignored; Dark loses its immunity' },
+  EMBARGO: { label: 'EMBAR', tone: 'dark', tip: 'Embargo: items have no effect' },
+  HEAL_BLOCK: { label: 'NOHEAL', tone: 'dark', tip: 'Heal Block: can\'t restore HP' },
+  THROAT_CHOP: { label: 'THROAT', tone: 'dark', tip: 'Throat Chop: can\'t use sound moves' },
+  SALT_CURED: { label: 'SALT', tone: 'dark', tip: 'Salt Cure: loses 1/8 HP each turn (1/4 for Water and Steel types)' },
+  SYRUP_BOMB: { label: 'SYRUP', tone: 'dark', tip: 'Syrup Bomb: Speed falls every turn' },
+  GLAIVE_RUSH: { label: 'RUSH', tone: 'dark', tip: 'Glaive Rush: takes double damage and can\'t dodge until it moves again' },
+  DRAGON_CHEER: { label: 'CRIT+', tone: 'boost', tip: 'Dragon Cheer: more likely to land critical hits' },
+  TAR_SHOT: { label: 'TAR', tone: 'dark', tip: 'Tar Shot: weaker to Fire moves' },
+  OCTOLOCK: { label: 'OCTO', tone: 'trap', tip: 'Octolock: can\'t escape; Defense and Sp. Def fall every turn' },
+  NO_RETREAT: { label: 'NO RET', tone: 'trap', tip: 'No Retreat: can\'t switch out' },
 };
 
 /** Stat stage keys in display order, with the pill label and the stat's name. */
@@ -141,6 +156,9 @@ export const WEATHER_NAMES = {
   HAIL: { label: 'HAIL', name: 'Hail' },
   SNOW: { label: 'SNOW', name: 'Snow' },
   FOG: { label: 'FOG', name: 'Fog' },
+  LIGHT_FOG: { label: 'MIST', name: 'Mist' },
+  WIND: { label: 'WIND', name: 'Wind' },
+  ASH: { label: 'ASH', name: 'Volcanic ash' },
   STRONG_WINDS: { label: 'WIND', name: 'Strong winds' },
 };
 
@@ -175,6 +193,15 @@ const CONDITIONS = {
   SAFEGUARD: { label: 'SAFE', name: 'Safeguard', tip: 'protected from status conditions' },
   MIST: { label: 'MIST', name: 'Mist', tip: 'stats can\'t be lowered' },
   SPIKES: { label: 'SPIKES', name: 'Spikes', tip: 'Pokémon switching in are hurt' },
+  STEALTH_ROCK: { label: 'ROCKS', name: 'Stealth Rock', tip: 'Pokémon switching in are hurt by Rock' },
+  TOXIC_SPIKES: { label: 'T.SPKS', name: 'Toxic Spikes', tip: 'Pokémon switching in are poisoned' },
+  STICKY_WEB: { label: 'WEB', name: 'Sticky Web', tip: 'Pokémon switching in lose Speed' },
+  TAILWIND: { label: 'TAILW', name: 'Tailwind', tip: 'Speed is doubled' },
+  AURORA_VEIL: { label: 'VEIL', name: 'Aurora Veil', tip: 'physical and special damage is halved' },
+  LUCKY_CHANT: { label: 'CHANT', name: 'Lucky Chant', tip: 'can\'t be hit critically' },
+  RAINBOW: { label: 'RAINB', name: 'Rainbow', tip: 'added effects are twice as likely' },
+  SEA_OF_FIRE: { label: 'FIRE', name: 'Sea of fire', tip: 'Pokémon are hurt every turn' },
+  SWAMP: { label: 'SWAMP', name: 'Swamp', tip: 'Speed is quartered' },
   WISH: { label: 'WISH', name: 'Wish', tip: 'restores HP at the end of the next turn' },
   FUTURE_SIGHT: { label: 'F.SIGHT', name: 'Future Sight', tip: 'an attack lands in a few turns' },
 };
@@ -209,6 +236,34 @@ export function conditionChips(conditions = {}, slotEffects = []) {
   return out;
 }
 
+/** Conditions on the whole field, with labels and tooltips. */
+const FIELD_CONDITIONS = {
+  TRICK_ROOM: { label: 'TRICK', name: 'Trick Room', tip: 'slower Pokémon move first' },
+  MAGIC_ROOM: { label: 'MAGIC', name: 'Magic Room', tip: 'held items have no effect' },
+  WONDER_ROOM: { label: 'WONDER', name: 'Wonder Room', tip: 'Defense and Sp. Def are swapped' },
+  GRAVITY: { label: 'GRAV', name: 'Gravity', tip: 'everything is on the ground; moves are more accurate' },
+  ELECTRIC_TERRAIN: { label: 'E.TERR', name: 'Electric Terrain', tip: 'Electric moves are stronger; no sleep' },
+  GRASSY_TERRAIN: { label: 'G.TERR', name: 'Grassy Terrain', tip: 'Grass moves are stronger; restores HP every turn' },
+  MISTY_TERRAIN: { label: 'M.TERR', name: 'Misty Terrain', tip: 'Dragon moves are weaker; no status conditions' },
+  PSYCHIC_TERRAIN: { label: 'P.TERR', name: 'Psychic Terrain', tip: 'Psychic moves are stronger; no priority moves' },
+};
+
+/**
+ * The chips for `view.fieldConditions` (Trick Room 4 turns left …).
+ *
+ * @param {Record<string, {turns: number|null}>} [conditions]
+ * @returns {Chip[]}
+ */
+export function fieldChips(conditions = {}) {
+  return Object.entries(FIELD_CONDITIONS).filter(([key]) => conditions[key]).map(([key, c]) => {
+    const { turns } = conditions[key];
+    return {
+      key, tone: 'mind', label: turns != null ? `${c.label} ${turns}` : c.label,
+      tooltip: `${c.name}: ${c.tip}${turns != null ? ` (${turns} turn${turns === 1 ? '' : 's'} left)` : ''}`,
+    };
+  });
+}
+
 /**
  * The slot effects (`view.slotEffects`) on one side's positions.
  *
@@ -238,7 +293,7 @@ export function sideSlotEffects(slotEffects = {}, side) {
  * @returns {TrayBall[]}
  */
 export function trayBalls(party = [], { own = false, size = 6 } = {}) {
-  const out = party.map((m) => {
+  const out = party.filter(m => !m.wild).map((m) => { // a wild Pokémon beside a trainer has no ball
     const down = m.fainted || m.caught;
     const state = down ? 'fainted' : m.status ? 'status' : 'ok';
     return { state, partyIndex: m.partyIndex, tooltip: ballTooltip(m, own) };

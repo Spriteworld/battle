@@ -94,6 +94,7 @@ exports[`golden: Gen 3 abilities Lanturn and Ludicolo vs Gyarados, Raichu, Sharp
   "5 move:hit {"battlerIndex":0,"side":0,"slot":0,"target":1,"targetSide":1,"targetSlot":0,"moveId":209,"moveType":"ELECTRIC","crit":false,"effectiveness":0.5}",
   "5 damage {"battlerIndex":1,"side":1,"slot":0,"amount":18,"hp":58,"maxHp":93,"cause":"move","source":0,"sourceSide":0,"sourceSlot":0}",
   "5 It's not very effective…",
+  "5 ability:show {"battlerIndex":1,"side":1,"slot":0,"ability":"STATIC"}",
   "5 status:set {"battlerIndex":0,"side":0,"slot":0,"status":"PARALYZED","source":1,"sourceSide":1,"sourceSlot":0}",
   "5 Foe RAICHU's STATIC paralyzed LANTURN! It may be unable to move!",
   "5 weather:tick {"weather":"RAIN","turns":null}",

@@ -40,6 +40,13 @@ describe('battleLayout', () => {
     for (const hud of Object.values(huds)) expect(rectsOverlap(back, trayRect(hud))).toBe(false);
   });
 
+  test.each(EACH)('%s at %s: the ball button is over BACK, clear of the info boxes and HUD rows', (format, _, player, enemy, screen) => {
+    const { ball, back, infos, huds } = battleLayout(format, { player, enemy }, screen);
+    expect(rectsOverlap(ball, back)).toBe(false);
+    for (const box of Object.values(infos)) expect(rectsOverlap(ball, box)).toBe(false);
+    for (const hud of Object.values(huds)) expect(rectsOverlap(ball, trayRect(hud))).toBe(false);
+  });
+
   test.each(EACH)('%s at %s: sprites stand on screen; slot 0 is leftmost', (format, _, player, enemy, screen) => {
     const { battlers } = battleLayout(format, { player, enemy }, screen);
     for (const spot of Object.values(battlers)) {

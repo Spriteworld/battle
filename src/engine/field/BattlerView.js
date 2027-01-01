@@ -1,4 +1,4 @@
-import { STATS, slotOfIndex } from '@spriteworld/data';
+import { STATS, VOLATILE, Mechanics, slotOfIndex } from '@spriteworld/data';
 
 /**
  * Read-only view of a Battler for data/ attrs (the ctx port's `BattlerView`).
@@ -26,10 +26,15 @@ export default class BattlerView {
   get hp() { return this.battler.hp; }
   get maxHp() { return this.battler.maxHp; }
   get types() { return this.battler.types; }
+  /** Its types from before it Terastallized. */
+  get baseTypes() { return this.battler.summon.preTeraTypes ?? this.battler.species.types; }
+  /** Hits that took HP from it this battle (Rage Fist). */
+  get timesHit() { return this.battler.battleData.timesHit; }
   /** The type it Terastallized into ('STELLAR' too), or null. */
   get teraType() { return this.battler.teraType; }
-  get ability() { return this.battler.ability; }
-  get passive() { return this.battler.passive; }
+  /** Null while Gastro Acid or Core Enforcer suppresses it. */
+  get ability() { return this.battler.abilitySuppressed ? null : this.battler.ability; }
+  get passive() { return this.battler.abilitySuppressed ? null : this.battler.passive; }
   /** Held item id ('kings_rock') or null. */
   get item() { return this.battler.item; }
   get holdEffect() { return this.battler.holdEffect; }
@@ -52,12 +57,18 @@ export default class BattlerView {
   /** Gen 3 Mirror Move: the last MIRROR_MOVE-flagged move another battler used on it. */
   get lastTakenMoveId() { return this.battler.summon.lastTakenMoveId; }
   get turnsOnField() { return this.battler.summon.turnsOnField; }
+  /** This is the first turn it could choose a move on since it came in (pokeemerald isFirstTurn != 0; Fake Out). */
+  get firstTurnOut() { return this.battler.summon.firstTurn > 0; }
   /** It switched in this turn (pokeemerald isFirstTurn == 2; Speed Boost). */
   get isFirstTurn() { return this.battler.summon.firstTurn >= 2; }
   /** Battle form (Castform's 'SUNNY' …), null for the normal form. */
   get form() { return this.battler.summon.form ?? null; }
-  /** kg (Low Kick). */
-  get weight() { return this.battler.species.weight ?? 0; }
+  /** kg (Low Kick); each Autotomize took 100 kg off. */
+  get weight() {
+    const kg = this.battler.species.weight ?? 0;
+    const layers = this.battler.getTag(VOLATILE.AUTOTOMIZED)?.layers ?? 0;
+    return layers ? Math.max(0.1, kg - 100 * layers) : kg;
+  }
   get friendship() { return this.battler.friendship; }
   get gender() { return this.battler.gender; }
   /** IVs (Gen 1/2: DVs) by camelCase stat (Hidden Power). */
@@ -75,6 +86,26 @@ export default class BattlerView {
   get actedThisTurn() { return this.battler.turn.acted; }
   /** Last physical / special move hit taken this turn and its dealer (Counter, Mirror Coat). */
   get turnDamage() { return { ...this.battler.turn.moveDamage }; }
+
+  /** It took damage of any kind this turn (Assurance). */
+  get damagedThisTurn() { return this.battler.turn.damageTaken > 0; }
+  get statsRaisedThisTurn() { return this.battler.turn.statsRaised; }
+  get statsLoweredThisTurn() { return this.battler.turn.statsLowered; }
+  /** It came in this turn. */
+  get switchedInThisTurn() { return this.battler.summon.firstTurn >= 2 && this.battler.summon.turnsOnField === 0; }
+  /** Its last move failed or missed (Stomping Tantrum). */
+  get lastMoveFailed() { return this.battler.summon.lastMoveFailed; }
+  /** Moves it has used since it came in (Last Resort). */
+  get usedMoveIds() { return this.battler.summon.usedMoveIds; }
+  /** It has eaten a Berry this battle (Belch). */
+  get ateBerry() { return this.battler.battleData.ateBerry; }
+  /** Its held item works: no Klutz, Embargo or Magic Room (Fling, Natural Gift). */
+  get canUseItem() { return !this.battler.itemSuppressed; }
+
+  /** A stat with its stage applied ('attack' …). */
+  staged(stat) {
+    return Mechanics.applyStatStage(this.battler.stats[stat], this.battler.stages[stat] ?? 0, this.battler.generation);
+  }
 
   get stages() {
     const stages = { ...this.battler.stages };

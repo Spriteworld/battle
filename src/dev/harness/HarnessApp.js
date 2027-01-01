@@ -62,10 +62,6 @@ export function h(tag, attrs = {}, ...children) {
 export function configFromSetup(setup) {
   const generation = Number(setup.generation);
   const weather = setup.weather || null;
-  const allowed = WEATHER_BY_GEN[generation] ?? [];
-  if (weather && !allowed.includes(weather)) {
-    throw new Error(`Gen ${generation} has no ${WEATHER_NAMES[weather] ?? weather.toLowerCase()} weather`);
-  }
   const enemy = { party: parseTeam(setup.enemy, { generation }) };
   if (setup.enemyName) enemy.name = setup.enemyName;
   if (setup.enemySprite) enemy.sprite = spriteFromSetup(setup.enemySprite);
@@ -200,25 +196,12 @@ export function setupFromConfig(config) {
   };
 }
 
-const GEN3_WEATHER = ['RAIN', 'SUN', 'SANDSTORM', 'HAIL'];
-const PRIMAL_WEATHER = ['HARSH_SUN', 'HEAVY_RAIN', 'STRONG_WINDS'];
-/**
- * Weather the setup form offers per generation: Gen 1 has none, hail is Gen 3+, fog Gen 4+, the primal weathers
- * Gen 6+ and snow Gen 9 (which has no hail).
- */
-export const WEATHER_BY_GEN = {
-  1: [],
-  2: ['RAIN', 'SUN', 'SANDSTORM'],
-  3: GEN3_WEATHER,
-  4: [...GEN3_WEATHER, 'FOG'],
-  5: [...GEN3_WEATHER, 'FOG'],
-  6: [...GEN3_WEATHER, 'FOG', ...PRIMAL_WEATHER],
-  7: [...GEN3_WEATHER, 'FOG', ...PRIMAL_WEATHER],
-  8: [...GEN3_WEATHER, 'FOG', ...PRIMAL_WEATHER],
-  9: ['RAIN', 'SUN', 'SANDSTORM', 'SNOW', 'FOG', ...PRIMAL_WEATHER],
-};
+const GENERATIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+
+/** Every weather a battle may start in: in any generation, as the game's map decides it. */
 const WEATHER_NAMES = {
   RAIN: 'rain', SUN: 'harsh sun', SANDSTORM: 'sandstorm', HAIL: 'hail', SNOW: 'snow', FOG: 'fog',
+  LIGHT_FOG: 'mist', WIND: 'wind', ASH: 'volcanic ash',
   HARSH_SUN: 'extremely harsh sun', HEAVY_RAIN: 'heavy rain', STRONG_WINDS: 'strong winds',
 };
 
@@ -248,13 +231,9 @@ export function bossBars(hp, maxHp, { segments, segmentIndex }) {
 export default class HarnessApp {
   /**
    * @param {HTMLElement} root
-   * @param {{basePath?: string, storage?: Storage|null, preset?: string}} [opts]
+   * @param {{basePath?: string, storage?: Storage|null, preset?: string, trainerSprites?: string[]}} [opts]
    *   storage: where the current replay is autosaved (default localStorage; null = off)
-   */
-  /**
-   * @param {HTMLElement} root
-   * @param {object} [opts]
-   * @param {string[]} [opts.trainerSprites] - trainer sprite names to offer (characters/trainer; harness main.js)
+   *   trainerSprites: trainer sprite names to offer (characters/trainer; harness main.js)
    */
   constructor(root, { basePath = './', storage, preset = PRESETS[0].id, trainerSprites = [] } = {}) {
     this.trainerSprites = trainerSprites;
@@ -480,7 +459,7 @@ export default class HarnessApp {
           CATEGORIES.map(c => h('optgroup', { label: c.name },
             PRESETS.filter(p => p.category === c.id).map(p =>
               h('option', { value: p.id, selected: p.id === this.presetId, title: p.description ?? '' }, p.name)))))),
-        h('label', {}, 'Gen ', select('generation', Object.keys(WEATHER_BY_GEN).map(g => [Number(g), g]), 'generation')),
+        h('label', {}, 'Gen ', select('generation', GENERATIONS.map(g => [g, String(g)]), 'generation')),
         h('label', {}, 'Format ', select('format', FORMAT_OPTIONS, 'format')),
         h('label', {}, 'Type ', select('type', [['wild', 'wild'], ['trainer', 'trainer']], 'type')),
         h('label', {}, 'Seed ', h('input', { testid: 'seed', type: 'number', value: this.setup.seed, oninput: set('seed') })),
@@ -941,7 +920,7 @@ export default class HarnessApp {
     if (!s) return h('div', {}, chosen);
     return h('div', { testid: `switch-slot-${s.slot}` },
       chosen,
-      h('div', { class: 'hx-prompt' }, `Choose a POKéMON to send out${req.slots.length > 1 ? ` (slot ${s.slot})` : ''}${s.owner ? ` for ${this.trainerName(s.owner)}` : ''}`),
+      h('div', { class: 'hx-prompt' }, `Choose a POKéMON to ${req.reason === 'revive' ? 'revive' : 'send out'}${req.slots.length > 1 ? ` (slot ${s.slot})` : ''}${s.owner ? ` for ${this.trainerName(s.owner)}` : ''}`),
       h('div', { class: 'hx-small' }, `Reason: ${req.reason}`),
       this.partyList(party, m => (s.options.includes(m.partyIndex) && !taken.has(m.partyIndex)
         ? { testid: `replace-${s.slot}-${m.partyIndex}`, onclick: () => this.chooseSwitch(s.slot, m.partyIndex) }

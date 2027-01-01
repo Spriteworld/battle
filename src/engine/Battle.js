@@ -1,5 +1,5 @@
 import { sendOutLine } from './field/trainerLines.js';
-import { SIDE_CONDITION, Mechanics, getHeldItem, getLevelUpEvolution } from '@spriteworld/data';
+import { Mechanics, getHeldItem, getLevelUpEvolution } from '@spriteworld/data';
 import BattleRng from './core/BattleRng.js';
 import EventLog from './core/EventLog.js';
 import PhaseQueue from './core/PhaseQueue.js';
@@ -11,14 +11,16 @@ import { initBossSegments, BOSS_FORMATS } from './field/bossSegments.js';
 import { initPassives } from './field/passives.js';
 import { normalizeConfig, CONTROLLERS } from './config.js';
 import { bagPort, bagCounts, bagItemId } from './items/bag.js';
-import { format, battlerName } from './text/messages.js';
+import { format, battlerName, LEGENDS_STATUS_TEXT } from './text/messages.js';
 import { switchInAbility, switchOutAbility } from './abilities/abilities.js';
 import { switchInItem } from './items/heldItems.js';
 import EncounterPhase from './phases/EncounterPhase.js';
 import TurnInitPhase from './phases/TurnInitPhase.js';
 import BattleEndPhase from './phases/BattleEndPhase.js';
 import RaidCatchPhase from './phases/RaidCatchPhase.js';
+import { partyFaints } from './field/faintRecord.js';
 import { raidRules } from './field/raid.js';
+import { entryHazards } from './field/entryHazards.js';
 import { withPositions } from './core/eventPositions.js';
 import { buildCommandRequest } from './phases/CommandPhase.js';
 
@@ -31,8 +33,7 @@ import { buildCommandRequest } from './phases/CommandPhase.js';
  *   while (request.kind !== 'end') ({ events, request } = battle.submit(response));
  *
  * Outcomes: 'win', 'lose', 'draw', 'run', 'fled', 'caught', 'noSafariBalls'.
- * Request kinds: 'commands', 'switch', 'end' (more arrive with later milestones; see
- * docs/Integration.md).
+ * Request kinds: 'commands', 'safari', 'switch', 'learnMove', 'catch', 'end' (docs/Integration.md).
  */
 export default class Battle {
   /** @param {import('./config.js').BattleConfig} config */
@@ -70,6 +71,8 @@ export default class Battle {
     this.badgeBoostBase = Mechanics.badgeBoostCounts(player.badges, rules);
     if (this.badgeBoostBase) for (const b of this.field.sides[0].party) b.badgeBoostBase = this.badgeBoostBase;
     this.field.weather = field.weather ?? null;
+    /** The map's weather: strong winds from it need no Pokémon to keep them up (tryClearPrimalWeather). */
+    this.field.mapWeather = this.field.weather;
     this.field.terrain = field.terrain ?? null;
     /** Each player-side trainer's real bag by trainer id; items are taken out of it as they are used. */
     this.bags = new Map(trainers.map(t => [t.id, bagPort(t.bag)]));
@@ -159,11 +162,13 @@ export default class Battle {
     return {
       turn: this.turn, generation: this.generation, format: this.format, type: this.type,
       ended: this.ended, outcome: this.outcome,
+      ...(this.features.legendsStatus ? { legendsStatus: true } : {}),
       ...(this.safari ? { safari: { balls: this.safari.balls } } : {}),
       ...(this.ghost ? { ghost: { ...this.ghost } } : {}),
       field: {
         weather: this.field.weather, terrain: this.field.terrain,
         conditions: this.field.sides.map(sd => clone(sd.conditions)),
+        fieldConditions: clone(this.field.conditions),
       },
       sides: this.field.sides.map(s => ({
         index: s.index, name: s.name, wild: s.wild, slots: [...s.slots],
@@ -200,7 +205,8 @@ export default class Battle {
   }
 
   /** Emit a `message` event from a template key. */
-  message(key, params) {
+  message(name, params) {
+    const key = (this.features.legendsStatus && LEGENDS_STATUS_TEXT[name]) || name;
     return this.log.emit('message', { key, text: format(key, params) });
   }
 
@@ -321,10 +327,10 @@ export default class Battle {
    * Place a party member in a slot, with text and a `switch:in` event, then entry hazards.
    * `silent`: no "Go! X!" (Roar prints its own); `batonPass`: see BattleField.place.
    */
-  sendOut(side, slot, partyIndex, { silent = false, batonPass = false, deferAbilities = false } = {}) {
+  sendOut(side, slot, partyIndex, { silent = false, batonPass = false, substitute = null, deferAbilities = false } = {}) {
     sendOutLine(this, side, partyIndex);
     switchOutAbility(this, side.active(slot));
-    const b = this.field.place(side, slot, partyIndex, { batonPass });
+    const b = this.field.place(side, slot, partyIndex, { batonPass, substitute });
     b.battleData.participated = true;
     if (!silent) {
       if (side.isPlayer) this.message('playerSentOut', { pokemon: b.name });
@@ -347,13 +353,21 @@ export default class Battle {
    * @param {number} slot - the slot it moves to
    */
   shift(battler, slot) {
+    this.swapPlaces(battler, slot, 'movedToCenter');
+  }
+
+  /**
+   * Swap a battler with whoever stands in another slot of its side (Shift, Ally Switch), with `text`.
+   * Attacks still to come this turn hit whoever now stands where they were aimed.
+   */
+  swapPlaces(battler, slot, text, params = {}) {
     const side = battler.side;
     const from = battler.battlerIndex;
     const other = side.active(slot);
     const { a, b } = this.field.swapSlots(side, slotOfIndex(from), slot);
     const swap = i => (i === a ? b : i === b ? a : i);
     this.turnOrder = (this.turnOrder ?? []).map(swap);
-    this.message('movedToCenter', { pokemon: this.nameOf(battler) });
+    this.message(text, { pokemon: this.nameOf(battler), ...params });
     this.emit('switch:shift', {
       battlerIndex: battler.battlerIndex, from, partyIndex: battler.partyIndex,
       otherPartyIndex: other && !other.isFainted() ? other.partyIndex : null,
@@ -361,18 +375,11 @@ export default class Battle {
   }
 
   /**
-   * Spikes on switch-in (pokeemerald: maxHp / (5 − layers) × … → 1/8, 1/6, 1/4; Gen 2 always
-   * 1/8). Flying types and Levitate are unaffected.
+   * What a newcomer meets (field/entryHazards.js): Healing Wish, then Spikes, Stealth Rock, Toxic Spikes and
+   * Sticky Web.
    */
   entryHazards(b) {
-    const spikes = b.side.conditions[SIDE_CONDITION.SPIKES];
-    if (!spikes || b.isFainted()) return;
-    if (b.types.includes('FLYING') || b.hasAbility('LEVITATE')) return;
-    // One layer, 1/8; with the useModernSpikes battle feature, 1/8, 1/6, 1/4 by layers.
-    const divisor = Mechanics.feature(this.rules, 'useModernSpikes') ? [8, 6, 4][Math.min(3, spikes.layers ?? 1) - 1] : 8;
-    const v = this.ctx.view(b);
-    this.ctx.message('hurtBySpikes', { pokemon: v });
-    this.ctx.damage(v, Math.max(1, Math.floor(b.maxHp / divisor)), { cause: 'spikes' });
+    entryHazards(this, b);
   }
 
   /** End the battle if a side has no Pokémon left. */
@@ -416,10 +423,17 @@ export default class Battle {
         id: t.id, name: t.name, controller: t.controller,
         party: own.map(b => b.toSpec()),
         expGained: own.map(b => b.battleData.expGained),
+        faints: partyFaints(own),
         pendingEvolutions: evolutions.filter(e => local.has(e.partyIndex)).map(e => ({ ...e, partyIndex: local.get(e.partyIndex) })),
         caught: this.catches.filter(c => c.owner === t.id),
       };
     }) : null;
+    const left = {
+      // A Safari Zone battle: how many SAFARI BALLs are left.
+      ...(this.safari ? { safariBalls: this.safari.balls } : {}),
+      // A roaming Pokémon: how it left, for the next time it is met.
+      ...(this.config.roamer ? { roamer: this.roamerLeft() } : {}),
+    };
     if (trainers) {
       // The top-level party / EXP / evolutions are the first human trainer's (the one playing this game).
       const me = trainers.find(t => t.controller === 'human') ?? trainers[0];
@@ -433,7 +447,9 @@ export default class Battle {
         payDayMoney: won ? this.payDayMoney : 0,
         prizeMultiplier: this.prizeMultiplier,
         expGained: me.expGained,
+        faints: me.faints,
         pendingEvolutions: me.pendingEvolutions,
+        ...left,
         trainers,
       };
     }
@@ -451,11 +467,10 @@ export default class Battle {
       payDayMoney: outcome === 'win' ? this.payDayMoney : 0,
       prizeMultiplier: this.prizeMultiplier,
       expGained: this.field.player.party.map(b => b.battleData.expGained),
+      // How each one still down went down.
+      faints: partyFaints(this.field.player.party),
       pendingEvolutions: evolutions,
-      // A Safari Zone battle: how many SAFARI BALLs are left.
-      ...(this.safari ? { safariBalls: this.safari.balls } : {}),
-      // A roaming Pokémon: how it left, for the next time it is met.
-      ...(this.config.roamer ? { roamer: this.roamerLeft() } : {}),
+      ...left,
     };
   }
 
@@ -469,9 +484,9 @@ export default class Battle {
     const out = [];
     for (const b of this.field.player.party) {
       if (!b.battleData.leveledUp) continue;
-      const own = b.summon.saved?.stats ?? b.stats;
+      const own = b.ownStats();
       const evo = getLevelUpEvolution(b.baseSpecies.id, {
-        level: b.level, friendship: b.friendship, attack: own.attack, defense: own.defense,
+        level: b.ownLevel, friendship: b.friendship, attack: own.attack, defense: own.defense,
         personality: b.spec.personality, beauty: b.spec.beauty,
         holdEffect: getHeldItem(b.partyItem, this.generation)?.holdEffect ?? null,
         timeOfDay: this.config.field.timeOfDay,

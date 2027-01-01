@@ -72,7 +72,7 @@ export const padStick = (page, x, y) => page.evaluate(([x, y]) => window.__pad.s
 export async function openGallery(page, state = {}) {
   const query = new URLSearchParams(Object.entries(state).map(([k, v]) => [k, String(v)]));
   await page.goto(`gallery.html?${query}`);
-  await page.waitForFunction(() => window.__shotReady || window.__galleryError, null, { timeout: 60_000 });
+  await page.waitForFunction(() => window.__galleryReady || window.__galleryError, null, { timeout: 60_000 });
   const error = await page.evaluate(() => window.__galleryError ?? null);
   if (error) throw new Error(error);
 }

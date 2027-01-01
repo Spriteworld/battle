@@ -5,7 +5,7 @@
 ## Progress
 
 - [x] M0 Scaffold
-- [x] M1 data foundations: mechanics (damage/crit/accuracy/turn order/status/escape/exp/Gen 3 catch), generated Gen 1–3 move meta, type matchup tables and the Gen 3 species table, getMoveDef, getBattleSpecies, BATTLE_RULES, ctx port + FakeBattleContext, contact/Guts/console fixes. Deferred to M6: Gen 1/2 catch, badge boosts. See data/docs/BattleRules.md
+- [x] M1 data foundations: mechanics (damage/crit/accuracy/turn order/status/escape/exp/Gen 3 catch), generated Gen 1–3 move meta, type matchup tables and the Gen 3 species table, getMoveDef, getBattleSpecies, BATTLE_RULES, ctx port + FakeBattleContext, contact/Guts/console fixes. Deferred to M6 (done there): Gen 1/2 catch, badge boosts. See data/docs/BattleRules.md
 - [x] data/ refactor (2026-11-29): decomp data folded into the existing move/type/dex files (data/docs/DecompIntegration.md). RefactorPlan Phase 1 fixes landed before M2 (see "data/ refactor" below)
 - [x] M2 Engine core (2026-11-30): BattleRng (labelled streams + forcing), EventLog, PhaseQueue, Battler/MoveSlot/BattleSide/BattleField, Battle facade (start/submit/getState/serialize/replay), phases Encounter → BattleEnd, plain damage via getMoveDef + calcMoveDamage, run, faint/replace, random AI, BattleHarness, determinism/replay, fuzz and two goldens (Gen 3 and Gen 1 wild single). Moved to M3: BattleContext (ctx port) and Struggle recoil; turn order is fixed in TurnStartPhase, so a separate MovePhaseQueue waits until a generation needs dynamic order (Gen 8+)
 - [x] M3 Attr v2 + core effects (2026-11-30): effect-keyed attr registry in data/ (`getMoveDef` attaches `attrs`), `confusionDamage`; engine BattleContext + BattlerView, keyed volatile tags, MovePhase canceller order and charge/accuracy/hits/damage/hit/afterMove triggers, Protect, semi-invulnerability, locked commands and trapping, EndTurn residuals + weather, ReplaceFaintedPhase; 46 harness move tests in `phases/MovePhase.test.js`; goldens updated; fuzz covers the M3 moves. Moves with `attrs === null` (Disable, Mimic, Metronome, Transform, Counter, Substitute, Reflect, Bide …) report `notImplemented` until M4
@@ -167,7 +167,8 @@
       - data `mechanics/catch.js`: Gen 1 (pokered `ItemUseBall`: Rand1/W/X/Y/Z, Ultra/Great rerolls, status bonus,
         wobbles), Gen 2 (pokecrystal `PokeBallEffect`: the Apricorn ball rates, 8-bit HP arithmetic, the
         BRN/PSN/PAR status bug, Moon/Love ball bugs, `WOBBLE_PROBABILITIES`), Gen 3 kept; `rollCatch(p, rng, gen)`
-        dispatches. `items/battle/balls.js`: `getBall(ball, gen)`, `ballIds`, `ballId`. Safari / Park Balls left out;
+        dispatches. `items/battle/balls.js`: `getBall(ball, gen)`, `ballIds`, `ballId`. Safari / Park Balls left out (the Safari Zone
+        is its own kind of battle now, `SafariPhase`);
         the Heavy Ball's bank bug isn't copied.
       - Engine: the `ball` command (validated per gen, shares the bag count with item commands, refused while more
         than one wild foe stands), `CapturePhase` (`catch:throw` / `catch:shake` / `catch:fail` / `catch:success` /
@@ -181,7 +182,7 @@
         the `criticalCapture` battle feature (was `options.extras.criticalCapture`), `player.caughtCount` / `catchingCharm`, its own `criticalCatch` rng stream,
         `critical` on `catch:throw` / `catch:fail` / `catch:success`. Harness: Dex caught and Catching Charm fields,
         a Critical catch force, a note in the messages, and a Critical capture preset.
-      - Not done: the full-box refusal (left to the game: `canCatch: false`), horde catching once one foe is left (M7b).
+      - Not done: the full-box refusal (left to the game: `canCatch: false`), horde catching once one foe is left (done in M7b-4).
     - [x] 2026-12-02, M6e trainers (decisions in "Trainers and money (M6e)" below):
       - Money: `enemy.prizeMoney` from the trainer config (checked: whole number ≥ 0, trainer battles only), ×2 for
         an Amulet Coin, "PLAYER got ¥N for winning!" after the win text; Pay Day "PLAYER picked up ¥N!" (also ×2).
@@ -335,7 +336,8 @@
       CapturePhase queues ExpPhase after "Gotcha!"; a level-up from it lists `pendingEvolutions` on outcome `caught`),
       the new data feature `useModernExpSplit` (B_SPLIT_EXP, Gen 6+: participants get the full EXP, holders half), and
       `useModernScaledExp`, which only `calcExpGain` read, now applied in `splitExp`. Harness Catch EXP field and
-      `catch-exp-gen3` preset. Gen 4+ absorb abilities (Storm Drain, Motor Drive, Sap Sipper, Dry Skin) left for later.
+      `catch-exp-gen3` preset. Gen 4+ absorb abilities (Storm Drain, Motor Drive, Sap Sipper, Dry Skin) were left for later; done with
+      "Gen 4 and Gen 5 abilities" below.
 - [x] M12 Character wiring (2026-12-03). Plan and record: `../character/docs/BattleWiring.md` (stored Pokémon shape in data,
       vitamins / PP Up / Pokérus / shiny, adapter, result handling). Play-tested by character's `e2e/battles.spec.js`
       through the real `BattleScene`: wild battle, catch into the box, white-out, level-up evolution, trainer
@@ -344,7 +346,8 @@
       Validated again 2026-12-04: e2e 9/9 (trainer lines added), character 321, battle 1976, data 18 237, plus a
       headless run of character's builders through the real engine for Gen 1–3. It found data's `buildMon` giving
       Gen 1 Pokémon FRLG moves, which the engine rejects; fixed in data's Gen 1 learnset. Still open (BattleWiring.md
-      "Not wired yet"): no `format`/ruleset passed, so all battles are singles; Gen 3 prize money in every generation.
+      "Not wired yet"): no per-world ruleset (character now passes `format` for doubles and hordes, and a ruleset for
+      hordes only); Gen 3 prize money in every generation.
 - [x] Field indicators (2026-12-04). The battle screen shows what's going on, not just says it:
       - Poké Ball trays per side (the enemy's in trainer battles), with hover tooltips. A trainer's tray carries
         their name and sits above the enemy's info boxes (`battleLayout`'s `trainer` option).
@@ -368,6 +371,13 @@
       STATS / INFO pages), exported from `@spriteworld/battle`. Docs: SharedPartyUI.md.
 - [x] Gen 4 and Gen 5 abilities (2026-12-05). See "Gen 4 and Gen 5 abilities" below.
 - [x] Later-generation weather, Gens 4–9 (2026-12-07). See "Later-generation weather" below.
+- [x] Work with no plan of its own here:
+      - The moves of Gens 4 and up (Generations.md, `phases/ModernMoves.test.js`).
+      - Terastallization, the `terastallization` battle feature (BattleFeatures.md, `TerastallizePhase`).
+      - Safari Zone battles (`config.safari`, `SafariPhase`) and Pokémon Tower ghosts (`config.ghost`).
+      - PokeRogue's move animations in the scene (Scene.md).
+      - `LearnMoveScreen`, the screen for forgetting a move, shared with character (SharedPartyUI.md).
+      - The UI gallery and the Showdown replay page (TestHarness.md).
 
 ---
 
@@ -525,7 +535,7 @@ Two data/ documents drive this work:
 | Phase 1: live bugs | **before M2** | `STATS.SP_ATTACK`/`SP_DEFENSE` in the move attr registry; generation passed to `BasePokemon` stats and `getMaxHp`; numeric `generation` handled everywhere via `genNumber`; Snow Warning / Dry Skin → Gen 4; charge messages from the decomp |
 | Phase 2: one source per rule | M2–M3, as the engine starts calling each rule | category split, crit, stage tables and type charts each have a single source; `battleRulesFor` returns a frozen copy; mechanics read `damageFormula`/`critMode`/`statStageTable`; catch delegates to `mechanics/catch.js`; no circular imports |
 | Phase 3: behaviour (attrs v2) | **M3–M6** (this is the attr work) | `getMoveDef` attaches attrs; attrs act only through ctx; `priority.js`/`multiHit.js`/`multiTurn.js` move onto Move fields; abilities use UPPER_SNAKE keys; held items are generated |
-| Phase 4: data tables | after M11 (optional; not needed by the engine) | national dex from gen_9 plus deltas, one move list, learnsets by id, generated item ids |
+| Phase 4: data tables | after M11 (optional; not needed by the engine). **Done 2026-12-08**, except item ids, kept as they were | national dex from gen_9 plus deltas, one move list, learnsets by id, generated item ids |
 
 **What this changes for the engine:**
 - Read move data only through `getMoveDef(id, generation)`. Never read the move table or gen lists directly.
@@ -1190,8 +1200,8 @@ Done (2026-12-03): all six steps; see the M11 entry in the milestone list.
 ## Gen 4 and Gen 5 abilities (2026-12-05)
 
 Goal: every Gen 4 (47) and Gen 5 (41) ability works in the engine, and the Gen 3 abilities that changed in
-Gen 4/5 change with the `abilityGen` battle feature. Gen 4/5 species still aren't in battle data, so new abilities
-reach a battle through a PokeRogue passive, a spec's `ability` or harness team text.
+Gen 4/5 change with the `abilityGen` battle feature. Gen 4/5 species weren't in battle data yet (they are now), so new abilities
+reached a battle through a PokeRogue passive, a spec's `ability` or harness team text.
 
 **Rules:**
 - A new ability always works when a battler has it. `abilityGen` only picks the version of a behaviour that changed
@@ -1375,7 +1385,7 @@ keys), Events.md (weather keys), data BattleRules.md.
 - End-of-turn order from `battle_util.c`.
 - In doubles, a move aimed at a fainted target moves to the other foe.
 
-The bugs are the `faithfulBugsGen1` / `faithfulBugsGen2` battle features (default on in their generation); rule changes are `useModern*` features (docs/BattleFeatures.md). Gen 4+ keeps the existing formula and is parameterised but not polished.
+The bugs are the `faithfulBugsGen1` / `faithfulBugsGen2` battle features (default on in their generation); rule changes are `useModern*` features (docs/BattleFeatures.md). Gen 4+ uses data's `calcDamageModern`; what else differs there is in docs/Generations.md.
 
 ## PokeRogue extras (`options.extras`, default off)
 
@@ -1426,7 +1436,7 @@ Doubles data structures (battlerIndex 0–3, slot arrays, targetSpec) are used f
 ## Docs
 
 **battle:**
-- `CLAUDE.md`: commands, conventions, the no-phaser rule, the data/ compatibility rule (character/ must keep working) and regression gate, the no-touch rule for `battle/`, and how to add a move, ability or item.
+- `CLAUDE.md`: commands, conventions, the no-phaser rule, the data/ compatibility rule (character/ must keep working) and regression gate, and how to add a move, ability or item.
 - `README.md`
 - `docs/Architecture.md`
 - `docs/Integration.md`
@@ -1435,21 +1445,22 @@ Doubles data structures (battlerIndex 0–3, slot arrays, targetSpec) are used f
 - `docs/Events.md`
 - `docs/AI.md`
 - `docs/Scene.md`, `docs/UI.md`: the Phaser BattleScene and the UI kit.
-- `docs/SharedPartyUI.md`: the party and summary screens shared with character's pause menu.
+- `docs/SharedPartyUI.md`: the party, summary and learn-move screens shared with character's pause menu.
 - `docs/PortingReference.md`: PokeRogue file and class → our file map, globalScene → ctx table, divergences, decomp references.
 - `docs/Generations.md`: quirk matrix.
 - `docs/Testing.md`, `docs/TestHarness.md`
+- `docs/gen1`–`gen3/` (moves, abilities) and `gen4/`, `gen5/` (abilities): generated pages (`npm run docs:gen`).
 - `docs/ImplementationPlan.md`
 
 **data:**
-- `data/docs/BattleRules.md`: attr, ability and item contracts, the ctx port, and the legacy deprecation schedule.
+- `data/docs/BattleRules.md`: attr, ability and item contracts, the ctx port, and what was removed.
 
 ## Risks and open points
 
 1. **Licence.** PokeRogue is AGPL-3.0. The approach is architecture-only plus decomp-derived numbers, with attr and hook names kept for mapping; no code bodies are translated line for line. The one table taken from PokeRogue is the passive ability list (M10), on the user's decision (the data is Nintendo's).
-2. **Consumers of data/.** Since 2026-11-29 only character/ and battle/ have to keep working, so their test suites are the safeguard. data/ is still uncommitted; the user commits it.
+2. **Consumers of data/.** Since 2026-11-29 only character/ and battle/ have to keep working, so their test suites are the safeguard. The user commits data/.
 3. **Scale.** About 110 attrs, 76 abilities and around 60 items. Coverage tests and the `implemented` flag track progress.
 4. **Learnsets.** ~~There is no RSE learnset~~ Resolved: data has the pokeemerald Gen 3 level-up learnsets (`src/learnsets/levelUp/gen3.js`, read by `getLevelUpMoves`).
-5. **Gen 1 Special.** If the rby dex has SpAtk different from SpDef, Special = SPECIAL_ATTACK.
+5. **Gen 1 Special.** Resolved: Special is the dex's Sp. Atk (data `pokedex/battleSpecies.js`).
 6. **EvolutionScene.** Done (2026-11-30): `src/scenes/EvolutionScene.js`, matching character's existing launch data.
-7. **Small Gen 3 rule details**, to be confirmed against pokeemerald in M1: action order, Pursuit on switch-out, catching in wild doubles, exact end-of-turn order.
+7. **Small Gen 3 rule details**, settled from pokeemerald as each was built (M2–M6): action order, Pursuit on switch-out, catching in wild doubles, exact end-of-turn order.

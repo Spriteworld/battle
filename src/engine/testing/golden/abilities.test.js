@@ -1,7 +1,7 @@
 import BattleHarness, { mon } from '../BattleHarness.js';
 
 /**
- * Golden: a fixed-seed Gen 3 trainer single in permanent rain through the M5 ability hooks:
+ * Golden: a fixed-seed Gen 3 trainer single in permanent rain through the ability hooks:
  * battle-start Intimidate, Volt Absorb, Static (Lanturn paralysed by a contact move), Rough Skin
  * on a fainting holder. Scripted opening turns, then the first usable move until the battle ends.
  * If this snapshot changes, the event stream changed: check the diff is intended.

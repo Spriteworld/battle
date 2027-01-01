@@ -25,17 +25,20 @@ const PARTNER_AI_FLAGS = Object.freeze(['-switching', '-items']);
  *
  *   Several trainers on the player's side (a raid, a multi battle): `player.trainers` instead of `player.party` and
  *   `player.bag`, see PlayerTrainer. Trainer *i* owns slot *i*.
- * @property {{party:object[], name?:string, ai?:string, aiFlags?:string[], trainerClass?:string, prizeMoney?:number, items?:string[], sprite?:string, text?:Object<string, string|string[]>}} enemy
+ * @property {{party:object[], name?:string, ai?:string, aiFlags?:string[], trainerClass?:string, prizeMoney?:number, items?:string[], sprite?:string, wildPartner?:object, text?:Object<string, string|string[]>}} enemy
  *   - sprite: the trainer's battle sprite (a URL, or a path under the scene's basePath); the scene only
  *   - text: the trainer's own lines: `defeat` after "Player defeated X!", `victory` when the player loses, and the
  *     mid-battle `start`, `firstDown`, `lastSwitchIn`, `lastLowHp` (field/trainerLines.js)
  *   - prizeMoney:
  *   the prize for beating this trainer, as the game works it out (×2 with an Amulet Coin); trainer battles only.
+ *   wildPartner: a wild Pokémon that fights beside the trainer's, in slot 1 (trainer doubles only). The trainer sends
+ *   their own out one at a time in slot 0; both must be beaten, and nothing can be caught
  *   items: up to 4 items the trainer uses on its Pokémon with the AI's `items` flag (ai/trainerItems.js); trainer
  *   battles only
- * @property {{weather?:string, terrain?:string, fishing?:boolean, timeOfDay?:string}} [field] - terrain: BATTLE_TERRAIN key (default
+ * @property {{weather?:string, terrain?:string, fishing?:boolean, timeOfDay?:string, place?:string}} [field] - terrain: BATTLE_TERRAIN key (default
  *   BUILDING; UNDERWATER powers the Dive Ball); fishing: a fishing encounter (Gen 2 Lure Ball); timeOfDay: 'morning' |
- *   'day' | 'night', for day/night friendship evolutions in the result (without it they never come up)
+ *   'day' | 'night', for day/night friendship evolutions in the result (without it they never come up); place: where the
+ *   battle is, named as the party's `metLocation` is: one that levels up where it was met grows friendlier (Gen 3+)
  * @property {Object.<string, boolean|number|string>} [features] - Battle features (single rules changed without
  *   changing the generation: physicalSpecialSplit, useModernCritMultiplier, typeChart, …); see docs/BattleFeatures.md
  * @property {{balls?:number, fleeRate?:number, noRoom?:boolean}} [safari] - A Safari Zone battle (phases/SafariPhase.js;
@@ -185,6 +188,9 @@ export function normalizeConfig(config) {
   if (type === 'wild' && config.enemy.party.length > layout.enemy) {
     throw new BattleError(`A wild ${format} battle has at most ${layout.enemy} enemy Pokémon (got ${config.enemy.party.length})`);
   }
+  if (config.enemy.wildPartner && (type !== 'trainer' || format !== 'double')) {
+    throw new BattleError('enemy.wildPartner is for trainer doubles');
+  }
   const options = config.options ?? {};
   const ruleOptions = ruleset.options;
   const battleStyle = options.battleStyle ?? ruleOptions.battleStyle;
@@ -245,7 +251,7 @@ export function normalizeConfig(config) {
     trainers,
     ownersTagged: explicit,
     enemy: { ai: 'random', aiFlags: [], ...config.enemy, prizeMoney, items },
-    field: { weather: null, terrain: null, fishing: false, timeOfDay: null, ...config.field },
+    field: { weather: null, terrain: null, fishing: false, timeOfDay: null, place: null, ...config.field },
     options: {
       // Boss battles (boss, raid) can't be run from, like trainer battles (Battle.canFlee).
       // A raid follows its ruleset (raid.canRun, default false).

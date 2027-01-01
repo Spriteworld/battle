@@ -27,6 +27,10 @@ export default class FaintPhase extends Phase {
     if (!b.isActive()) return;
     battle.emit('faint', { battlerIndex: b.battlerIndex, side: b.side.index, partyIndex: b.partyIndex });
     battle.message('fainted', { pokemon: battle.nameOf(b) });
+    const side = b.side.isPlayer ? 'player' : 'enemy';
+    const { memory } = battle.ctx;
+    memory[`fainted:${side}`] = battle.turn; // Retaliate
+    memory[`faints:${side}`] = (memory[`faints:${side}`] ?? 0) + 1; // Last Respects
     // Gen 1: a faint on either side ends partial trapping (pokered resets USING_TRAPPING_MOVE).
     for (const o of battle.field.opponentsOf(b)) battle.ctx.removeTag(viewOf(o), VOLATILE.BINDING, { silent: true });
     const participants = [...b.summon.participants];

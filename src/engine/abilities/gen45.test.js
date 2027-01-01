@@ -213,6 +213,20 @@ describe('move use', () => {
     expect(h.enemy().stages.speed).toBe(1);
   });
 
+  test('Fake Out works again on the first turn after switching back in, and only then', () => {
+    const h = duel(['fake out'], null, { level: 100 }, { level: 20, bench: [mon('rattata', 20, ['splash'])] });
+    const fails = () => h.messages().filter(m => m.includes('But it failed')).length;
+    h.forceHit().fight(0);
+    expect(fails()).toBe(0);
+    h.fight(0);
+    expect(fails()).toBe(1);
+    h.switchTo(1).switchTo(0);
+    h.forceHit().fight(0);
+    expect(fails()).toBe(1);
+    h.fight(0);
+    expect(fails()).toBe(2);
+  });
+
   test('Weak Armor reads the hit as physical', () => {
     const h = duel(['tackle'], null, { ability: 'WEAK_ARMOR' });
     hit(h);
@@ -239,6 +253,7 @@ describe('move use', () => {
     h.rng.force('contactAbility', 0);
     hit(h);
     expect(h.enemy().status).toBe('POISONED');
+    expect(h.events().filter(e => e.type === 'ability:show')).toEqual([expect.objectContaining({ battlerIndex: 0, ability: 'POISON_TOUCH' })]);
   });
 });
 

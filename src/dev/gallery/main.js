@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import PartyScreen, { BATTLE_PARTY_MENU } from '../../scenes/party/PartyScreen.js';
+import LearnMoveScreen from '../../scenes/party/LearnMoveScreen.js';
+import { moveDetails } from '../../scenes/battle/labels.js';
 import { SUMMARY_PAGES } from '../../scenes/party/SummaryScreen.js';
 import { arenaTextures, preloadBattle } from '../../scenes/battle/assets.js';
 import { getTheme, themeKeys, DEFAULT_THEME } from '../../scenes/ui/themes.js';
@@ -11,17 +13,17 @@ import { alignmentReport, measureItems, recordGraphicsRects } from './alignment.
 // gallery.html: the shared party UI (PartyScreen, its SummaryScreen) mounted straight from fixture Pokémon
 // (fixtures.js), with no battle to boot and no keys to press. URL parameters pick what it shows:
 //
-//   ?ui=party|summary  &team=sizes|status|moves  &mon=0…5  &page=info|stats|moves  &theme=dark|light
+//   ?ui=party|summary|learn  &team=sizes|status|moves  &mon=0…5  &page=info|stats|moves  &move=0…4  &theme=dark|light
 //   &layout=battle|character  &gen=3
 //
-// Once the textures and the font are in and the screen has drawn, `window.__shotReady` is true. `window.__gallery`
+// Once the textures and the font are in and the screen has drawn, `window.__galleryReady` is true. `window.__gallery`
 // lets a test change what is shown without reloading (`show({...})`, which resolves once it has drawn), send UI
 // actions (`handle`) and measure the rows (`alignment()`, or `checkAlignment(states)` over many states; alignment.js). docs/TestHarness.md#ui-gallery.
 
 /** The logical screens the gallery lays out on: the battle's, and character's party rect. */
 const GALLERY_LAYOUTS = Object.freeze({
   battle: { width: SCREEN_WIDTH, height: SCREEN_HEIGHT },
-  character: { width: 400, height: 300 },
+  character: { width: 392, height: 292 },
 });
 
 const CANVAS = { width: 1920, height: 1080 };
@@ -36,6 +38,7 @@ function stateFromParams() {
     team: params.get('team') ?? 'sizes',
     mon: Number(params.get('mon') ?? 0),
     page: params.get('page') ?? 'info',
+    move: Number(params.get('move') ?? 0),
     theme: params.get('theme') ?? DEFAULT_THEME,
     layout: params.get('layout') ?? 'battle',
   };
@@ -46,7 +49,7 @@ function checkState(s) {
   const one = (name, value, allowed) => {
     if (!allowed.includes(value)) throw new Error(`Gallery: ${name} "${value}" is not one of ${allowed.join(', ')}`);
   };
-  one('ui', s.ui, ['party', 'summary']);
+  one('ui', s.ui, ['party', 'summary', 'learn']);
   one('team', s.team, Object.keys(GALLERY_TEAMS));
   one('page', s.page, [...SUMMARY_PAGES]);
   one('theme', s.theme, themeKeys());
@@ -72,7 +75,7 @@ class GalleryScene extends Phaser.Scene {
     await Promise.all(themeKeys().map(k => fonts?.load?.(`10px "${getTheme(k).font.family}"`).catch(() => null)));
     this._arena = this.add.image(0, 0, arenaTextures('field').bg.key).setOrigin(0, 0);
     await this.show(stateFromParams());
-    window.__shotReady = true;
+    window.__galleryReady = true;
   }
 
   /**
@@ -100,6 +103,14 @@ class GalleryScene extends Phaser.Scene {
     if (s.ui === 'summary') {
       this.party.openSummary(mon);
       for (let i = 0; i < SUMMARY_PAGES.length && this.party.summary.page !== s.page; i++) this.party.summary.handle('right');
+    }
+    if (s.ui === 'learn') {
+      this.party.hide();
+      this.party.destroy();
+      this.party = new LearnMoveScreen(this, { theme, screen, rect: s.layout === 'battle' ? null : { x: 0, y: 0, ...screen } });
+      const [a, ...rest] = views[mon].moves;
+      this.party.open([{ ...a, forgettable: false }, ...rest], moveDetails({ id: 53, /* Flamethrower */ pp: 15, maxPp: 15 }, generation),
+        { name: views[mon].name, index: s.move });
     }
     this.state = { ...s, mon };
     if (draw) await this.frames(2);

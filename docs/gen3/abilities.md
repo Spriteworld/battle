@@ -21,24 +21,24 @@ A row is valid when every check passes. `npm run docs:check` rebuilds this page,
 | # | Ability | In-game text | Kind | Implementation | Decomp | Wired | Tests | Status |
 |---|---|---|---|---|---|---|---|---|
 | 1 | Air Lock |  | attrs | SuppressWeather | – | ✅ | ✅ battle engine/abilities/pokerogue.test.js, battle engine/phases/Weather.test.js, data abilities/abilities.test.js | ✅ |
-| 2 | Arena Trap |  | formula | formula: moves/attrs/switchMoveAttrs.js escapeBlocker + engine switch checks | – | ✅ | ✅ battle engine/phases/Trapping.test.js, battle engine/testing/fuzz.test.js, data moves/attrs/switchMoveAttrs.test.js | ✅ |
+| 2 | Arena Trap |  | formula | formula: moves/attrs/switchMoveAttrs.js escapeBlocker + engine switch checks | – | ✅ | ✅ battle engine/phases/Trapping.test.js, battle engine/phases/WildFleePhase.test.js, battle engine/testing/fuzz.test.js +1 more | ✅ |
 | 3 | Battle Armor |  | formula | formula: mechanics/crit.js | – | ✅ | ✅ battle engine/phases/SwitchMoves.test.js, data mechanics/abilityFormulas.test.js, data mechanics/features.test.js +1 more | ✅ |
-| 4 | Blaze |  | formula | formula: pokemon/utilities/calcDamage.js | – | ✅ | ✅ battle dev/harness/HarnessApp.test.js, data abilities/gen45Abilities.test.js, data mechanics/abilityDamage.test.js +3 more | ✅ |
+| 4 | Blaze |  | formula | formula: pokemon/utilities/calcDamage.js | – | ✅ | ✅ battle dev/harness/HarnessApp.test.js, data abilities/gen45Abilities.test.js, data mechanics/abilityDamage.test.js +4 more | ✅ |
 | 5 | Chlorophyll |  | formula | formula: mechanics/turnOrder.js | – | ✅ | ✅ data weather.test.js | ✅ |
 | 6 | Clear Body |  | attrs | StatDropImmunity | – | ✅ | ✅ battle engine/abilities/abilities.test.js, data abilities/abilities.test.js, data abilities/abilityBlocks.test.js | ✅ |
 | 7 | Cloud Nine |  | attrs | SuppressWeather | – | ✅ | ✅ battle engine/abilities/abilities.test.js, data abilities/abilities.test.js | ✅ |
 | 8 | Color Change |  | attrs | ColorChange | – | ✅ | ✅ battle engine/abilities/abilities.test.js, battle engine/abilities/pokerogue.test.js, data abilities/abilities.test.js | ✅ |
-| 9 | Compound Eyes |  | formula | formula: mechanics/accuracy.js | – | ✅ | ✅ data mechanics/mechanics.test.js, data pokedex/passives.test.js | ✅ |
+| 9 | Compound Eyes |  | formula | formula: mechanics/accuracy.js | – | ✅ | ✅ data items/wild/wild.test.js, data mechanics/mechanics.test.js, data pokedex/passives.test.js +1 more | ✅ |
 | 10 | Cute Charm |  | attrs | CuteCharm | – | ✅ | ✅ battle engine/testing/golden/trainerDouble.test.js, data abilities/abilities.test.js, data abilities/gen45Abilities.test.js | ✅ |
 | 11 | Damp |  | attrs | Damp | – | ✅ | ✅ battle engine/abilities/abilities.test.js, data abilities/abilities.test.js, data abilities/gen45Abilities.test.js +1 more | ✅ |
 | 12 | Drizzle |  | attrs | WeatherOnSwitchIn | – | ✅ | ✅ battle engine/Battle.test.js, battle engine/abilities/abilities.test.js, battle engine/abilities/pokerogue.test.js +1 more | ✅ |
 | 13 | Drought |  | attrs | WeatherOnSwitchIn | – | ✅ | ✅ battle dev/harness/presets.test.js, battle engine/Battle.test.js, data abilities/abilities.test.js +2 more | ✅ |
 | 14 | Early Bird |  | formula | formula: engine sleep countdown (2 per turn) | – | ✅ | ✅ battle engine/abilities/abilities.test.js, battle engine/abilities/passives.test.js, battle engine/abilities/pokerogue.test.js +2 more | ✅ |
-| 15 | Effect Spore |  | attrs | EffectSpore | – | ✅ | ✅ data abilities/abilities.test.js, data abilities/gen45Abilities.test.js | ✅ |
-| 16 | Flame Body |  | attrs | ContactStatus | – | ✅ | ✅ data abilities/abilities.test.js | ✅ |
-| 17 | Flash Fire |  | attrs + formula | FlashFire; formula: pokemon/utilities/calcDamage.js | – | ✅ | ✅ battle engine/abilities/abilities.test.js, battle engine/abilities/pokerogue.test.js, data abilities/abilities.test.js +4 more | ✅ |
+| 15 | Effect Spore |  | attrs | EffectSpore | – | ✅ | ✅ battle engine/abilities/abilities.test.js, data abilities/abilities.test.js, data abilities/gen45Abilities.test.js | ✅ |
+| 16 | Flame Body |  | attrs | ContactStatus | – | ✅ | ✅ battle engine/abilities/abilities.test.js, data abilities/abilities.test.js | ✅ |
+| 17 | Flash Fire |  | attrs + formula | FlashFire; formula: pokemon/utilities/calcDamage.js | – | ✅ | ✅ battle engine/abilities/abilities.test.js, battle engine/abilities/pokerogue.test.js, data abilities/abilities.test.js +5 more | ✅ |
 | 18 | Forecast |  | attrs | Forecast | – | ✅ | ✅ battle engine/abilities/abilities.test.js, battle engine/abilities/pokerogue.test.js, data abilities/abilities.test.js +1 more | ✅ |
-| 19 | Guts |  | formula | formula: pokemon/utilities/calcDamage.js | – | ✅ | ✅ battle engine/features.test.js, data pokemon/utilities/calcDamage.gen.test.js, data pokemon/utilities/calcDamage.test.js | ✅ |
+| 19 | Guts |  | formula | formula: pokemon/utilities/calcDamage.js | – | ✅ | ✅ battle engine/features.test.js, data pokemon/evolutions/evolvedAbility.test.js, data pokemon/utilities/calcDamage.gen.test.js +1 more | ✅ |
 | 20 | Huge Power |  | formula | formula: pokemon/utilities/calcDamage.js | – | ✅ | ✅ battle dev/harness/presets.test.js, battle dev/harness/showdownTeam.test.js, battle engine/abilities/passives.test.js +4 more | ✅ |
 | 21 | Hustle |  | formula | formula: pokemon/utilities/calcDamage.js + mechanics/accuracy.js | – | ✅ | ✅ battle engine/abilities/pokerogue.test.js, data pokemon/utilities/calcDamage.gen.test.js | ✅ |
 | 22 | Hyper Cutter |  | attrs | StatDropImmunity | – | ✅ | ✅ battle engine/abilities/pokerogue.test.js, data abilities/abilities.test.js | ✅ |
@@ -46,45 +46,45 @@ A row is valid when every check passes. `npm run docs:check` rebuilds this page,
 | 24 | Immunity |  | attrs | StatusImmunity; StatusMoveBlock | – | ✅ | ✅ battle dev/harness/presets.test.js, battle engine/abilities/abilities.test.js, battle engine/abilities/pokerogue.test.js +3 more | ✅ |
 | 25 | Inner Focus |  | attrs | TagImmunity | – | ✅ | ✅ battle engine/abilities/gen45.test.js, battle scenes/battle/AbilityBar.test.js, battle scenes/battle/labels.test.js +1 more | ✅ |
 | 26 | Insomnia |  | attrs + formula | StatusImmunity; StatusMoveBlock; formula: moves/attrs RestAttr | – | ✅ | ✅ data abilities/abilities.test.js, data moves/attrs/attrs.test.js | ✅ |
-| 27 | Intimidate |  | attrs | Intimidate | – | ✅ | ✅ battle dev/harness/HarnessApp.test.js, battle dev/harness/presets.test.js, battle engine/abilities/abilities.test.js +10 more | ✅ |
-| 28 | Keen Eye |  | attrs | StatDropImmunity | – | ✅ | ✅ battle engine/testing/golden/trainerDouble.test.js, data abilities/abilities.test.js, data abilities/abilityBlocks.test.js | ✅ |
-| 29 | Levitate |  | formula | formula: pokemon/utilities/calcDamage.js (Ground immunity) + moves/attrs/switchMoveAttrs.js escapeBlocker + engine switch checks + Spikes | – | ✅ | ✅ battle engine/abilities/abilities.test.js, battle engine/abilities/passives.test.js, battle engine/phases/Trapping.test.js +8 more | ✅ |
+| 27 | Intimidate |  | attrs | Intimidate | – | ✅ | ✅ battle dev/harness/HarnessApp.test.js, battle dev/harness/presets.test.js, battle engine/abilities/abilities.test.js +13 more | ✅ |
+| 28 | Keen Eye |  | attrs | StatDropImmunity | – | ✅ | ✅ battle engine/testing/golden/trainerDouble.test.js, data abilities/abilities.test.js, data abilities/abilityBlocks.test.js +3 more | ✅ |
+| 29 | Levitate |  | formula | formula: pokemon/utilities/calcDamage.js (Ground immunity) + moves/attrs/switchMoveAttrs.js escapeBlocker + engine switch checks + Spikes | – | ✅ | ✅ battle engine/abilities/abilities.test.js, battle engine/abilities/passives.test.js, battle engine/phases/ModernMoves.test.js +12 more | ✅ |
 | 30 | Lightning Rod |  | attrs + formula | TypeAbsorbStat; formula: engine targeting (redirects one-target Electric moves in doubles) | – | ✅ | ✅ battle engine/phases/InterceptMoves.test.js, battle engine/testing/fuzz.test.js, battle engine/testing/golden/trainerDouble.test.js +4 more | ✅ |
 | 31 | Limber |  | attrs | StatusImmunity; StatusMoveBlock | – | ✅ | ✅ battle engine/abilities/passives.test.js, battle engine/abilities/pokerogue.test.js, battle engine/phases/BattleEndPhase.test.js +4 more | ✅ |
 | 32 | Liquid Ooze |  | formula | formula: moves/attrs/DrainAttr.js + engine Leech Seed | – | ✅ | ✅ battle engine/abilities/abilities.test.js, battle engine/abilities/pokerogue.test.js, battle engine/phases/ResidualPhase.test.js +1 more | ✅ |
 | 33 | Magma Armor |  | attrs | StatusImmunity | – | ✅ | ✅ battle engine/abilities/pokerogue.test.js, data abilities/abilities.test.js | ✅ |
 | 34 | Magnet Pull |  | formula | formula: moves/attrs/switchMoveAttrs.js escapeBlocker + engine switch checks | – | ✅ | ✅ battle engine/phases/Trapping.test.js, battle engine/testing/fuzz.test.js, data moves/attrs/switchMoveAttrs.test.js | ✅ |
 | 35 | Marvel Scale |  | formula | formula: pokemon/utilities/calcDamage.js | – | ✅ | ✅ data pokemon/utilities/calcDamage.gen.test.js | ✅ |
-| 36 | Minus |  | formula | formula: pokemon/utilities/calcDamage.js (engine plusMinus: Plus partner; Plus or Minus from abilityGen 5) | – | ✅ | ✅ battle engine/abilities/abilities.test.js, data pokemon/utilities/calcDamage.gen.test.js | ✅ |
+| 36 | Minus |  | formula | formula: pokemon/utilities/calcDamage.js (engine plusMinus: Plus partner; Plus or Minus from abilityGen 5) | – | ✅ | ✅ battle engine/abilities/abilities.test.js, battle engine/phases/ModernMoves.test.js, data pokemon/utilities/calcDamage.gen.test.js | ✅ |
 | 37 | Natural Cure |  | attrs | NaturalCure | – | ✅ | ✅ battle engine/abilities/abilities.test.js, data abilities/abilities.test.js | ✅ |
 | 38 | Oblivious |  | attrs | TagImmunity; StatusMoveBlock | – | ✅ | ✅ battle engine/abilities/pokerogue.test.js, data abilities/abilities.test.js | ✅ |
-| 39 | Overgrow |  | formula | formula: pokemon/utilities/calcDamage.js | – | ✅ | ✅ battle engine/testing/golden/trainerLevelUp.test.js, battle scenes/battle/AbilityBar.test.js, battle scenes/party/monView.test.js +7 more | ✅ |
+| 39 | Overgrow |  | formula | formula: pokemon/utilities/calcDamage.js | – | ✅ | ✅ battle engine/testing/golden/trainerLevelUp.test.js, battle scenes/battle/AbilityBar.test.js, battle scenes/party/monView.test.js +8 more | ✅ |
 | 40 | Own Tempo |  | attrs | TagImmunity; StatusMoveBlock | – | ✅ | ✅ battle engine/abilities/pokerogue.test.js, data abilities/abilities.test.js, data abilities/abilityBlocks.test.js | ✅ |
 | 41 | Pickup |  | no battle effect | May pick up an item after each battle | – | ✅ | ✅ battle engine/phases/BattleEndPhase.test.js, battle engine/testing/golden/trainerLevelUp.test.js, battle engine/testing/golden/trainerTriple.test.js | ✅ |
-| 42 | Plus |  | formula | formula: pokemon/utilities/calcDamage.js (engine plusMinus: Minus partner; Plus or Minus from abilityGen 5) | – | ✅ | ✅ battle engine/abilities/abilities.test.js, battle engine/testing/golden/trainerDouble.test.js, data pokemon/utilities/calcDamage.gen.test.js | ✅ |
+| 42 | Plus |  | formula | formula: pokemon/utilities/calcDamage.js (engine plusMinus: Minus partner; Plus or Minus from abilityGen 5) | – | ✅ | ✅ battle engine/abilities/abilities.test.js, battle engine/phases/ModernMoves.test.js, battle engine/testing/golden/trainerDouble.test.js +1 more | ✅ |
 | 43 | Poison Point |  | attrs | ContactStatus | – | ✅ | ✅ battle engine/abilities/abilities.test.js | ✅ |
 | 44 | Pressure |  | attrs + formula | Announce; formula: engine PP use (+1 per Pressure foe targeted) | – | ✅ | ✅ battle engine/abilities/abilities.test.js, battle engine/abilities/pokerogue.test.js, battle engine/phases/InterceptMoves.test.js +2 more | ✅ |
 | 45 | Pure Power |  | formula | formula: pokemon/utilities/calcDamage.js | – | ✅ | ✅ battle engine/abilities/abilities.test.js | ✅ |
 | 46 | Rain Dish |  | attrs | RainDish | – | ✅ | ✅ battle engine/abilities/abilities.test.js, battle engine/testing/golden/abilities.test.js, data abilities/abilities.test.js +1 more | ✅ |
 | 47 | Rock Head |  | formula | formula: moves/attrs/RecoilAttr.js | – | ✅ | ✅ battle engine/testing/golden/trainerDouble.test.js, data moves/attrs/attrs.test.js | ✅ |
 | 48 | Rough Skin |  | attrs | RoughSkin | – | ✅ | ✅ battle engine/abilities/abilities.test.js, battle engine/abilities/pokerogue.test.js, battle engine/testing/golden/abilities.test.js +2 more | ✅ |
-| 49 | Run Away |  | formula | formula: mechanics/escape.js + moves/attrs/switchMoveAttrs.js escapeBlocker + engine switch checks | – | ✅ | ✅ battle engine/phases/Trapping.test.js, battle engine/testing/golden/trainerTriple.test.js, battle scenes/BattleScene.test.js +1 more | ✅ |
+| 49 | Run Away |  | formula | formula: mechanics/escape.js + moves/attrs/switchMoveAttrs.js escapeBlocker + engine switch checks | – | ✅ | ✅ battle engine/phases/Trapping.test.js, battle engine/testing/golden/trainerTriple.test.js, battle scenes/BattleScene.test.js +2 more | ✅ |
 | 50 | Sand Stream |  | attrs | WeatherOnSwitchIn | – | ✅ | ✅ battle engine/abilities/abilities.test.js, battle engine/abilities/gen45.test.js, data pokedex/battleSpecies.test.js +1 more | ✅ |
 | 51 | Sand Veil |  | attrs + formula | WeatherDamageImmunity; formula: mechanics/accuracy.js | – | ✅ | ✅ battle engine/abilities/gen45.test.js, battle engine/abilities/pokerogue.test.js, battle engine/testing/golden/trainerTriple.test.js +2 more | ✅ |
 | 52 | Serene Grace |  | formula | formula: moves/attrs/MoveAttr.js rollChance | – | ✅ | ✅ battle engine/abilities/pokerogue.test.js, data abilities/abilities.test.js | ✅ |
-| 53 | Shadow Tag |  | formula | formula: moves/attrs/switchMoveAttrs.js escapeBlocker + engine switch checks (not another Shadow Tag from abilityGen 4) | – | ✅ | ✅ battle engine/phases/GenDifferences.test.js, battle engine/phases/SwitchMoves.test.js, battle engine/phases/Trapping.test.js +3 more | ✅ |
-| 54 | Shed Skin |  | attrs | ShedSkin | – | ✅ | ✅ battle engine/abilities/abilities.test.js, data abilities/abilities.test.js, data abilities/gen45Abilities.test.js | ✅ |
+| 53 | Shadow Tag |  | formula | formula: moves/attrs/switchMoveAttrs.js escapeBlocker + engine switch checks (not another Shadow Tag from abilityGen 4) | – | ✅ | ✅ battle engine/phases/GenDifferences.test.js, battle engine/phases/SwitchMoves.test.js, battle engine/phases/Trapping.test.js +4 more | ✅ |
+| 54 | Shed Skin |  | attrs | ShedSkin | – | ✅ | ✅ battle engine/abilities/abilities.test.js, data abilities/abilities.test.js, data abilities/gen45Abilities.test.js +1 more | ✅ |
 | 55 | Shell Armor |  | formula | formula: mechanics/crit.js | – | ✅ | ✅ battle engine/abilities/pokerogue.test.js, data mechanics/abilityFormulas.test.js, data mechanics/mechanics.test.js | ✅ |
-| 56 | Shield Dust |  | attrs | ShieldDust | – | ✅ | ✅ battle engine/abilities/pokerogue.test.js, data abilities/abilities.test.js | ✅ |
+| 56 | Shield Dust |  | attrs | ShieldDust | – | ✅ | ✅ battle engine/abilities/pokerogue.test.js, data abilities/abilities.test.js, data pokemon/evolutions/evolvedAbility.test.js | ✅ |
 | 57 | Soundproof |  | attrs + formula | SoundBlock; formula: engine EndTurn (Uproar does not wake it) | – | ✅ | ✅ battle engine/abilities/abilities.test.js, battle engine/abilities/gen45.test.js, data abilities/abilities.test.js +1 more | ✅ |
 | 58 | Speed Boost |  | attrs | SpeedBoost | – | ✅ | ✅ battle engine/abilities/abilities.test.js, battle engine/abilities/pokerogue.test.js, battle engine/testing/golden/abilities.test.js +2 more | ✅ |
-| 59 | Static |  | attrs | ContactStatus | – | ✅ | ✅ battle dev/harness/showdownTeam.test.js, battle engine/abilities/abilities.test.js, battle engine/abilities/pokerogue.test.js +8 more | ✅ |
+| 59 | Static |  | attrs | ContactStatus | – | ✅ | ✅ battle dev/harness/showdownTeam.test.js, battle engine/abilities/abilities.test.js, battle engine/abilities/pokerogue.test.js +10 more | ✅ |
 | 60 | Stench |  | no battle effect | FlinchOnAttack; Halves the wild encounter rate | – | ✅ | ✅ data abilities/abilities.test.js, data abilities/gen45Abilities.test.js | ✅ |
 | 61 | Sticky Hold |  | formula | formula: moves/attrs/itemMoveAttrs.js | – | ✅ | ✅ battle engine/phases/ItemMoves.test.js, data abilities/gen45Abilities.test.js, data moves/attrs/itemMoveAttrs.test.js | ✅ |
 | 62 | Sturdy |  | formula | formula: moves/attrs/OhkoAttr.js + engine hit (survives a hit from full HP, abilityGen 5) | – | ✅ | ✅ battle dev/harness/presets.test.js, battle engine/abilities/gen45.test.js, battle engine/abilities/pokerogue.test.js +3 more | ✅ |
 | 63 | Suction Cups |  | formula | formula: moves/attrs/switchMoveAttrs.js (Roar / Whirlwind) | – | ✅ | ✅ battle engine/phases/GenDifferences.test.js, battle engine/phases/SwitchMoves.test.js, data moves/attrs/switchMoveAttrs.test.js | ✅ |
 | 64 | Swarm |  | formula | formula: pokemon/utilities/calcDamage.js | – | ✅ | ✅ battle engine/abilities/abilities.test.js | ✅ |
-| 65 | Swift Swim |  | formula | formula: mechanics/turnOrder.js | – | ✅ | ✅ data mechanics/mechanics.test.js, data weather.test.js | ✅ |
+| 65 | Swift Swim |  | formula | formula: mechanics/turnOrder.js | – | ✅ | ✅ data mechanics/mechanics.test.js, data pokemon/evolutions/evolvedAbility.test.js, data weather.test.js | ✅ |
 | 66 | Synchronize |  | attrs | Synchronize | – | ✅ | ✅ battle dev/harness/HarnessApp.test.js, battle engine/abilities/abilities.test.js, battle engine/abilities/gen45.test.js +6 more | ✅ |
 | 67 | Thick Fat |  | formula | formula: pokemon/utilities/calcDamage.js | – | ✅ | ✅ battle dev/harness/presets.test.js, battle engine/testing/golden/trainerDouble.test.js, data mechanics/abilityDamage.test.js +1 more | ✅ |
 | 68 | Torrent |  | formula | formula: pokemon/utilities/calcDamage.js | – | ✅ | ✅ battle engine/testing/golden/trainerTriple.test.js | ✅ |
@@ -95,4 +95,4 @@ A row is valid when every check passes. `npm run docs:check` rebuilds this page,
 | 73 | Water Absorb |  | attrs | TypeAbsorbHeal | – | ✅ | ✅ battle engine/testing/golden/trainerTriple.test.js, data abilities/gen45Abilities.test.js | ✅ |
 | 74 | Water Veil |  | attrs | StatusImmunity; StatusMoveBlock | – | ✅ | ✅ battle engine/abilities/pokerogue.test.js | ✅ |
 | 75 | White Smoke |  | attrs | StatDropImmunity | – | ✅ | ✅ data abilities/abilities.test.js | ✅ |
-| 76 | Wonder Guard |  | formula | formula: pokemon/utilities/calcDamage.js + moves/attrs/copyAttrs.js (Skill Swap / Role Play fail) | – | ✅ | ✅ battle engine/phases/CopyMoves.test.js, data abilities/abilities.test.js, data mechanics/abilityDamage.test.js +3 more | ✅ |
+| 76 | Wonder Guard |  | formula | formula: pokemon/utilities/calcDamage.js + moves/attrs/copyAttrs.js (Skill Swap / Role Play fail) | – | ✅ | ✅ battle engine/phases/CopyMoves.test.js, battle engine/phases/Trapping.test.js, data abilities/abilities.test.js +4 more | ✅ |

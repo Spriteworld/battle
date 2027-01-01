@@ -1,6 +1,7 @@
-import { Mechanics, Abilities, MOVE_TARGET, MOVE_FLAG, STATUS, VOLATILE, SIDE_CONDITION, hasFlag } from '@spriteworld/data';
+import { Mechanics, Abilities, MOVE_TARGET, MOVE_FLAG, STATUS, VOLATILE, SIDE_CONDITION, hasFlag, passesSubstitute } from '@spriteworld/data';
 import { choosableTargets, resolveTargets, inReach } from '../moves/targeting.js';
 import { computeDamage } from '../moves/damage.js';
+import { modernMoveValue } from './modernMoves.js';
 
 /**
  * Move scoring for the AI presets (docs/AI.md). Our own scale, after PokeRogue's idea of a user benefit plus
@@ -21,11 +22,14 @@ const MIN_ROLL = 0.85;
 const VARIABLE_POWER = 60;
 /** What a little-known status move is worth when nothing below values it. */
 const FLAT = 10;
+const SHEER_COLD = 329;
 
 const STATUS_WORTH = {
   [STATUS.SLEEP]: 60, [STATUS.FROZEN]: 60, [STATUS.PARALYZE]: 45,
   [STATUS.TOXIC]: 50, [STATUS.POISON]: 30, [STATUS.BURN]: 40,
 };
+/** The same with the `legendsStatus` feature: drowsy and frostbite. */
+const LEGENDS_STATUS_WORTH = { ...STATUS_WORTH, [STATUS.SLEEP]: 45, [STATUS.FROZEN]: 35 };
 /** data STATUS → the kind isStatusImmuneByType reads. */
 const STATUS_KIND = {
   [STATUS.SLEEP]: 'SLEEP', [STATUS.FROZEN]: 'FREEZE', [STATUS.PARALYZE]: 'PARALYZE',
@@ -129,6 +133,11 @@ function scoreAgainst(battle, user, ai, def, b) {
     if (!asleep && check) return BAD;
   }
 
+  // Gen 4+ moves whose effect the attrs below don't tell (Stealth Rock, Trick Room, Burn Up …).
+  const modern = modernMoveValue(battle, user, def, b);
+  if (modern?.fails && check) return BAD;
+  if (modern) return isDamaging(def) ? sign * FLAT : modern.value * (b === user || friendly ? 1 : acc);
+
   let score = 0;
   let damage = null;
   if (isDamaging(def)) {
@@ -185,6 +194,8 @@ function damageValue(battle, user, ai, def, b, acc) {
     random = false;
     if (ohko) {
       if (b.level > user.level) return none;
+      // Sheer Cold (Gen 7+) has no effect on Ice types.
+      if (def.id === SHEER_COLD && battle.generation >= 7 && b.types.includes('ICE')) return none;
       top = b.hp;
     } else if (typeof fixed.mode === 'number') top = fixed.mode;
     else if (fixed.mode === 'halfHp') top = Math.max(1, Math.floor(b.hp / 2));
@@ -267,7 +278,8 @@ function attrValue(battle, user, ai, def, a, b) {
   const sign = own ? 1 : -1;
   const chance = a.secondary ? (def.effectChance ?? 0) / 100 : 1;
   const fails = { value: 0, fails: !a.secondary };
-  const shielded = !own && a.blockedBySubstitute && subject.hasTag(VOLATILE.SUBSTITUTE) && !isDamaging(def);
+  const shielded = !own && a.blockedBySubstitute && subject.hasTag(VOLATILE.SUBSTITUTE) && !isDamaging(def)
+    && !passesSubstitute(def, battle.generation);
   const self = subject === user;
   switch (keyOf(a)) {
     case 'StatusEffectAttr': {
@@ -275,7 +287,8 @@ function attrValue(battle, user, ai, def, a, b) {
       if (!own && subject.side.conditions[SIDE_CONDITION.SAFEGUARD]) return fails;
       const usable = a.statuses.filter(s => !statusImmune(battle, subject, s, def));
       if (!usable.length) return fails;
-      const worth = usable.reduce((t, s) => t + (STATUS_WORTH[s] ?? 30), 0) / a.statuses.length;
+      const worths = battle.features.legendsStatus ? LEGENDS_STATUS_WORTH : STATUS_WORTH;
+      const worth = usable.reduce((t, s) => t + (worths[s] ?? 30), 0) / a.statuses.length;
       return { value: -sign * worth * chance * (a.secondary ? 0.5 : 1), self };
     }
     case 'ConfuseAttr': {

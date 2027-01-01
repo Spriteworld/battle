@@ -1,6 +1,6 @@
 import {
   natureEffect, ivMax, evMax, natureName, statRows, battlerToMonView, otIdText, trainerMemo, STAT_LABELS,
-  eggHatchText, eggMonView,
+  eggHatchText, eggMonView, marksText,
 } from './monView.js';
 
 describe('natureEffect', () => {
@@ -66,6 +66,13 @@ describe('battlerToMonView', () => {
     moves: [{ id: 'pound', pp: 30, maxPp: 35 }],
   };
 
+  test('with moveInfo, Hidden Power says its type and power', () => {
+    const v = { ...view, ivs: { hp: 31, attack: 30, defense: 31, speed: 30, spAttack: 30, spDefense: 31 }, moves: [{ id: 'hidden_power', pp: 15, maxPp: 15 }] };
+    expect(battlerToMonView(v, 3, { moveInfo: true }).moves[0]).toMatchObject({ type: 'NORMAL', description: expect.stringMatching(/^FIRE \d+ · /), category: 'special' });
+    expect(battlerToMonView(v, 3).moves[0].category).toBe('physical');
+    expect(battlerToMonView(v, 3).moves[0].description).not.toContain('FIRE');
+  });
+
   test('maps the engine view to display text', () => {
     const m = battlerToMonView(view, 3);
     expect(m).toMatchObject({ partyIndex: 2, name: 'TREECKO', gender: 'MALE', status: 'FAINT', hp: 0, nature: 'ADAMANT',
@@ -91,6 +98,8 @@ describe('battlerToMonView', () => {
   });
 
   test('carries the OT name, met level and place, EVs, and the ability and move descriptions', () => {
+    expect(marksText(battlerToMonView({ ...view, markings: 9 }, 3).markings)).toBe('●♥');
+    expect(marksText(battlerToMonView(view, 3).markings)).toBe('');
     const m = battlerToMonView({ ...view, otName: 'RED', metLevel: 5, metLocation: 'ROUTE 1', evs: { hp: 4 } }, 3);
     expect(m).toMatchObject({ otName: 'RED', metLevel: 5, metLocation: 'ROUTE 1', evs: { hp: 4 },
       abilityDescription: 'Ups GRASS moves in a pinch.' });

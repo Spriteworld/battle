@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import InputController, {
-  actionForKey, actionForPadButton, actionForStick, UI_ACTION_EVENT, PAD_REPEAT_DELAY, PAD_REPEAT_RATE,
+  actionForKey, actionForPadButton, actionForStick, UI_ACTION_EVENT, L_IS_A_KEY, PAD_REPEAT_DELAY, PAD_REPEAT_RATE,
 } from './InputController.js';
 
 describe('actionForKey', () => {
@@ -8,6 +8,7 @@ describe('actionForKey', () => {
     expect(['ArrowUp', 'KeyW'].map(actionForKey)).toEqual(['up', 'up']);
     expect(['KeyZ', 'Enter', 'Space'].map(actionForKey)).toEqual(['confirm', 'confirm', 'confirm']);
     expect(['KeyX', 'Escape', 'Backspace'].map(actionForKey)).toEqual(['cancel', 'cancel', 'cancel']);
+    expect(actionForKey('KeyR')).toBe('tabRight');
     expect(actionForKey('KeyQ')).toBeNull();
   });
 });
@@ -16,6 +17,8 @@ describe('actionForPadButton', () => {
   test('A confirms, B cancels, the d-pad moves', () => {
     expect([0, 1, 12, 13, 14, 15].map(actionForPadButton)).toEqual(['confirm', 'cancel', 'up', 'down', 'left', 'right']);
     expect(actionForPadButton(9)).toBeNull();
+    expect([4, 5].map(i => actionForPadButton(i))).toEqual(['tabLeft', 'tabRight']);
+    expect([4, 5].map(i => actionForPadButton(i, { lIsA: true }))).toEqual(['confirm', 'tabRight']);
   });
 });
 
@@ -46,6 +49,22 @@ function padScene() {
 }
 
 describe('InputController gamepad', () => {
+  test('L and R change the tab; with L=A on in the game\'s registry, L confirms', () => {
+    const { scene, gamepad } = padScene();
+    const registry = new Map();
+    scene.game = { registry, events: new Phaser.Events.EventEmitter() };
+    const input = new InputController(scene);
+    const h = jest.fn();
+    input.push(h);
+    const down = index => gamepad.emit('down', { index: 0 }, { index });
+    down(4);
+    down(5);
+    registry.set(L_IS_A_KEY, true);
+    down(4);
+    down(5);
+    expect(h.mock.calls.flat()).toEqual(['tabLeft', 'tabRight', 'confirm', 'tabRight']);
+  });
+
   test('the left stick moves once when it leans past the threshold, again only after it comes back', () => {
     const { scene, addPad, frame } = padScene();
     const pad = addPad(0);

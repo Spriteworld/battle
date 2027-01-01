@@ -1,13 +1,12 @@
 import Phaser from 'phaser';
 import Window from './Window.js';
-import { addText, setTextStyle, inkBounds } from './UiText.js';
+import { addText, setTextStyle, centreTextOn } from './UiText.js';
+import { scrollBar, cursorInView, wheelScrolls, SCROLL_BAR_W } from './scrollBar.js';
 import { moveCursor, scrollTop } from './cursor.js';
 import { isCancelPress } from '../input/pointer.js';
 
-/** Cursor offsets from `Menu#_cursorDy`, by theme, cursor glyph and text size: one measure per kind of menu. */
-const CURSOR_DY = new Map();
-/** How far in from the window's right edge the ▲ / ▼ scroll markers start. */
-const MARKER_INSET = 10;
+/** How far in from the window's right edge the scroll bar starts. */
+const BAR_INSET = SCROLL_BAR_W + 4;
 
 /**
  * A themed window with a grid of options and a cursor: the command menu, the move list, the bag, yes / no.
@@ -21,8 +20,10 @@ const MARKER_INSET = 10;
  * const picked = await menu.select(); // { index, item } | null
  * ```
  *
+ * The rows are centred in the window's height, and each label (its detail and the cursor too) in its row.
+ *
  * The pointer works too, while the menu has the input: hovering an entry moves the cursor there, clicking it
- * picks it (as confirm), a right click cancels, and the wheel or the ▲ / ▼ markers scroll a long list.
+ * picks it (as confirm), a right click cancels, and the wheel or the scroll bar scrolls a long list.
  */
 export default class Menu extends Phaser.GameObjects.Container {
   /**
@@ -31,7 +32,7 @@ export default class Menu extends Phaser.GameObjects.Container {
    * @param {object} opts
    * @param {import('./themes.js').Theme} opts.theme
    * @param {import('../input/InputController.js').default} opts.input
-   * @param {{label: string, disabled?: boolean, value?: *, detail?: string, cancel?: boolean}[]} [opts.items]
+   * @param {{label: string, disabled?: boolean, value?: *, detail?: string, detailColor?: string, detailSize?: number, cancel?: boolean}[]} [opts.items]
    *   an item with `cancel: true` resolves null when picked, as Cancel does
    * @param {number} [opts.columns=1]
    * @param {number[]} [opts.columnWidths] widths of the columns but the last (default: an even split)
@@ -40,6 +41,11 @@ export default class Menu extends Phaser.GameObjects.Container {
    * @param {string} [opts.role='menu'] window role in the theme
    * @param {boolean} [opts.cancel=true] whether Cancel resolves null
    * @param {(index: number, item: object) => void} [opts.onMove] called when the cursor moves (detail panes)
+   * @param {import('./BackButton.js').default} [opts.above] a BACK button over the menu: while it shows, Up from the
+   *   top row goes to it, Confirm there is Cancel, and Down comes back
+   * @param {(action: string) => boolean} [opts.onAction] gets each action first; true when it has dealt with it
+   * @param {(index: number|null) => void} [opts.onPick] for a menu something else moves (`input: null`, no `select()`): the
+   *   pointer works all the time, a click gives the entry's index and a right click null
    * @param {number} [opts.textSize] logical font size
    */
   constructor(scene, rect, opts) {
@@ -53,6 +59,8 @@ export default class Menu extends Phaser.GameObjects.Container {
     this._index = 0;
     this._top = 0;
     this._remove = null;
+    /** Whether the cursor is on the button over the menu (`above`). */
+    this._onAbove = false;
     /** The input handler while `select()` waits, so pointer input can ask whether the menu has the input. */
     this._handler = null;
     /** Hover / click zones, one per drawn entry (pooled; `itemIndex` says which entry). */
@@ -61,6 +69,8 @@ export default class Menu extends Phaser.GameObjects.Container {
     this.add(this._window);
     this._cursor = addText(scene, 0, 0, this._theme.cursor.char, this._theme, 'window', { size: 10, add: false });
     this.add(this._cursor);
+    /** Where the cursor was last centred: `{ mid, y }` (see `_placeCursor`). */
+    this._cursorAt = null;
     this.setDepth(110);
     scene.add.existing(this);
     this.setItems(opts.items || []);
@@ -93,16 +103,26 @@ export default class Menu extends Phaser.GameObjects.Container {
     this._window.setTheme(theme);
     this._cursor.setText(theme.cursor.char);
     setTextStyle(this._cursor, theme);
+    this._cursorAt = null;
     this._render();
     return this;
   }
 
   /** Move the cursor to an index. */
   setIndex(index) {
+    this._setAbove(false);
     this._index = Math.max(0, Math.min(index, this._items.length - 1));
     this._render();
     this._opts.onMove?.(this._index, this._items[this._index]);
     return this;
+  }
+
+  /** Move the cursor to the button over the menu, or back to the entry it left. */
+  _setAbove(on) {
+    if (on === this._onAbove) return;
+    this._onAbove = on;
+    this._opts.above.setFocus(on);
+    this._render();
   }
 
   /**
@@ -115,8 +135,13 @@ export default class Menu extends Phaser.GameObjects.Container {
     this._opts.onMove?.(this._index, this._items[this._index]);
     return new Promise((resolve) => {
       this._remove?.();
-      this._handler = (action) => {
-        if (action === 'confirm') {
+      this._resolve = resolve;
+      this._handler = (press) => {
+        if (this._opts.onAction?.(press)) return;
+        const action = this._onAbove && press === 'confirm' ? 'cancel' : press;
+        if (this._onAbove && action !== 'cancel') {
+          if (action === 'down') this._setAbove(false);
+        } else if (action === 'confirm') {
           this._release();
           const item = this._items[this._index];
           // A CANCEL entry (`cancel: true`) is the way back for a pointer or a touch: picking it is Cancel.
@@ -130,10 +155,19 @@ export default class Menu extends Phaser.GameObjects.Container {
             count: this._items.length, columns: this._opts.columns, wrap: this._opts.columns === 1,
           });
           if (next !== this._index) this.setIndex(next);
+          else if (action === 'up' && this._opts.above?.visible) this._setAbove(true);
         }
       };
       this._remove = this._input.push(this._handler);
     });
+  }
+
+  /** End the wait of `select()` with a value that isn't one of its entries (a button beside the menu). */
+  finish(value) {
+    const resolve = this._handler && this._resolve;
+    if (!resolve) return;
+    this._release();
+    resolve({ index: this._index, item: { value } });
   }
 
   hide() {
@@ -143,6 +177,7 @@ export default class Menu extends Phaser.GameObjects.Container {
   }
 
   _release() {
+    this._setAbove(false);
     this._remove?.();
     this._remove = null;
     this._handler = null;
@@ -150,8 +185,9 @@ export default class Menu extends Phaser.GameObjects.Container {
 
   // ─── Pointer ──────────────────────────────────────────────────────────────
 
-  /** Whether pointer input counts now: `select()` is waiting and the menu has the input. */
+  /** Whether pointer input counts now: `select()` is waiting and the menu has the input, or `onPick` takes it. */
   get _listening() {
+    if (this._opts.onPick) return this.visible;
     return !!this._handler && this.visible && this._input.isActive(this._handler);
   }
 
@@ -171,23 +207,29 @@ export default class Menu extends Phaser.GameObjects.Container {
   }
 
   _pointerOver(index) {
-    if (!this._listening || index === this._index) return;
+    if (!this._listening || (index === this._index && !this._onAbove)) return;
     this.setIndex(index);
   }
 
   _pointerDown(index, pointer) {
     if (!this._listening) return;
+    const { onPick } = this._opts;
     if (isCancelPress(pointer)) {
-      this._handler('cancel');
+      if (onPick) onPick(null);
+      else this._handler('cancel');
       return;
     }
-    if (index !== this._index) this.setIndex(index);
+    if (index !== this._index || this._onAbove) this.setIndex(index);
+    if (onPick) {
+      onPick(index);
+      return;
+    }
     this._handler('confirm');
   }
 
-  /** The wheel moves a one-column list's cursor a row. */
+  /** The wheel moves a one-column list's cursor a row; a list with a scroll bar scrolls instead (`scrollBar`). */
   _wheel(dy) {
-    if (!this._listening || this._opts.columns !== 1 || !dy) return;
+    if (!this._listening || this._opts.columns !== 1 || !dy || wheelScrolls(this.scene)) return;
     const next = Math.max(0, Math.min(this._items.length - 1, this._index + Math.sign(dy)));
     if (next !== this._index) this.setIndex(next);
   }
@@ -207,26 +249,35 @@ export default class Menu extends Phaser.GameObjects.Container {
     const first = columns === 1 ? this._top : 0;
     const last = columns === 1 ? Math.min(this._items.length, first + visible) : this._items.length;
     const scrolls = columns === 1 && this._items.length > visible;
-    // Details end clear of the ▲ / ▼ markers when the list scrolls.
-    const detailRight = scrolls ? Math.min(inner.x + inner.width, this._rect.width - MARKER_INSET - 1) : inner.x + inner.width;
+    // Details end clear of the scroll bar when the list scrolls.
+    const detailRight = scrolls ? Math.min(inner.x + inner.width, this._rect.width - BAR_INSET - 3) : inner.x + inner.width;
+    // The rows the window holds (drawn or not, so a short list still starts at the top) stand centred in it.
+    const rows = Math.max(visible, Math.ceil((last - first) / columns));
+    const top = inner.y + Math.floor((inner.height - rows * rowHeight) / 2);
     for (let i = first; i < last; i++) {
       const item = this._items[i];
       const row = Math.floor((i - first) / columns);
       const col = (i - first) % columns;
       const x = inner.x + 8 + colX(col);
-      const y = inner.y + row * rowHeight;
-      const style = item.disabled ? 'windowDim' : i === this._index ? 'windowSelected' : 'window';
+      const y = top + row * rowHeight;
+      const mid = y + rowHeight / 2;
+      const style = item.disabled ? 'windowDim' : i === this._index && !this._onAbove ? 'windowSelected' : 'window';
       const label = addText(this.scene, x, y, item.label, this._theme, style, { size: this._opts.textSize, add: false });
+      centreTextOn(label, mid, { scene: this.scene, theme: this._theme, style, size: this._opts.textSize });
       this._cells.push(label);
       this.add(label);
       if (item.detail) {
-        const d = addText(this.scene, detailRight, y, item.detail, this._theme, style,
-          { size: this._opts.textSize, add: false });
+        // At the right of its own column.
+        const right = col + 1 < columns ? inner.x + colX(col + 1) - 6 : detailRight;
+        const size = item.detailSize ?? this._opts.textSize;
+        const d = addText(this.scene, right, y, item.detail, this._theme, style, { size, add: false });
+        if (item.detailColor) d.setColor(item.detailColor);
         d.setOrigin(1, 0);
+        centreTextOn(d, mid, { scene: this.scene, theme: this._theme, style, size });
         this._cells.push(d);
         this.add(d);
       }
-      if (i === this._index) this._cursor.setPosition(x - 8, y + this._cursorDy());
+      if (i === this._index) this._placeCursor(x - 8, mid);
       // The entry's hover / click zone: its whole cell, cursor gap included.
       const left = inner.x + colX(col);
       const right = col + 1 < columns ? inner.x + colX(col + 1) : inner.x + inner.width;
@@ -235,41 +286,46 @@ export default class Menu extends Phaser.GameObjects.Container {
       zone.setPosition(left, y).setSize(right - left, rowHeight).setVisible(true);
     }
     for (const zone of this._hits.slice(Math.max(0, last - first))) zone.setVisible(false);
-    this._cursor.setVisible(this._items.length > 0);
-    // More above / below in a scrolling list (clicking one scrolls a row).
-    if (scrolls) {
-      if (first > 0) this._marker('▲', inner.y - 4, first - 1);
-      if (last < this._items.length) this._marker('▼', inner.y + inner.height - 6, last);
-    }
+    this._cursor.setVisible(this._items.length > 0 && !this._onAbove);
+    if (scrolls) this._scrollBar(visible);
   }
 
   /**
-   * How far below a label's top the cursor goes, so the two are centred on each other: measured on the drawn
-   * pixels (the cursor glyph can come from another font than the labels), once per theme and text size.
-   * 2 when the text can't be measured.
+   * Put the cursor on a row, its glyph centred on the row's middle. The glyph's pixels are read once: moving a whole
+   * number of pixels from there keeps it centred.
    */
-  _cursorDy() {
-    const key = `${this._theme.key}|${this._theme.cursor.char}|${this._opts.textSize ?? ''}`;
-    if (CURSOR_DY.has(key)) return CURSOR_DY.get(key);
-    const label = addText(this.scene, 0, 0, 'HE', this._theme, 'window', { size: this._opts.textSize, add: false });
-    const labelInk = inkBounds(label);
-    label.destroy();
-    const cursorInk = inkBounds(this._cursor);
-    if (!labelInk || !cursorInk) return 2;
-    const dy = Math.round((labelInk.top + labelInk.bottom) / 2 - (cursorInk.top + cursorInk.bottom) / 2);
-    CURSOR_DY.set(key, dy);
-    return dy;
+  _placeCursor(x, mid) {
+    const at = this._cursorAt;
+    if (at && Number.isInteger(mid - at.mid)) {
+      this._cursor.y = at.y + mid - at.mid;
+    } else {
+      this._cursor.setOrigin(0, 0);
+      centreTextOn(this._cursor, mid, { scene: this.scene, theme: this._theme, size: 10, own: true });
+      this._cursorAt = { mid, y: this._cursor.y };
+    }
+    this._cursor.x = x;
   }
 
-  _marker(char, y, index) {
-    const t = addText(this.scene, this._rect.width - MARKER_INSET, y, char, this._theme, 'window', { size: 8, add: false });
-    t.setInteractive({ useHandCursor: true });
-    t.on('pointerdown', () => { if (this._listening) this.setIndex(index); });
-    this._cells.push(t);
-    this.add(t);
+  /** The bar beside a list with more rows than show. */
+  _scrollBar(visible) {
+    const { inner } = this._window;
+    const count = this._items.length;
+    const css = this._theme.text.windowDim?.color ?? this._theme.text.window.color;
+    const parts = scrollBar(this.scene, {
+      x: this._rect.width - BAR_INSET, y: inner.y, height: inner.height, count, visible, top: this._top,
+      colors: { track: this._theme.colors.highlight, thumb: Number.parseInt(css.slice(1), 16) },
+      listening: () => this._listening,
+      onScroll: (top) => {
+        this._top = top;
+        this.setIndex(cursorInView(this._index, { top, visible, count }));
+      },
+    });
+    this._cells.push(...parts);
+    this.add(parts);
   }
 
   destroy(fromScene) {
+    this._onAbove = false; // nothing to redraw, and the button may be gone already
     this._release();
     super.destroy(fromScene);
   }

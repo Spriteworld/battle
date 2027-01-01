@@ -1,14 +1,15 @@
 import Phaser from 'phaser';
 import Window from '../ui/Window.js';
 import { outlinedTexture, placeIconOnInk } from '../ui/outlineTexture.js';
-import { addText, centreTextOn, inkWidth } from '../ui/UiText.js';
+import { addText, setTextStyle, centreTextOn, inkWidth } from '../ui/UiText.js';
 import { hpColor } from '../ui/themes.js';
-import { genderMark, typeIconSpots } from '../battle/infoBox.js';
+import { genderMark, typeIconSpots, atLevelCap } from '../battle/infoBox.js';
 import { drawHpBar } from '../battle/unitFrame.js';
 import { typeIcon } from '../battle/assets.js';
 import { ppColor } from '../battle/labels.js';
 import { statRows, ivMax, natureName, NATURE_COLORS } from './monView.js';
 import { LEVEL_SLOT_TEXT } from './partyLayout.js';
+import { SHINY_STAR_COLOR } from './MonCard.js';
 
 /** Lines the pane lays out (header, HP, six stats, a rule, four moves, ability / nature, item). */
 const LINES = 15;
@@ -88,9 +89,10 @@ export default class MonDetailPane extends Phaser.GameObjects.Container {
       return;
     }
     if (gm) nx += textOn(nx, cy, gm.char, 'window', { size: size + 1 }).setColor(gm.color).displayWidth + 2;
-    if (mon.shiny) textOn(nx, cy, '★', 'window', { size: size + 1, own: true }).setColor('#f8d030');
+    if (mon.shiny) textOn(nx, cy, '★', 'window', { size: size + 1, own: true }).setColor(SHINY_STAR_COLOR);
     const level = textOn(right, cy, LEVEL_SLOT_TEXT);
     level.x = right - inkWidth(level);
+    if (atLevelCap(mon)) setTextStyle(level, theme, 'levelCap');
     level.setText(`Lv${mon.level}`);
     for (const s of typeIconSpots(mon.types, { size: iconSize, gap: 1, y: cy - iconSize / 2 }, level.x)) {
       const key = typeIcon(s.type).key;

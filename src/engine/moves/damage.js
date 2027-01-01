@@ -1,5 +1,9 @@
-import { MOVE_TARGET, MOVE_FLAG, VOLATILE, SIDE_CONDITION, Mechanics, calcMoveDamage, rollDamageRandom, hasFlag } from '@spriteworld/data';
+import { MOVE_TARGET, MOVE_FLAG, VOLATILE, SIDE_CONDITION, FIELD_CONDITION, Mechanics, calcMoveDamage, rollDamageRandom, hasFlag } from '@spriteworld/data';
+import { viewOf } from '../field/BattlerView.js';
 
+
+/** Storm Throw, Frost Breath, Zippy Zap, Surging Strikes, Wicked Blow, Flower Trick. */
+const ALWAYS_CRITS = new Set([480, 524, 729, 817, 818, 870]);
 
 /**
  * Roll a critical hit for `user` hitting `target` (label 'crit'). The one place the
@@ -12,9 +16,13 @@ import { MOVE_TARGET, MOVE_FLAG, VOLATILE, SIDE_CONDITION, Mechanics, calcMoveDa
  * @returns {boolean}
  */
 export function rollCritFor(battle, user, target, move, power = move.power) {
+  if (target.side.conditions[SIDE_CONDITION.LUCKY_CHANT]) return false;
+  if ((ALWAYS_CRITS.has(move.id) || user.hasTag(VOLATILE.LASER_FOCUS))
+    && !target.hasAbility('BATTLE_ARMOR') && !target.hasAbility('SHELL_ARMOR')) return true;
   return Mechanics.rollCrit({
     power,
     focusEnergy: user.hasTag(VOLATILE.FOCUS_ENERGY),
+    extraStages: user.getTag(VOLATILE.DRAGON_CHEER)?.stages ?? 0,
     highCrit: move.critStage,
     holdEffect: user.holdEffect,
     species: user.species.species,
@@ -87,6 +95,13 @@ export function computeDamage(battle, user, target, move, opts = {}) {
   const defender = target.damageSide();
   defender.foresight = target.hasTag(VOLATILE.FORESIGHT);
   defender.allyAbilities = allyAbilities(battle, target);
+  // Gen 4+ moves: what stands on the ground (terrains, Gravity) and the tags that change the type chart.
+  attacker.grounded = battle.ctx.isGrounded(viewOf(user));
+  defender.grounded = battle.ctx.isGrounded(viewOf(target));
+  defender.airborne = !defender.grounded
+    && (target.hasTag(VOLATILE.MAGNET_RISE) || target.hasTag(VOLATILE.TELEKINESIS) || target.holdEffect === 'AIR_BALLOON');
+  defender.miracleEye = target.hasTag(VOLATILE.MIRACLE_EYE);
+  defender.tarShot = target.hasTag(VOLATILE.TAR_SHOT);
 
   const result = calcMoveDamage({
     level: user.level,
@@ -108,6 +123,7 @@ export function computeDamage(battle, user, target, move, opts = {}) {
     // is the useModernSpreadMultiplier battle feature.
     spread: Mechanics.feature(battle.rules, 'useModernSpreadTargets')
       ? (opts.targetCount ?? 1) > 1 : move.target === MOVE_TARGET.ALL_NEAR_ENEMIES,
+    mods: opts.calc,
     attacker,
     defender,
     field: {
@@ -119,6 +135,9 @@ export function computeDamage(battle, user, target, move, opts = {}) {
       lightScreen: gen === 1 ? target.hasTag(VOLATILE.LIGHT_SCREEN_GEN1) : !!defSide[SIDE_CONDITION.LIGHT_SCREEN],
       mudSport: active.some(b => b.hasTag(VOLATILE.MUD_SPORT)),
       waterSport: active.some(b => b.hasTag(VOLATILE.WATER_SPORT)),
+      terrain: battle.ctx.fieldTerrain,
+      wonderRoom: !!battle.field.conditions[FIELD_CONDITION.WONDER_ROOM],
+      auroraVeil: !!defSide[SIDE_CONDITION.AURORA_VEIL],
     },
   }, battle.rules);
   return { ...result, crit, roll };

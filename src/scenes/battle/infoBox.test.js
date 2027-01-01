@@ -1,4 +1,4 @@
-import { statusBadge, genderMark, hpTooltip, infoLayout, typeIconSpots, hpTweenMs, expTweenMs, expRatio } from './infoBox.js';
+import { statusBadge, genderMark, showsCaught, hpTooltip, infoLayout, typeIconSpots, hpTweenMs, expTweenMs, expRatio } from './infoBox.js';
 
 describe('statusBadge', () => {
   test('uses the mainline abbreviations; toxic shows as PSN', () => {
@@ -30,6 +30,23 @@ describe('genderMark', () => {
   test('labels each mark for its tooltip', () => {
     expect(genderMark('MALE').label).toBe('Male');
     expect(genderMark('FEMALE').label).toBe('Female');
+  });
+});
+
+describe('showsCaught', () => {
+  const foe = over => ({ side: 1, species: 16, speciesName: 'Pidgey', ...over });
+
+  test('marks a wild foe whose species is caught, by number or name', () => {
+    expect(showsCaught(foe(), { type: 'wild', caughtSpecies: [1, 16] })).toBe(true);
+    expect(showsCaught(foe(), { type: 'wild', caughtSpecies: ['PIDGEY'] })).toBe(true);
+    expect(showsCaught(foe(), { type: 'wild', caughtSpecies: [19] })).toBe(false);
+    expect(showsCaught(foe(), { type: 'wild' })).toBe(false);
+  });
+
+  test('never marks a trainer\'s, the player\'s own, or an unidentified ghost', () => {
+    expect(showsCaught(foe(), { type: 'trainer', caughtSpecies: [16] })).toBe(false);
+    expect(showsCaught(foe({ side: 0 }), { type: 'wild', caughtSpecies: [16] })).toBe(false);
+    expect(showsCaught(foe({ ghost: true }), { type: 'wild', caughtSpecies: [16] })).toBe(false);
   });
 });
 

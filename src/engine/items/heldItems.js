@@ -35,13 +35,12 @@ export function runHeldItem(battle, hook, battler, params = {}) {
 }
 
 /**
- * Whether a battler's held item can act: not under Klutz (Gen 4 ability), and not a Berry while a foe
+ * Whether a battler's held item can act: not under Klutz (Gen 4 ability), Embargo or Magic Room, and not a Berry while a foe
  * with Unnerve (Gen 5) is on the field.
  */
 export function itemWorks(battle, battler) {
-  if (!battler?.item) return false;
+  if (!battler?.item || battler.itemSuppressed) return false; // Klutz, Embargo, Magic Room
   if (!battle.features.abilities) return true;
-  if (battler.hasAbility('KLUTZ')) return false;
   return !(Abilities.isBerry(battler.item)
     && battle.field.opponentsOf(battler).some(o => o.isActive() && !o.isFainted() && o.hasAbility('UNNERVE')));
 }

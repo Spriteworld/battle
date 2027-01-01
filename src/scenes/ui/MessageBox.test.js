@@ -136,7 +136,11 @@ describe('MessageBox', () => {
     await clock.run();
     box.setRect({ x: 10, y: 100, width: 300, height: 60 });
     expect([box.x, box.y]).toEqual([10, 100]);
-    expect([text.x, text.y]).toEqual([box.inner.x, box.inner.y]);
+    expect(text.x).toBe(box.inner.x);
+    const at = text.y;
+    box.setRect({ x: 10, y: 100, width: 300, height: 80 });
+    expect(text.y).toBe(at + 10); // its lines stay centred in the box
+    box.setRect({ x: 10, y: 100, width: 300, height: 60 });
     expect(arrow.visible).toBe(true);
     expect(arrow.y).toBe(60 - box.inner.y - 10);
     box.setRect(RECT);

@@ -103,6 +103,16 @@ describe('ScriptedBattle', () => {
   });
 });
 
+describe('narration after the last turn', () => {
+  test('is shown before the battle ends', () => {
+    const driver = new ScriptedBattle(tutorial(), { script: [{ type: 'ball', item: 'poke_ball' }, { say: ['Yeah!', 'We won!'] }] });
+    const { events, request } = driver.start();
+    expect(request.kind).toBe('end');
+    expect(events.at(-1).type).toBe('battle:end');
+    expect(events.filter(e => e.key === 'scripted').map(e => e.text)).toEqual(['Yeah!', 'We won!']);
+  });
+});
+
 describe('firstChoice', () => {
   test('answers each request kind plainly', () => {
     expect(firstChoice({ kind: 'commands', slots: [{ slot: 0, moves: [{ moveIndex: 0, disabled: true }, { moveIndex: 1 }] }] }))

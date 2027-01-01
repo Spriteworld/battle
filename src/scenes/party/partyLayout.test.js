@@ -1,4 +1,4 @@
-import { partyLayout, cardLayout, summaryLayout, ICON_ART_SCALE } from './partyLayout.js';
+import { partyLayout, cardColumn, cardLayout, summaryLayout, ICON_ART_SCALE } from './partyLayout.js';
 
 const inside = (r, outer) => r.x >= outer.x && r.y >= outer.y && r.x + r.width <= outer.x + outer.width
   && r.y + r.height <= outer.y + outer.height;
@@ -25,10 +25,27 @@ describe('partyLayout', () => {
   });
 });
 
+test('cardColumn: six cards fill the rect from top to bottom', () => {
+  const rect = { x: 3, y: 5, width: 160, height: 257 };
+  const cards = cardColumn(rect);
+  expect(cards).toHaveLength(6);
+  expect(cards[0]).toMatchObject({ x: 3, y: 5, width: 160 });
+  expect(cards[5].y + cards[5].height).toBe(rect.y + rect.height);
+  for (let i = 1; i < 6; i++) expect(cards[i].y).toBeGreaterThan(cards[i - 1].y + cards[i - 1].height);
+});
+
 describe('cardLayout', () => {
   test('a short card has no HP numbers; a tall one has', () => {
     expect(cardLayout(150, 28).hpText).toBeFalsy();
     expect(cardLayout(160, 42).hpText).toBeTruthy();
+  });
+
+  test('a tall card has room for the mark under the status badge; a short one has none', () => {
+    const L = cardLayout(160, 42);
+    expect(L.mark.x).toBe(L.status.x);
+    expect(L.mark.y + 1).toBeGreaterThan(L.status.y + 1 + 8);
+    expect(L.mark.y + 1 + 8).toBeLessThan(42 - 2);
+    expect(cardLayout(150, 28).mark).toBeNull();
   });
 
   test('the icon art is drawn larger than its box but stays on the card, and the text starts right of it', () => {

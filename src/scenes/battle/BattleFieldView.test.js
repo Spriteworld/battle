@@ -13,13 +13,14 @@ const PIDGEY = { battlerIndex: 1, species: 16, side: 1 };
 
 function makeField({ layout = single, textures, speed } = {}) {
   const fake = fakeScene({ textures });
-  const field = new BattleFieldView(fake.scene, layout, { speed });
+  const heard = [];
+  const field = new BattleFieldView(fake.scene, layout, { speed, playSound: key => heard.push(key) });
   /** Run an animation to its end. */
   const play = async (promise) => {
     await fake.clock.run();
     return promise;
   };
-  return { ...fake, field, play };
+  return { ...fake, field, play, heard };
 }
 
 describe('BattleFieldView', () => {
@@ -36,6 +37,13 @@ describe('BattleFieldView', () => {
     expect(field.textureFor({ ...PIKACHU, shiny: true })).toBe('pokemon-back-shiny-25');
     expect(field.textureFor({ ...PIDGEY, shiny: true })).toBe('pokemon-front-16');
     expect(field.textureFor({ ...PIDGEY, species: 99 })).toBe('__MISSING');
+  });
+
+  test("textureFor: a forme's own picture, else the plain one", () => {
+    const { field } = makeField({ textures: k => k !== 'pokemon-back-10002' && k !== 'pokemon-front-10002' });
+    expect(field.textureFor({ ...PIDGEY, species: 386, forme: 'ATTACK' })).toBe('pokemon-front-10001');
+    expect(field.textureFor({ ...PIKACHU, species: 386, forme: 'ATTACK' })).toBe('pokemon-back-10001');
+    expect(field.textureFor({ ...PIKACHU, species: 386, forme: 'DEFENSE' })).toBe('pokemon-back-386');
   });
 
   test('textureFor: the front sprite for a player Pokémon with no back sprite', () => {
@@ -178,14 +186,115 @@ describe('BattleFieldView', () => {
     expect(field._sparkles).toBeNull();
   });
 
-  test('substitute fades the sprite and back', () => {
-    const { field } = makeField();
+  test('substitute: the doll drops in front of a Pokémon that steps back, faint, and up again when it is gone', async () => {
+    const { field, play, heard } = makeField();
+    for (const [b, key, back] of [[PIKACHU, 'substitute-back', -1], [PIDGEY, 'substitute-front', 1]]) {
+      const bi = b.battlerIndex;
+      const s = field.place(b).setVisible(true);
+      const spot = s.getData('spot');
+      await play(field.substitute(bi, true));
+      const doll = field.dollOf(bi);
+      expect(doll).toMatchObject({ x: spot.x, y: spot.y, visible: true });
+      expect(doll.texture.key).toBe(key);
+      expect(doll.depth).toBeGreaterThan(s.depth);
+      expect([Math.sign(s.x - spot.x), s.alpha, doll.alpha]).toEqual([back, 0.3, 1]);
+      await play(field.substitute(bi, true));
+      expect(field.dollOf(bi)).toBe(doll); // only ever one
+      await play(field.hit(bi));
+      await play(field.hit(bi, { substitute: true }));
+      field.blink(bi);
+      field.stopBlink();
+      await play(field.changeForm({ ...b, species: 132 }));
+      expect([s.alpha, doll.alpha]).toEqual([0.3, 1]);
+      await play(field.substitute(bi, false));
+      expect(field.dollOf(bi)).toBeNull();
+      expect(doll.destroyed).toBe(true);
+      expect([s.x, s.alpha]).toEqual([spot.x, 1]);
+    }
+    expect(heard).toEqual(Array(4).fill('substitute_land'));
+    await field.substitute(3, true);
+  });
+
+  test('attackWith: a Pokémon comes out from behind its Substitute to attack, then goes back', async () => {
+    const { field, play } = makeField();
+    const s = field.place(PIKACHU).setVisible(true);
+    const spot = s.getData('spot');
+    expect(await play(field.attackWith(0, async () => 'plain'))).toBe('plain');
+    field.substitute(0, true, { landed: true });
+    const doll = field.dollOf(0);
+    const { x } = s;
+    const during = await play(field.attackWith(0, async () => [s.x, s.alpha, doll.alpha]));
+    expect(during).toEqual([spot.x, 1, 0]);
+    expect([s.x, s.alpha, doll.alpha]).toEqual([x, 0.3, 1]);
+    // The first turn of Fly: neither is there until it comes down.
+    await play(field.attackWith(0, async () => { s.setVisible(false); }));
+    expect(doll.visible).toBe(false);
+    field.setAway(0, false);
+    expect([doll.visible, doll.alpha, s.alpha]).toEqual([true, 1, 0.3]);
+    // Knocked out of the battle by its own attack.
+    await play(field.attackWith(0, () => field.faint(0)));
+    expect([field.dollOf(0), s.alpha]).toEqual([null, 1]);
+  });
+
+  test('substitute landed: the move\'s animation dropped it in, so it is just there', () => {
+    const { field, heard } = makeField();
+    field.place(PIKACHU).setVisible(true);
+    field.substitute(0, true, { landed: true });
+    expect(field.dollOf(0).y).toBe(field.sprites[0].getData('spot').y);
+    expect(field.sprites[0].alpha).toBe(0.3);
+    expect(heard).toEqual([]);
+  });
+
+  test('a doll goes out of sight with its Pokémon, moves with it, and goes when it leaves', async () => {
+    const { field, play } = makeField({ layout: triple });
+    const put = () => {
+      field.place(PIKACHU).setVisible(true);
+      field.substitute(0, true, { landed: true });
+      return field.dollOf(0);
+    };
+    let doll = put();
+    field.setAway(0, true);
+    expect(doll.visible).toBe(false);
+    field.setAway(0, false);
+    expect(doll.visible).toBe(true);
+    await play(field.shift(0, 2));
+    expect(field.dollOf(2)).toBe(doll);
+    expect(doll.x).toBe(field.sprites[2].getData('spot').x);
+    await play(field.recall(2));
+    expect(doll.destroyed).toBe(true);
+    for (const leave of ['faint', 'flee', 'recall']) {
+      doll = put();
+      await play(field[leave](0));
+      expect([doll.destroyed, field.dollOf(0), field.sprites[0].alpha]).toEqual([true, null, 1]);
+    }
+    doll = put();
     field.place(PIKACHU);
-    field.substitute(0, true);
-    expect(field.sprites[0].alpha).toBe(0.45);
-    field.substitute(0, false);
-    expect(field.sprites[0].alpha).toBe(1);
-    field.substitute(3, true);
+    expect(doll.destroyed).toBe(true);
+    doll = put();
+    field.destroy();
+    expect(doll.destroyed).toBe(true);
+  });
+
+  test('a changing form breaks into blocks and comes back as the new one; out of sight it just changes', async () => {
+    const { field, play, clock, scene } = makeField();
+    const CASTFORM = { ...PIDGEY, species: 351 };
+    const s = field.place(CASTFORM);
+    await field.changeForm({ ...CASTFORM, species: 132 });
+    expect(s.texture.key).toBe('pokemon-front-132');
+    s.setVisible(true);
+    await play(field.changeForm({ ...CASTFORM, species: 25 })); // no WebGL: a fade
+    expect([s.texture.key, s.alpha]).toEqual(['pokemon-front-25', 1]);
+
+    scene.sys.game = { ...scene.sys.game, renderer: { gl: {} } };
+    const mosaic = { amount: 0 };
+    s.preFX = { addPixelate: jest.fn(() => mosaic), remove: jest.fn() };
+    const done = field.changeForm(CASTFORM);
+    await clock.run({ until: () => s.texture.key === 'pokemon-front-351' });
+    expect(mosaic.amount).toBeGreaterThan(10);
+    await play(done);
+    expect(mosaic.amount).toBe(0);
+    expect(s.preFX.remove).toHaveBeenCalledWith(mosaic);
+    await field.changeForm({ ...PIKACHU, battlerIndex: 3 });
   });
 
   test('blink cycles one target at a time; stopBlink restores it', async () => {
@@ -204,16 +313,17 @@ describe('BattleFieldView', () => {
     expect(field._blink).toBeNull();
   });
 
-  test('a catch: throw, the Pokémon is drawn in, three shakes, caught dims the ball', async () => {
+  test('a catch: throw, the Pokémon is drawn in, three shakes, the ball clicks shut and is gone in the end', async () => {
     const { field, play } = makeField();
     await play(field.sendOut(PIDGEY, { ball: false }));
     await play(field.throwBall('ultra_ball', 1));
     expect(field.sprites[1].visible).toBe(false);
-    expect(field.ball.texture.key).toBe('ball-ultra');
+    expect(field.ball.texture.key).toBe('ball-throw-ultra');
     expect(field.ball.y).toBe(single.battlers[1].y - 6);
     await play(field.shake());
     await play(field.caught());
-    expect(field.ball.tint).toBe(0x808080);
+    expect(field.ball).toBeNull();
+    expect(field.sprites[1].visible).toBe(false);
   });
 
   test('a break-out brings the Pokémon back and drops the ball', async () => {
@@ -241,7 +351,7 @@ describe('BattleFieldView', () => {
     player.setFrame = (f) => { frames.push(f); return setFrame(f); };
     await play(field.sendOut(PIDGEY, { ball: false }));
     await play(field.throwBall('safari_ball', 1));
-    expect(field.ball.texture.key).toBe('ball-safari');
+    expect(field.ball.texture.key).toBe('ball-throw-safari');
     expect(frames.length).toBeGreaterThan(2);
     expect(frames.at(-1)).toBe(0);
   });
@@ -272,9 +382,60 @@ describe('BattleFieldView', () => {
     expect(field.sprites[1].alpha).toBe(1);
   });
 
+  test('a catch plays its sounds in order, and leaves nothing on the field', async () => {
+    const { field, play, heard, displayList } = makeField();
+    await play(field.sendOut(PIDGEY, { ball: false }));
+    const before = displayList.length;
+    await play(field.throwBall('great_ball', 1));
+    expect(heard).toEqual(['ball_throw', 'ball_open', 'ball_in', 'ball_bounce_1', 'ball_bounce_2', 'ball_bounce_3', 'ball_bounce_4']);
+    heard.length = 0;
+    await play(field.shake());
+    await play(field.caught());
+    expect(heard).toEqual(['ball_shake', 'ball_click']);
+    expect(displayList.slice(before).every(o => o.destroyed)).toBe(true);
+  });
+
+  test('a break-out puts the Pokémon back at its spot and size', async () => {
+    const { field, play, heard, displayList } = makeField();
+    await play(field.sendOut(PIDGEY, { ball: false }));
+    const before = displayList.length;
+    await play(field.throwBall('poke_ball', 1));
+    heard.length = 0;
+    await play(field.breakFree(1));
+    const s = field.sprites[1];
+    const spot = single.battlers[1];
+    expect([s.x, s.y, s.scaleX, s.visible]).toEqual([spot.x, spot.y, spot.scale, true]);
+    expect(heard).toEqual(['ball_open']);
+    expect(displayList.slice(before).every(o => o.destroyed)).toBe(true);
+  });
+
+  test('a ball with no throwing art is thrown as its icon', async () => {
+    const { field, play } = makeField();
+    await play(field.throwBall('dusk_ball', 1));
+    expect(field.ball.texture.key).toBe('ball-dusk');
+    const old = makeField({ textures: k => !k.startsWith('ball-throw-') });
+    await old.play(old.field.throwBall('ultra_ball', 1));
+    expect(old.field.ball.texture.key).toBe('ball-ultra');
+  });
+
+  test('a trainer knocks the ball away; a ghost dodges it and comes back', async () => {
+    const { field, play, heard, displayList } = makeField();
+    await play(field.sendOut(PIDGEY, { ball: false }));
+    const before = displayList.length;
+    const spot = single.battlers[1];
+    for (const [blocked, sound] of [['trainer', 'ball_block'], ['dodged', 'ball_dodge']]) {
+      heard.length = 0;
+      await play(field.throwBall('poke_ball', 1, { blocked }));
+      expect(heard).toEqual(['ball_throw', sound]);
+      const s = field.sprites[1];
+      expect([s.x, s.y, s.scaleX, s.visible]).toEqual([spot.x, spot.y, spot.scale, true]);
+    }
+    expect(displayList.slice(before).every(o => o.destroyed)).toBe(true);
+  });
+
   test('a blocked throw bounces off; a throw at an empty spot aims at battler 1', async () => {
     const { field, play } = makeField();
-    await play(field.throwBall('poke_ball', 1, { blocked: true }));
+    await play(field.throwBall('poke_ball', 1, { blocked: 'trainer' }));
     expect(field.ball).toBeNull();
     await play(field.throwBall('poke_ball', 7));
     expect(field.ball.x).toBe(single.battlers[1].x);
@@ -370,5 +531,11 @@ describe('BattleFieldView: the enemy trainer', () => {
     await play(field.trainerIn());
     expect(field.trainer.visible).toBe(true);
     expect(field.sprites[1].alpha).toBe(1);
+    // Beside it, not behind it.
+    expect(field.trainer.x).toBeGreaterThan(field.sprites[1].x + 20);
+    expect(field.trainer.x + (field.trainer.displayWidth ?? 0) / 2).toBeLessThanOrEqual(single.full.width);
+    const { x } = field.trainer;
+    field.setLayout(single);
+    expect(field.trainer.x).toBe(x);
   });
 });

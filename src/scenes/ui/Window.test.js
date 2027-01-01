@@ -34,6 +34,16 @@ describe('Window', () => {
     expect(slice.height).toBe(48 + style.margin.y * 2);
   });
 
+  test('setRole takes another role\'s look and keeps the children', () => {
+    const { scene } = fakeScene();
+    const win = new Window(scene, 0, 0, 200, 48, { theme: skinTheme, role: 'message' });
+    const child = new Phaser.GameObjects.Graphics(scene);
+    win.add(child);
+    win.setRole('default');
+    expect(win.list[0].texture?.key).not.toBe(skinTheme.windows.message.key);
+    expect(win.list).toContain(child);
+  });
+
   test('a skin whose texture is missing falls back to its frame', () => {
     const { scene } = fakeScene({ textures: () => false });
     const win = new Window(scene, 0, 0, 200, 48, { theme: skinTheme, role: 'message' });

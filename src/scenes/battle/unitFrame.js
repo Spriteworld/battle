@@ -52,6 +52,14 @@ export function drawExpBar(g, e, ratio, theme) {
   if (w > 0) g.fillStyle(c.exp, 1).fillRect(e.x, e.y, w, e.height);
 }
 
+/** A rounded chip behind `text`, whose label is set, in white. Returns its width. */
+function drawBadge(g, text, at, color) {
+  const w = Math.round(inkWidth(text)) + BADGE.padX * 2;
+  g.fillStyle(color, 1).fillRoundedRect(at.x, at.y + 1, w, BADGE.height, 2);
+  text.setColor('#f8f8f8');
+  return w;
+}
+
 /**
  * The status badge (PSN, BRN …, FNT): a rounded chip behind white capitals. Clears it for no status.
  *
@@ -66,10 +74,25 @@ export function drawStatusBadge(g, text, at, status) {
   const badge = statusBadge(status);
   text.setText(badge ? badge.label : '');
   if (!badge) return null;
-  const w = Math.round(inkWidth(text)) + BADGE.padX * 2;
-  g.fillStyle(badge.color, 1).fillRoundedRect(at.x, at.y + 1, w, BADGE.height, 2);
-  text.setColor('#f8f8f8');
-  return { ...badge, width: w };
+  return { ...badge, width: drawBadge(g, text, at, badge.color) };
+}
+
+/** The colour of a party card's `mark` badge (EVOLVE). */
+export const MARK_COLOR = 0x389850;
+
+/**
+ * A party card's `mark`: a word in a badge like the status one. Clears it for none.
+ *
+ * @param {Phaser.GameObjects.Graphics} g the badge's own Graphics (cleared here)
+ * @param {Phaser.GameObjects.Text} text its label
+ * @param {{x: number, y: number}} at the top-left, as for `drawStatusBadge`
+ * @param {string|null} [label]
+ * @returns {number} the badge's width (0 for none)
+ */
+export function drawMarkBadge(g, text, at, label) {
+  g.clear();
+  text.setText(label ?? '');
+  return label ? drawBadge(g, text, at, MARK_COLOR) : 0;
 }
 
 /** The Pokérus marks: a pink `PKRS` pill while infected, a small smiling face once cured (`face` px square). */
@@ -101,10 +124,7 @@ export function drawPokerusMark(g, text, at, state) {
   text.setText(state === 'infected' ? POKERUS_MARK.label : '');
   if (state === 'infected') {
     text.x = at.x + BADGE.padX;
-    const w = Math.round(inkWidth(text)) + BADGE.padX * 2;
-    g.fillStyle(POKERUS_MARK.color, 1).fillRoundedRect(at.x, at.y + 1, w, BADGE.height, 2);
-    text.setColor('#f8f8f8');
-    return w;
+    return drawBadge(g, text, at, POKERUS_MARK.color);
   }
   if (state !== 'cured') return 0;
   const top = at.y + 1 + Math.floor((BADGE.height - POKERUS_MARK.face) / 2);

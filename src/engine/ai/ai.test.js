@@ -196,7 +196,7 @@ describe('pickMove / pickTarget', () => {
 });
 
 describe('chooseCommand', () => {
-  test('random keeps the M2 rolls (aiMove, then aiTarget)', () => {
+  test('random keeps its rolls (aiMove, then aiTarget)', () => {
     const h = battle(mon('rattata', 20, ['tackle']), mon('pikachu', 20, ['tackle', 'growl']), { ai: 'random' });
     h.rng.force('aiMove', 1);
     expect(chooseCommand(h.battle, h.enemy())).toEqual({ type: 'fight', slot: 0, moveIndex: 1 });

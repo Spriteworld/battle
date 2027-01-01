@@ -10,9 +10,10 @@
 
 /**
  * @typedef {object} Step
- * @property {string} kind `text`, `sendOut`, `recall`, `faint`, `moveUse`, `hit`, `hp`, `status`, `stat`,
- *   `refresh`, `ability`, `exp`, `levelUp`, `throw`, `shake`, `breakFree`, `caught`, `blocked`, `boss`, `weather`,
- *   `sound`, `end`, `request`, `damageNumber`, `safariThrow`, `safariReaction`, `unveil`
+ * @property {string} kind `intro`, `text`, `sendOut`, `shift`, `recall`, `faint`, `flee`, `trainerIn`, `trainerOut`,
+ *   `moveUse`, `hit`, `damageNumber`, `hp`, `status`, `stat`, `substitute`, `sprite`, `tera`, `ability`, `refresh`,
+ *   `boss`, `exp`, `levelUp`, `levelStats`, `throw`, `blocked`, `shake`, `breakFree`, `caught`, `safariThrow`,
+ *   `safariReaction`, `unveil`, `weather`, `sound`, `end`
  */
 
 const NO_STEPS = () => [];
@@ -20,7 +21,7 @@ const NO_STEPS = () => [];
 /** Sound effect keys the steps use (files in `se/`). */
 export const SOUNDS = {
   hit: 'hit', hitStrong: 'hit_strong', hitWeak: 'hit_weak', faint: 'faint', levelUp: 'level_up',
-  statUp: 'stat_up', statDown: 'stat_down', select: 'menu_open', danger: 'danger',
+  statUp: 'stat_up', statDown: 'stat_down', select: 'menu_open', danger: 'danger', useItem: 'use_item', flee: 'flee',
 };
 
 /** @type {Record<string, (event: object, view: import('./viewState.js').BattleView) => Step[]>} */
@@ -43,14 +44,14 @@ export const EVENT_STEPS = {
     battlerIndex: e.battlerIndex,
     side: e.side,
     // Wild Pokémon appear without a ball; trainers' (and the player's) come out of one.
-    ball: !(e.side === 1 && view.battleType === 'wild'),
+    ball: !(e.side === 1 && (e.wild || view.battleType === 'wild')),
   }],
   'switch:shift': e => [{ kind: 'shift', battlerIndex: e.battlerIndex, from: e.from }],
   'switch:out': e => [{ kind: 'recall', battlerIndex: e.battlerIndex, forced: !!e.forced }],
   faint: e => [{ kind: 'faint', battlerIndex: e.battlerIndex }, { kind: 'sound', key: SOUNDS.faint, wait: false }],
   'run:success': (e, view) => (view.battlers[e.battlerIndex]?.side === 1
     ? [{ kind: 'flee', battlerIndex: e.battlerIndex }]
-    : [{ kind: 'sound', key: 'flee', optional: true }]),
+    : [{ kind: 'sound', key: SOUNDS.flee }]),
   'run:fail': NO_STEPS,
 
   // ── Moves ──
@@ -76,7 +77,7 @@ export const EVENT_STEPS = {
   heal: (e, view) => (onFieldBattler(e, view) ? [...damageNumber(e, 'heal'), hpStep(e, view)] : []),
   'substitute:damage': e => [
     { kind: 'hit', battlerIndex: e.battlerIndex, substitute: true, sound: SOUNDS.hit },
-    ...damageNumber({ ...e, cause: 'move' }),
+    ...damageNumber({ ...e, cause: 'move' }).map(st => ({ ...st, substitute: true })),
   ],
   'boss:segment-break': e => [{ kind: 'boss', battlerIndex: e.battlerIndex, segments: e.segments,
     shieldsLeft: e.shieldsLeft }],
@@ -93,16 +94,19 @@ export const EVENT_STEPS = {
     sound: e.delta > 0 ? SOUNDS.statUp : SOUNDS.statDown }] : []),
   'stat:set': e => [{ kind: 'stat', battlerIndex: e.battlerIndex, up: true, sound: SOUNDS.statUp }],
   'stat:reset': NO_STEPS,
+  'stats:set': NO_STEPS,
   'types:change': e => [{ kind: 'refresh', battlerIndex: e.battlerIndex }],
   'tera:activate': e => [{ kind: 'tera', battlerIndex: e.battlerIndex, teraType: e.teraType }],
-  'form:change': e => [{ kind: 'sprite', battlerIndex: e.battlerIndex }],
+  'form:change': e => [{ kind: 'sprite', battlerIndex: e.battlerIndex, sound: 'form_change' }],
+  // The move's own animation has made its sound.
   transform: e => [{ kind: 'sprite', battlerIndex: e.battlerIndex }],
   'ability:change': NO_STEPS,
   'ability:show': (e, view) => [{ kind: 'ability', battlerIndex: e.battlerIndex, side: e.side ?? view.battlers[e.battlerIndex]?.side ?? 0,
     name: view.battlers[e.battlerIndex]?.name ?? '', ability: e.ability, passive: !!e.passive }],
 
   // ── Items and money ──
-  'item:use': NO_STEPS,
+  // pokefirered's SE_USE_ITEM, for the player's items and a trainer's. One that ends the battle (a Poké Doll) has none.
+  'item:use': e => (e.escape ? [] : [{ kind: 'sound', key: SOUNDS.useItem, wait: false }]),
   'item:change': NO_STEPS,
   'item:consume': NO_STEPS,
   'item:double-prize': NO_STEPS,
@@ -114,12 +118,12 @@ export const EVENT_STEPS = {
   // A blocked throw (`blocked` set: a trainer's Pokémon, or one that dodges) is one ball that bounces off, with the
   // Pokémon left where it is; the `catch:blocked` after it only brings the text.
   'catch:throw': e => (e.blocked
-    ? [{ kind: 'blocked', ball: e.ball, target: e.target }]
+    ? [{ kind: 'blocked', ball: e.ball, target: e.target, blocked: e.blocked }]
     : [{ kind: 'throw', ball: e.ball, target: e.target, critical: !!e.critical }]),
   'catch:blocked': () => [],
   'catch:shake': e => [{ kind: 'shake', target: e.target, shake: e.shake }],
   'catch:fail': e => [{ kind: 'breakFree', target: e.target }],
-  'catch:success': e => [{ kind: 'caught', target: e.target }],
+  'catch:success': e => [{ kind: 'caught', target: e.target, ...(e.remaining ? { remaining: e.remaining } : {}) }],
 
   // ── Safari Zone ──
   'safari:balls': NO_STEPS, // the box follows the view
@@ -134,13 +138,16 @@ export const EVENT_STEPS = {
     kind: 'exp', battlerIndex: e.battlerIndex, from: view.battlers[e.battlerIndex].exp ?? e.exp, to: e.exp,
     expLevel: e.expLevel, expNext: e.expNext,
   }] : []),
-  'level:up': (e, view) => (onFieldBattler(e, view) ? [
+  'level:up': (e, view) => [...(onFieldBattler(e, view) ? [
     { kind: 'levelUp', battlerIndex: e.battlerIndex, sound: SOUNDS.levelUp },
     { kind: 'hp', battlerIndex: e.battlerIndex, from: view.battlers[e.battlerIndex].hp, to: e.hp, maxHp: e.maxHp,
       instant: true },
     { kind: 'exp', battlerIndex: e.battlerIndex, from: e.expLevel, to: e.exp, expLevel: e.expLevel,
       expNext: e.expNext },
-  ] : []),
+  ] : [{ kind: 'sound', key: SOUNDS.levelUp }]),
+  // The stats go up for every party member, with a banner naming one that isn't on the field.
+  ...(e.stats && e.oldStats ? [{ kind: 'levelStats', partyIndex: e.partyIndex, onField: onFieldBattler(e, view),
+    level: e.level, oldStats: e.oldStats, stats: e.stats }] : [])],
   'move:learned': NO_STEPS,
   'move:not-learned': NO_STEPS,
   'evolution:pending': NO_STEPS,
@@ -151,6 +158,8 @@ export const EVENT_STEPS = {
   'weather:end': () => [{ kind: 'weather', weather: null }],
   'side:add': NO_STEPS,
   'side:end': NO_STEPS,
+  'field:add': NO_STEPS,
+  'field:end': NO_STEPS,
   'slot:add': NO_STEPS,
   'slot:remove': NO_STEPS,
 };

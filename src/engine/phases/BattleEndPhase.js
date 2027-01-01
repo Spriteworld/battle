@@ -104,7 +104,7 @@ export default class BattleEndPhase extends Phase {
       const ability = saved && 'ability' in saved ? saved.ability : b.ability;
       const passive = saved && 'passive' in saved ? saved.passive : b.passive;
       if ((ability !== 'PICKUP' && passive !== 'PICKUP') || b.partyItem) continue;
-      const item = Mechanics.rollPickup({ level: b.level }, rng, battle.rules);
+      const item = Mechanics.rollPickup({ level: b.ownLevel }, rng, battle.rules);
       if (!item) continue;
       b.partyItem = item;
       battle.emit('item:pickup', { side: 0, partyIndex: b.partyIndex, item });

@@ -1,7 +1,7 @@
 import BattleHarness, { mon } from '../BattleHarness.js';
 
 /**
- * Goldens: fixed-seed Gen 1 and Gen 2 trainer singles through the M4 quirks: residual damage
+ * Goldens: fixed-seed Gen 1 and Gen 2 trainer singles through their quirks: residual damage
  * after each action, Leech Seed, the Gen 1 partial-trap lock and Substitute, Gen 2 Toxic,
  * Substitute and Ghost Curse (which can make the user faint). Scripted opening turns, then the
  * first usable move until the battle ends.

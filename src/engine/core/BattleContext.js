@@ -1,31 +1,36 @@
-import { STATUS, VOLATILE, SIDE_CONDITION, BATTLE_TERRAIN, Mechanics, normalizeItemId } from '@spriteworld/data';
+import { STATUS, VOLATILE, SIDE_CONDITION, FIELD_CONDITION, TERRAINS, BATTLE_TERRAIN, Mechanics, normalizeItemId } from '@spriteworld/data';
 import { viewOf } from '../field/BattlerView.js';
 import { sideOfIndex } from '../field/BattleField.js';
 import { statName, isStatKey, WEATHER_TEXT, moveName, abilityName, itemName } from '../text/messages.js';
 import { runAbility, weatherSuppressed, switchInAbility, switchOutAbility } from '../abilities/abilities.js';
 import { switchInItem } from '../items/heldItems.js';
 import FaintPhase from '../phases/FaintPhase.js';
+import ReviveChoicePhase from '../phases/ReviveChoicePhase.js';
 import BatonPassPhase from '../phases/BatonPassPhase.js';
 import BossBoostPhase from '../phases/BossBoostPhase.js';
 import { clampBossDamage, breakBossSegments } from '../field/bossSegments.js';
 import { getMoveDef } from '@spriteworld/data';
 import { moveRestriction } from '../moves/restrictions.js';
 import { rollCritFor, rollDamageFor } from '../moves/damage.js';
+import { faintRecord } from '../field/faintRecord.js';
 import MoveSlot from '../field/MoveSlot.js';
+import { FIELD_TEXT } from '../field/fieldConditionText.js';
+import { eatBerry } from '../items/eatBerry.js';
+import { queuedMove, reorderMove, moveUpRound, commandTarget, instruct, swapWithAlly } from './turnControl.js';
 
 /**
  * Damage causes Magic Guard prevents (Gen 4 ability): everything but a move's direct hit, confusion and
  * the HP a battler pays itself (Belly Drum, Substitute, Pain Split, a Ghost's Curse: `opts.cost`).
  */
 const MAGIC_GUARD_CAUSES = new Set([
-  'recoil', 'crash', 'poison', 'burn', 'bind', 'curse', 'nightmare', 'leechSeed', 'liquidOoze', 'spikes',
-  'weather', 'item', 'ability',
+  'recoil', 'crash', 'poison', 'burn', 'frostbite', 'bind', 'curse', 'nightmare', 'leechSeed', 'liquidOoze', 'spikes',
+  'weather', 'ability', 'stealthRock', 'seaOfFire', 'flameBurst', 'spikyShield', 'powder',
 ]);
 
-/** Whether a ctx view's battler has a Mold Breaker (Mold Breaker, Turboblaze, Teravolt). */
 /** The battler's ability keys as a list (data abilitySet input). */
-const abilityKeysArray = b => [b.ability, b.passive].filter(Boolean);
+const abilityKeysArray = b => (b.abilitySuppressed ? [] : [b.ability, b.passive].filter(Boolean));
 
+/** Whether a ctx view's battler has a Mold Breaker (Mold Breaker, Turboblaze, Teravolt). */
 const moldBreaking = v => !!v?.battler && Mechanics.hasMoldBreaker(v.battler.abilityKeys);
 
 /** Status → [set message, already message, residual/type-immunity kind]. */
@@ -66,6 +71,29 @@ const TAG_ADDED = {
   [VOLATILE.REFLECT_GEN1]: 'reflectUp',
   [VOLATILE.LIGHT_SCREEN_GEN1]: 'lightScreenUp',
   [VOLATILE.MIST_GEN1]: 'mistUp',
+  [VOLATILE.AQUA_RING]: 'aquaRingUp',
+  [VOLATILE.MAGNET_RISE]: 'magnetRiseUp',
+  [VOLATILE.EMBARGO]: 'embargoed',
+  [VOLATILE.HEAL_BLOCK]: 'healBlocked',
+  [VOLATILE.GASTRO_ACID]: 'abilitySuppressed',
+  [VOLATILE.MIRACLE_EYE]: 'wasIdentified',
+  [VOLATILE.TELEKINESIS]: 'hurledIntoAir',
+  [VOLATILE.TAR_SHOT]: 'weakerToFire',
+  [VOLATILE.OCTOLOCK]: 'octolocked',
+  [VOLATILE.POWDER]: 'coveredInPowder',
+  [VOLATILE.ELECTRIFIED]: 'electrified',
+  [VOLATILE.SALT_CURED]: 'saltCured',
+  [VOLATILE.SYRUP_BOMB]: 'coveredInSyrup',
+  [VOLATILE.DRAGON_CHEER]: 'gettingPumped',
+};
+
+/** Tag → message when it ends (a tag removed with `silent` prints nothing). */
+const TAG_ENDED = {
+  [VOLATILE.CONFUSED]: 'snappedOut',
+  [VOLATILE.MAGNET_RISE]: 'magnetRiseEnded',
+  [VOLATILE.EMBARGO]: 'embargoEnded',
+  [VOLATILE.HEAL_BLOCK]: 'healBlockEnded',
+  [VOLATILE.TELEKINESIS]: 'telekinesisEnded',
 };
 
 /** Multi-turn move tags cleared when the move runs out of PP (pokeemerald CancelMultiTurnMoves). */
@@ -84,15 +112,35 @@ const SIDE_START = {
   [SIDE_CONDITION.MIST]: ['mistUp', 'mistUp'],
   [SIDE_CONDITION.SAFEGUARD]: ['safeguardUp', 'safeguardUp'],
   [SIDE_CONDITION.SPIKES]: ['spikesUp', 'spikesUp'],
+  ...Object.fromEntries(Object.entries({
+    TAILWIND: 'tailwindUp', LUCKY_CHANT: 'luckyChantUp', AURORA_VEIL: 'auroraVeilUp', STEALTH_ROCK: 'stealthRockUp',
+    TOXIC_SPIKES: 'toxicSpikesUp', STICKY_WEB: 'stickyWebUp', WIDE_GUARD: 'wideGuardUp', QUICK_GUARD: 'quickGuardUp',
+    CRAFTY_SHIELD: 'craftyShieldUp', MAT_BLOCK: 'matBlockUp', RAINBOW: 'rainbowUp', SEA_OF_FIRE: 'seaOfFireUp', SWAMP: 'swampUp',
+  }).map(([k, text]) => [SIDE_CONDITION[k], [text, text]])),
+};
+
+/** Side condition → message when it ends (`{team}`); REFLECT and the like share "wore off" (SIDE_NAME). */
+const SIDE_ENDED = {
+  [SIDE_CONDITION.SAFEGUARD]: 'safeguardEnded',
+  [SIDE_CONDITION.TAILWIND]: 'tailwindEnded',
+  [SIDE_CONDITION.LUCKY_CHANT]: 'luckyChantEnded',
+  [SIDE_CONDITION.STEALTH_ROCK]: 'stealthRockGone',
+  [SIDE_CONDITION.TOXIC_SPIKES]: 'toxicSpikesGone',
+  [SIDE_CONDITION.STICKY_WEB]: 'stickyWebGone',
+  [SIDE_CONDITION.RAINBOW]: 'rainbowEnded',
+  [SIDE_CONDITION.SEA_OF_FIRE]: 'seaOfFireEnded',
+  [SIDE_CONDITION.SWAMP]: 'swampEnded',
 };
 
 /** Display names in "wore off" text. */
 const SIDE_NAME = {
   [SIDE_CONDITION.REFLECT]: 'REFLECT', [SIDE_CONDITION.LIGHT_SCREEN]: 'LIGHT SCREEN', [SIDE_CONDITION.MIST]: 'MIST',
+  [SIDE_CONDITION.AURORA_VEIL]: 'AURORA VEIL',
 };
 
 /** Bind text by move id (Wrap, Bind, Fire Spin, Clamp, Whirlpool, Sand Tomb). */
-const BIND_TEXT = { 35: 'wrapped', 20: 'squeezed', 83: 'vortex', 128: 'clamped', 250: 'vortex', 328: 'sandTombed' };
+const BIND_TEXT = { 35: 'wrapped', 20: 'squeezed', 83: 'vortex', 128: 'clamped', 250: 'vortex', 328: 'sandTombed',
+  463: 'magmaStormed', 611: 'infested', 779: 'snapTrapped', 819: 'thunderCaged' };
 
 /**
  * The battle's implementation of data/'s ctx port. Attrs see battlers as BattlerViews and
@@ -108,6 +156,8 @@ export default class BattleContext {
     /** The generation with its battle features: data's attrs use `ctx.rules ?? ctx.generation` for lookups. */
     this.rules = battle.rules;
     const rng = battle.rng;
+    /** What carries over between moves and turns (Retaliate, Fusion Flare, Echoed Voice, Round, Copycat, pledges). */
+    this.memory = {};
     this.rng = {
       int: (n, label = 'misc') => rng.int(n, label),
       chance: (num, den = 100, label = 'misc') => rng.chance(num, den, label),
@@ -138,6 +188,30 @@ export default class BattleContext {
   get lastMoveDamage() {
     return this.battle.lastMoveDamage;
   }
+
+  get turnNumber() {
+    return this.battle.turn;
+  }
+
+  /** The terrain up (a TERRAINS key), or null. */
+  get fieldTerrain() {
+    return TERRAINS.find(t => this.battle.field.conditions[t]) ?? null;
+  }
+
+  /** Active battlers with HP, in field order. */
+  activeBattlers() { return this.battle.field.activeBattlers().map(viewOf); }
+
+  isGrounded(v) { return Mechanics.isGrounded(v, { gravity: !!this.fieldCondition(FIELD_CONDITION.GRAVITY) }); }
+
+  /** Misty Terrain keeps statuses, and Electric Terrain sleep, off whatever stands on the ground. */
+  terrainGuards(v, status) {
+    const terrain = this.fieldTerrain;
+    const guards = terrain === FIELD_CONDITION.MISTY_TERRAIN || (terrain === FIELD_CONDITION.ELECTRIC_TERRAIN && status === STATUS.SLEEP);
+    return guards && this.isGrounded(v) && !v.hasTag(VOLATILE.SEMI_INVULNERABLE);
+  }
+
+  /** Speed as turn order reads it (Electro Ball, Gyro Ball). */
+  speedOf(v) { return v.battler.effectiveSpeed({ weather: this.weather }); }
 
   // ─── Views ────────────────────────────────────────────────────────────────
 
@@ -177,7 +251,10 @@ export default class BattleContext {
       cause, source: opts.source?.index ?? null,
     });
     if (b.boss) this.bossSegmentsLost(b);
-    if (b.isFainted()) this.queueFaint(b);
+    if (b.isFainted()) {
+      b.battleData.faint = faintRecord(this.battle, b, cause, opts.source?.battler);
+      this.queueFaint(b);
+    }
     return lost;
   }
 
@@ -192,6 +269,7 @@ export default class BattleContext {
 
   heal(v, amount, opts = {}) {
     const b = v.battler;
+    if (b.hasTag(VOLATILE.HEAL_BLOCK)) return 0;
     const gained = b.restoreHp(amount);
     this.battle.emit('heal', {
       battlerIndex: b.battlerIndex, amount: gained, hp: b.hp, maxHp: b.maxHp,
@@ -223,15 +301,19 @@ export default class BattleContext {
     if (this.abilityBlocks('preStatus', b, { status, ...this.effectParams(opts) })) return false;
     if (b.status) {
       const same = b.status === status || (info[2] === 'POISON' || info[2] === 'TOXIC') && (b.status === STATUS.POISON || b.status === STATUS.TOXIC);
+      if (same && status === STATUS.FROZEN && this.battle.features.legendsStatus) return fail('alreadyFrostbitten', { pokemon: v });
       return same && STATUS_INFO[b.status][1] ? fail(STATUS_INFO[b.status][1], { pokemon: v }) : fail('butItFailed');
     }
     if (status === STATUS.SLEEP && this.uproar) return fail('cantSleepUproar', { pokemon: v });
+    if (this.terrainGuards(v, status)) return fail('protectedByTerrain', { pokemon: v, terrain: this.fieldTerrain.replace('_', ' ') });
     if (!opts.byAbility && this.safeguarded(b, opts.source)) {
       return opts.announceFailure ? fail('protectedBySafeguard', { pokemon: v }) : false;
     }
     if (!opts.ignoreImmunity && Mechanics.isStatusImmuneByType(info[2], b.types, this.rules, { moveType: opts.fromSecondary ? opts.moveType : undefined })) {
       return fail('doesntAffect', { target: v });
     }
+    // Static and the like: the popup only once the status is sure to land.
+    if (opts.showAbility) this.showAbility(opts.source, opts.sourceAbility);
     b.status = status;
     b.statusTurns = status === STATUS.SLEEP ? (opts.turns ?? 2) : 0;
     if (status === STATUS.TOXIC) b.summon.toxicCounter = 0;
@@ -299,6 +381,8 @@ export default class BattleContext {
         continue;
       }
       b.stages[stat] = stage;
+      if (changed > 0) b.turn.statsRaised = true;
+      else b.turn.statsLowered = true;
       this.restackBadgeBoosts(b, stat, changed, opts);
       this.battle.emit('stat:change', { battlerIndex: b.battlerIndex, stat, delta: changed, stage });
       const big = Math.abs(changed) >= 2;
@@ -347,12 +431,17 @@ export default class BattleContext {
       if (opts.announceFailure) this.message('protectedBySafeguard', { pokemon: v });
       return false;
     }
+    if (tag === VOLATILE.CONFUSED && this.fieldTerrain === FIELD_CONDITION.MISTY_TERRAIN && this.isGrounded(v)) {
+      if (opts.announceFailure) this.message('protectedByTerrain', { pokemon: v, terrain: 'MISTY TERRAIN' });
+      return false;
+    }
     // Follow Me is one per side (pokeemerald gSideTimers.followmeTarget): the newest replaces an ally's.
     if (tag === VOLATILE.FOLLOW_ME) {
       for (const ally of this.battle.field.alliesOf(b)) this.removeTag(viewOf(ally), tag, { silent: true });
     }
     b.summon.tags[tag] = { ...state };
-    this.battle.emit('volatile:add', { battlerIndex: b.battlerIndex, tag, source: opts.source?.index ?? null });
+    this.battle.emit('volatile:add', { battlerIndex: b.battlerIndex, tag, source: opts.source?.index ?? null,
+      ...(tag === VOLATILE.CHARGING && state.moveId != null ? { moveId: state.moveId } : {}) });
     if (opts.silent) return true;
     if (tag === VOLATILE.BOUND) {
       const key = BIND_TEXT[state.moveId ?? opts.moveId] ?? 'wrapped';
@@ -370,7 +459,7 @@ export default class BattleContext {
     delete b.summon.tags[tag];
     this.battle.emit('volatile:remove', { battlerIndex: b.battlerIndex, tag });
     if (!opts.silent) {
-      if (tag === VOLATILE.CONFUSED) this.message('snappedOut', { pokemon: v });
+      if (TAG_ENDED[tag]) this.message(TAG_ENDED[tag], { pokemon: v });
       else if (tag === VOLATILE.BOUND) this.message('freedFromTrap', { pokemon: v, move: trapMoveName(state, this.generation) });
     }
     return true;
@@ -442,20 +531,19 @@ export default class BattleContext {
     delete s.conditions[condition];
     this.battle.emit('side:end', { side: s.index, condition });
     if (!opts.silent) {
-      if (condition === SIDE_CONDITION.SAFEGUARD) this.message('safeguardEnded', { team: teamName(s) });
+      if (SIDE_ENDED[condition]) this.message(SIDE_ENDED[condition], { team: teamName(s) });
       else if (SIDE_NAME[condition]) this.message('sideWoreOff', { team: teamName(s), condition: SIDE_NAME[condition] });
     }
     return true;
   }
 
-  /** Safeguard on b's side blocks a foe's status / confusion / Yawn. */
-  // ─── Slot effects (Future Sight, Wish) ──────────────────────────────────────
+  // ─── Slot effects (Future Sight, Wish, Healing Wish) ──────────────────────────────────────
 
   /**
    * Start an effect on a field position (pokeemerald gWishFutureKnock); false when one is
    * already pending there. Stores `sourceIndex` and `sourceName` (Wish names its user).
    * @param {number} index - battlerIndex
-   * @param {string} effect - SIDE_CONDITION.FUTURE_SIGHT | SIDE_CONDITION.WISH
+   * @param {string} effect - SIDE_CONDITION.FUTURE_SIGHT | WISH | HEALING_WISH
    * @param {object} [state] - `{turns}` and effect data
    * @param {{source?:object}} [opts]
    */
@@ -493,8 +581,83 @@ export default class BattleContext {
     return !!b.side.conditions[SIDE_CONDITION.MIST] || b.hasTag(VOLATILE.MIST_GEN1);
   }
 
-  addFieldCondition() { return false; }
-  queueMove() {}
+  /** A side condition's state (`{turns, layers}`), or null. */
+  sideCondition(side, condition) {
+    return this.sideOf(side).conditions[condition] ?? null;
+  }
+
+  /** Court Change: trade these conditions between the two sides, turns and layers with them. */
+  swapSideConditions(list) {
+    const [a, b] = this.battle.field.sides;
+    for (const condition of list) {
+      const [mine, theirs] = [a.conditions[condition], b.conditions[condition]];
+      for (const [side, state] of [[a, theirs], [b, mine]]) {
+        if (side.conditions[condition]) this.battle.emit('side:end', { side: side.index, condition });
+        delete side.conditions[condition];
+        if (!state) continue;
+        side.conditions[condition] = state;
+        this.battle.emit('side:add', { side: side.index, condition, turns: state.turns ?? null, layers: state.layers ?? null, source: null });
+      }
+    }
+  }
+
+  // ─── Field conditions (rooms, Gravity, terrains) ──────────────────────────
+
+  /** A field condition's state, or null. */
+  fieldCondition(condition) {
+    return this.battle.field.conditions[condition] ?? null;
+  }
+
+  /**
+   * Start a field condition; false when it is already up. A terrain replaces the one before it.
+   * Emits `field:add`.
+   * @param {string} condition - FIELD_CONDITION key
+   * @param {{turns?: number}} [state]
+   * @param {{source?: object, silent?: boolean}} [opts]
+   */
+  addFieldCondition(condition, state = {}, opts = {}) {
+    const { conditions } = this.battle.field;
+    if (conditions[condition]) return false;
+    if (TERRAINS.includes(condition)) for (const t of TERRAINS) this.removeFieldCondition(t, { silent: true });
+    conditions[condition] = { ...state };
+    this.battle.emit('field:add', { condition, turns: state.turns ?? null, source: opts.source?.index ?? null });
+    const text = FIELD_TEXT[condition]?.[0];
+    if (text && !opts.silent) this.message(text, { pokemon: opts.source });
+    return true;
+  }
+
+  /** End a field condition; false when it was not up. Emits `field:end`. */
+  removeFieldCondition(condition, opts = {}) {
+    const { conditions } = this.battle.field;
+    if (!conditions[condition]) return false;
+    delete conditions[condition];
+    this.battle.emit('field:end', { condition });
+    const text = FIELD_TEXT[condition]?.[1];
+    if (text && !opts.silent) this.message(text);
+    return true;
+  }
+
+  // ─── Turn order (After You, Quash, Round, Instruct, Ally Switch) ──────────
+
+  /** The move a battler has still to use this turn (a MoveDef), or null. */
+  queuedMove(v) { return queuedMove(this.battle, v.battler); }
+
+  /** The battler's queued move comes next; false when it has none left. */
+  moveNext(v) { return reorderMove(this.battle, v.battler); }
+
+  /** The battler's queued move comes after every other. */
+  moveLast(v) { return reorderMove(this.battle, v.battler, true); }
+
+  /** Round: an ally about to use the same move goes next. */
+  moveUp(v, moveId) { return moveUpRound(this.battle, v.battler, moveId); }
+
+  /** The foe the running move is aimed at, before its targets are worked out (Me First, Sucker Punch). */
+  commandTarget(v) { return commandTarget(this.battle, v.battler); }
+
+  /** Instruct: the battler repeats its last move at once. */
+  instruct(v) { return instruct(this.battle, v.battler); }
+
+  swapWithAlly(v) { return swapWithAlly(this.battle, v.battler); }
 
   // ─── Switching and fleeing (Roar, Teleport, Baton Pass) ───────────────────
 
@@ -551,6 +714,40 @@ export default class BattleContext {
   /** Baton Pass: the switch happens right after the move (BatonPassPhase). */
   batonPass(v) {
     this.battle.queue.addFirst(new BatonPassPhase(v.battler));
+  }
+
+  /**
+   * U-turn, Volt Switch, Parting Shot, Teleport …: the user goes back once the move is over, and its
+   * trainer picks who comes in. False without a replacement.
+   */
+  pivot(v) {
+    if (v.fainted || !this.hasReplacement(v)) return false;
+    this.battle.queue.addFirst(new BatonPassPhase(v.battler, { batonPass: false }));
+    return true;
+  }
+
+  /** Shed Tail: the user goes back and its replacement comes in behind the substitute it left. */
+  shedTail(v) {
+    if (v.fainted || !this.hasReplacement(v)) return false;
+    this.battle.queue.addFirst(new BatonPassPhase(v.battler, { batonPass: false, shedTail: true }));
+    return true;
+  }
+
+  /** Revival Blessing: the user's trainer picks a fainted party member to bring back. False without one. */
+  revivalBlessing(v) {
+    if (!ReviveChoicePhase.candidates(v.battler).length) return false;
+    this.battle.queue.addFirst(new ReviveChoicePhase(v.battler));
+    return true;
+  }
+
+  /** How many Pokémon have fainted on a battler's side this battle (Last Respects). */
+  faintCount(v) { return this.memory[`faints:${v.side}`] ?? 0; }
+
+  /** Sky Drop: the battler held in the air comes down. */
+  releaseSkyDrop(v) {
+    if (!v?.hasTag(VOLATILE.SKY_DROPPED)) return;
+    this.removeTag(v, VOLATILE.SKY_DROPPED, { silent: true });
+    this.removeTag(v, VOLATILE.SEMI_INVULNERABLE, { silent: true });
   }
 
   /** The battler's whole party in order, itself included (Beat Up). */
@@ -647,6 +844,7 @@ export default class BattleContext {
     const t = tv.battler;
     for (const key of ['species', 'stats', 'ivs', 'ability', 'passive', 'moves']) b.saveForSummon(key);
     b.species = t.species;
+    b.summon.form = t.summon.form;
     b.stats = { ...t.stats, hp: b.stats.hp };
     b.ivs = { ...t.ivs };
     b.ability = t.ability; // null for both without the abilities battle feature
@@ -662,7 +860,7 @@ export default class BattleContext {
     this.removeTag(v, VOLATILE.DISABLED, { silent: true });
     b.summon.tags[VOLATILE.TRANSFORMED] = { targetIndex: t.battlerIndex };
     this.battle.emit('transform', {
-      battlerIndex: b.battlerIndex, target: t.battlerIndex, species: b.species.id, types: [...b.types],
+      battlerIndex: b.battlerIndex, target: t.battlerIndex, species: b.species.id, ...(b.forme ? { forme: b.forme } : {}), types: [...b.types],
       stages: { ...b.stages }, moves: b.moves.map(m => ({ id: m.id, pp: m.pp, maxPp: m.maxPp })),
     });
   }
@@ -673,6 +871,14 @@ export default class BattleContext {
     b.saveForSummon('ability');
     b.ability = ability;
     this.battle.emit('ability:change', { battlerIndex: b.battlerIndex, ability });
+  }
+
+  /** Replace stats until it leaves the field (Power Trick, Guard Split, Speed Swap). */
+  setStats(v, stats) {
+    const b = v.battler;
+    b.saveForSummon('stats');
+    b.stats = { ...b.stats, ...stats };
+    this.battle.emit('stats:set', { battlerIndex: b.battlerIndex, stats: { ...stats } });
   }
 
   // ─── Abilities ────────────────────────────────────────────────────────────
@@ -742,17 +948,22 @@ export default class BattleContext {
    * A held item used up (berries, Berry Juice, White Herb …): gone from the battler and, after
    * the battle, from the party Pokémon; remembered for Recycle (pokeemerald usedHeldItems).
    * Emits `item:consume`.
+   * `eaten: false`: thrown or burnt up, so a Berry doesn't count for Belch.
    */
-  consumeItem(v) {
+  consumeItem(v, { eaten = true } = {}) {
     const b = v.battler;
     const item = b.item;
     if (!item) return;
     b.item = null;
     b.partyItem = null;
     b.battleData.usedItem = item;
+    if (eaten && /_berry$/i.test(item)) b.battleData.ateBerry = true;
     this.battle.emit('item:consume', { battlerIndex: b.battlerIndex, item });
     this.unburden(b, item);
   }
+
+  /** The battler eats this Berry now (Pluck, Bug Bite, Stuff Cheeks, Teatime, Fling). */
+  eatBerry(v, item) { eatBerry(this, v, item); }
 
   /** Unburden (Gen 4): a holder that loses its item has its Speed doubled until it holds one again. */
   unburden(b, had) {

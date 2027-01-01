@@ -189,6 +189,52 @@ describe('PartyScreen (field, driven by handle)', () => {
     expect(screen.index).toBe(2);
   });
 
+  test('the two cards slide off the list, change and slide back, and keys wait for them', async () => {
+    const { screen, clock } = makeField();
+    const mons = party(3);
+    const names = () => screen._cards.map(c => c._mon?.name);
+    const onSwap = jest.fn(() => screen.setParty([mons[2], mons[1], mons[0]], 2));
+    screen.open(mons, { menu: FIELD_PARTY_MENU, swap: 'switch', onSwap });
+    const [first, , last] = screen._cards;
+    const home = first.x;
+    for (const key of ['confirm', 'confirm', 'down', 'down', 'confirm']) screen.handle(key);
+    expect(onSwap).toHaveBeenCalledTimes(1); // the party has changed; the cards still show it as it was
+    expect(names().slice(0, 3)).toEqual(['MON0', 'MON1', 'MON2']);
+    expect(screen.handle('up')).toBe(true);
+    expect(screen.index).toBe(2);
+    await clock.run({ until: () => first.x !== home });
+    expect(first.x + screen._layout.cardSize.width).toBeLessThanOrEqual(0);
+    expect(last.x).toBe(first.x);
+    expect(names().slice(0, 3)).toEqual(['MON2', 'MON1', 'MON0']);
+    await clock.run();
+    expect([first.x, last.x, first.mask, last.mask]).toEqual([home, home, null, null]);
+    screen.handle('up');
+    expect(screen.index).toBe(1);
+  });
+
+  test('closed or laid out again in the middle of a slide, the cards are where they belong', () => {
+    const mons = party(2);
+    for (const stop of [s => s.hide(), s => s.setTheme(theme), s => s.destroy()]) {
+      const { screen, scene } = makeField();
+      screen.open(mons, { menu: FIELD_PARTY_MENU, swap: 'switch', onSwap: () => screen.setParty([mons[1], mons[0]], 1) });
+      for (const key of ['confirm', 'confirm', 'down', 'confirm']) screen.handle(key);
+      const left = scene.tweens.active.size;
+      stop(screen);
+      expect(scene.tweens.active.size).toBe(left - 1);
+      if (screen._cards[0].scene) expect(screen._cards.map(c => c._mon?.name).slice(0, 2)).toEqual(['MON1', 'MON0']);
+    }
+  });
+
+  test('with slideMs 0 the cards just change', () => {
+    const mons = party(2);
+    const { screen } = makeField();
+    screen.open(mons, { menu: FIELD_PARTY_MENU, swap: 'switch', slideMs: 0, onSwap: () => screen.setParty([mons[1], mons[0]], 1) });
+    for (const key of ['confirm', 'confirm', 'down', 'confirm']) screen.handle(key);
+    expect(screen._cards[0]._mon.name).toBe('MON1');
+    screen.handle('up');
+    expect(screen.index).toBe(0);
+  });
+
   test('cancel ends a swap, then closes; the sub-menu moves with up / down', () => {
     const onClose = jest.fn();
     const onPick = jest.fn();
@@ -293,5 +339,117 @@ describe('PartyScreen shiny', () => {
     walk(screen.summary);
     expect(keys).toContain('pokemon-front-252');
     expect(textsIn(screen.summary).join(' ')).not.toMatch(/★/);
+  });
+});
+
+describe('PartyScreen (cards only)', () => {
+  test('draws the cards without the pane or prompt; the cursor, setParty and the pick work', () => {
+    const { screen } = makeField({ rect: { x: 0, y: 0, width: 160, height: 260 }, cardsOnly: true });
+    const onPick = jest.fn();
+    screen.open(party(2), { prompt: 'Which?', menu: null, onPick });
+    expect(textsIn(screen)).toEqual(expect.arrayContaining(['MON0', 'MON1']));
+    expect(textsIn(screen)).not.toEqual(expect.arrayContaining(['ADAMANT']));
+    expect(screen.prompt).toBe('');
+    screen.handle('down');
+    screen.setParty(party(2));
+    screen.handle('confirm');
+    expect(onPick).toHaveBeenCalledWith(1, null);
+  });
+});
+
+describe('PartyScreen moves', () => {
+  const move = (name, over = {}) => ({ name, type: 'NORMAL', category: 'physical', power: 40, accuracy: 100, pp: 10, maxPp: 20,
+    description: `${name} does this.`, ...over });
+  /** A field screen with MON1's moves open; each change is made on `known`. */
+  function openMoves({ known = [move('POUND'), move('CUT', { forgettable: false })], pool = [move('GUST'), move('PECK')] } = {}) {
+    const { screen } = makeField();
+    const onChange = jest.fn((slot, i) => {
+      const [old] = known.splice(slot, 1, pool[i]);
+      pool.splice(i, 1, ...(old ? [old] : []));
+    });
+    const onClose = jest.fn();
+    screen.open(party(2), { index: 1 });
+    screen.openMoves(1, { views: () => ({ moves: known, choices: pool }), onChange, onClose });
+    return { screen, known, onChange, onClose };
+  }
+  const press = (screen, ...actions) => actions.forEach(a => screen.handle(a));
+
+  test('takes the detail pane\'s place, with the cards still up', () => {
+    const { screen } = openMoves();
+    expect(screen.mode).toBe('moves');
+    expect(screen.prompt).toBe("Change which of MON1's moves?");
+    expect(textsIn(screen.movesPane)).toEqual(expect.arrayContaining(['POUND', 'CUT', '10/20', 'GUST', 'PECK', 'POUND does this.']));
+    expect(textsIn(screen)).toEqual(expect.arrayContaining(['MON0', 'MON1']));
+    expect(screen._pane.visible).toBe(false);
+  });
+
+  test('a known move, then the one to use: they swap and the cursor is back on the first list', () => {
+    const { screen, known, onChange } = openMoves();
+    press(screen, 'confirm');
+    expect(screen.prompt).toBe('Swap POUND for which move?');
+    press(screen, 'down');
+    expect(textsIn(screen.movesPane)).toContain('PECK does this.');
+    press(screen, 'confirm');
+    expect(onChange).toHaveBeenCalledWith(0, 1);
+    expect(known[0].name).toBe('PECK');
+    expect(screen.movesPane.snapshot).toMatchObject({ stage: 'slot', slot: 0 });
+    expect(screen.mode).toBe('moves');
+  });
+
+  test('a free place takes a move; only the first one has the cursor', () => {
+    const { screen, onChange } = openMoves();
+    press(screen, 'up');
+    expect(screen.movesPane.snapshot.slot).toBe(2);
+    press(screen, 'confirm', 'confirm');
+    expect(onChange).toHaveBeenCalledWith(2, 0);
+  });
+
+  test('an HM move stays, and with nothing to use none can be picked', () => {
+    const { screen, onChange } = openMoves();
+    press(screen, 'down', 'confirm');
+    expect(screen.movesPane.snapshot.stage).toBe('slot');
+    expect(screen.prompt).not.toMatch(/Change which/);
+    const none = openMoves({ pool: [] });
+    press(none.screen, 'confirm');
+    expect(none.screen.prompt).toBe('There are no other moves to use.');
+    expect(textsIn(none.screen.movesPane)).toContain('NO OTHER MOVES');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  test('cancel goes back a step, then to the cards', () => {
+    const { screen, onClose } = openMoves();
+    press(screen, 'confirm', 'cancel');
+    expect([screen.mode, screen.movesPane.snapshot.stage]).toEqual(['moves', 'slot']);
+    press(screen, 'cancel');
+    expect([screen.mode, screen.movesPane.visible, screen._pane.visible, screen.index]).toEqual(['list', false, true, 1]);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  test('a click picks a row, a right click backs out, the cards take none', () => {
+    const { screen, onChange } = openMoves();
+    const zones = () => screen.movesPane.list.filter(o => o instanceof Phaser.GameObjects.Zone);
+    const click = { button: 0 };
+    zones()[1].emit('pointerdown', click); // the first is the pane's own, for a right click
+    expect(screen.movesPane.snapshot.stage).toBe('choice');
+    const right = { button: 2, rightButtonDown: () => true };
+    zones()[1].emit('pointerdown', right);
+    expect(screen.movesPane.snapshot.stage).toBe('slot');
+    screen._cards[0].hit.emit('pointerdown', click);
+    expect([screen.mode, screen.index]).toEqual(['moves', 1]);
+    zones()[1].emit('pointerdown', click);
+    zones().at(-1).emit('pointerdown', click);
+    expect(onChange).toHaveBeenCalledWith(0, 1);
+    screen._cards[0].hit.emit('pointerdown', right);
+    expect(screen.mode).toBe('list');
+  });
+
+  test('a new theme keeps the place', () => {
+    const { screen } = openMoves();
+    press(screen, 'confirm', 'down');
+    const { snapshot } = screen.movesPane;
+    screen.setTheme(getTheme('light'));
+    expect(screen.movesPane.snapshot).toEqual(snapshot);
+    expect(screen.movesPane.visible).toBe(true);
+    expect(screen.prompt).toBe('Swap POUND for which move?');
   });
 });

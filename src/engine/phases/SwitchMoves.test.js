@@ -135,6 +135,26 @@ describe('Teleport', () => {
     expect(texts(h)).toContain('MEW ran from battle!');
   });
 
+  test('Gen 8: the user switches out instead, in a trainer battle too', () => {
+    for (const type of ['wild', 'trainer']) {
+      const h = duel(8, ['teleport'], {}, { type, bench: [mon('pikachu', 30, ['splash'])] });
+      h.fight(0);
+      expect(h.request).toMatchObject({ kind: 'switch', reason: 'pivot' });
+      h.switchTo(1);
+      expect(h.player().name).toBe('PIKACHU');
+      expect(h.battle.ended).toBe(false);
+    }
+    const alone = duel(8, ['teleport']);
+    alone.fight(0);
+    expect(texts(alone)).toContain('But it failed!');
+  });
+
+  test('Gen 8: a wild Pokémon still teleports away', () => {
+    const h = duel(8, ['splash'], { moves: ['teleport'] });
+    h.fight(0);
+    expect(outcome(h)).toBe('fled');
+  });
+
   test('a wild Pokémon teleporting away ends the battle as fled', () => {
     const h = duel(3, ['splash'], { moves: ['teleport'] });
     h.fight(0);
@@ -182,6 +202,7 @@ describe('Baton Pass', () => {
     const h = duel(3, ['substitute', 'baton pass'], {}, { bench: party() });
     h.fight(0).fight(1).switchTo(1);
     expect(h.player().hasTag('SUBSTITUTE')).toBe(true);
+    expect(h.events('switch:in').at(-1).tags).toContain('SUBSTITUTE'); // the scene shows its doll
   });
 
   test('a Mean Look trap on the foe stays when its source passes', () => {

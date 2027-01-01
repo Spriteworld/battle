@@ -22,6 +22,7 @@ const battle = (o = {}) => new BattleHarness({
   enemySide: o.type === 'trainer' ? { name: 'JOEY' } : {},
   options: o.options,
   features: o.features,
+  field: o.field,
   seed: 1,
 }).start();
 
@@ -99,6 +100,35 @@ describe('ExpPhase: EXP', () => {
   });
 });
 
+describe('ExpPhase: an Exp. Share for the whole party', () => {
+  const party = extra => [mon('bulbasaur', 10, ['tackle']), mon('pidgey', 10, ['tackle']), mon('rattata', 10, ['tackle'], extra)];
+  const said = h => h.messages().filter(m => m.includes('EXP. Points'));
+  const features = { expShare: 'always-on' };
+
+  test('the rest of the team is one line, and each still gains its own', () => {
+    const h = ko(battle({ player: party(), features }));
+    expect(said(h)).toEqual(['BULBASAUR gained 40 EXP. Points!', 'The rest of the team gained 20 EXP. Points!']);
+    expect(expEvents(h).map(e => [e.partyIndex, e.amount])).toEqual([[0, 40], [1, 20], [2, 20]]);
+  });
+
+  test('different amounts: the most any got', () => {
+    const h = ko(battle({ player: party({ traded: true }), features }));
+    expect(said(h)[1]).toBe('The rest of the team gained up to 30 EXP. Points!');
+  });
+
+  test('one other is named, and holders of the held item are too', () => {
+    expect(said(ko(battle({ player: party().slice(0, 2), features })))[1]).toBe('PIDGEY gained 20 EXP. Points!');
+    const holders = [mon('bulbasaur', 10, ['tackle']), ...['pidgey', 'rattata'].map(s => mon(s, 10, ['tackle'], { item: 'exp_share' }))];
+    expect(said(ko(battle({ player: holders })))).toHaveLength(3);
+  });
+
+  test('a level-up of one of the rest is still told, by name', () => {
+    const h = ko(battle({ player: party({ exp: expAt('MEDIUM_FAST', 11) - 1 }), features }));
+    const all = h.messages();
+    expect(all.indexOf('RATTATA grew to LV. 11!')).toBeGreaterThan(all.indexOf('The rest of the team gained 20 EXP. Points!'));
+  });
+});
+
 describe('ExpPhase: level-ups', () => {
   test('grew to LV. N with the stat gain; HP rises by the max-HP gain', () => {
     const h = battle({ player: [mon('bulbasaur', 14, ['tackle'], { exp: expAt(MS, 15) - 1, hp: 20 })] });
@@ -146,6 +176,19 @@ describe('ExpPhase: level-ups', () => {
     ko(h);
     expect(h.request.result.party[0].friendship).toBe(75);
   });
+
+  test('a level-up where it was met raises friendship by one more', () => {
+    const grown = place => {
+      const h = battle({
+        field: { place },
+        player: [mon('bulbasaur', 14, ['tackle'], { exp: expAt(MS, 15) - 1, friendship: 70, metLocation: 'ROUTE 1' })],
+      });
+      return ko(h).request.result.party[0].friendship;
+    };
+    expect(grown('ROUTE 1')).toBe(76);
+    expect(grown('ROUTE 2')).toBe(75);
+    expect(grown(null)).toBe(75);
+  });
 });
 
 describe('ExpPhase: learnMove requests', () => {
@@ -168,14 +211,13 @@ describe('ExpPhase: learnMove requests', () => {
       'BULBASAUR did not learn SLEEP POWDER.']));
   });
 
-  test('four moves known: the text, then a learnMove request', () => {
+  test('four moves known: the text, then a learnMove request (the screens ask whether to delete one)', () => {
     const h = ko(battle());
     expect(h.request).toMatchObject({ kind: 'learnMove', partyIndex: 0, battlerIndex: 0, moveName: 'POISON POWDER' });
     expect(h.request.moves.map(m => m.name)).toEqual(['TACKLE', 'GROWL', 'LEECH SEED', 'VINE WHIP']);
-    expect(h.messages().slice(-3)).toEqual([
+    expect(h.messages().slice(-2)).toEqual([
       'BULBASAUR is trying to learn POISON POWDER.',
       "But, BULBASAUR can't learn more than four moves.",
-      'Delete a move to make room for POISON POWDER?',
     ]);
   });
 
@@ -338,5 +380,40 @@ describe('ExpPhase: the levelCap battle feature', () => {
       expect(after).toMatchObject({ level, exp: expAt(MS, level) });
       expect(Object.values(after.evs).some(v => v > 0)).toBe(true);
     }
+  });
+});
+
+describe('battleLevel: fighting at another level', () => {
+  const { stats: at50 } = battle({ player: [mon('bulbasaur', 50, ['tackle'])] }).battle.field.player.party[0];
+
+  test('stats and max HP go by it, HP keeps its share, and comes back as it was when nothing touched it', () => {
+    const { hp: own } = battle({ player: [mon('bulbasaur', 14, ['tackle'])] }).battle.field.player.party[0].stats;
+    const hurt = Math.floor(own / 3);
+    const h = ko(battle({ player: [mon('bulbasaur', 14, ['tackle'], { battleLevel: 50, hp: hurt })] }));
+    const b = h.battle.field.player.party[0];
+    expect(b.level).toBe(50);
+    expect(b.stats).toEqual(at50);
+    expect(b.hp).toBe(Math.round(hurt * at50.hp / own));
+    const [after] = h.request.result.party;
+    expect(after).toMatchObject({ level: 14, hp: hurt });
+    expect(after).not.toHaveProperty('battleLevel');
+  });
+
+  test('EXP, moves and evolutions go by its own level: at 15 it learns its moves, still fighting at 50', () => {
+    const h = ko(battle({ player: [mon('bulbasaur', 14, ['tackle'], { battleLevel: 50, exp: expAt(MS, 15) - 1 })] }));
+    expect(h.messages()).toContain('BULBASAUR grew to LV. 15!');
+    expect(h.events('level:up')).toEqual([expect.objectContaining({ oldLevel: 14, level: 15, battleLevel: 50, maxHp: at50.hp })]);
+    expect(h.events('move:learned')).toHaveLength(2);
+    const { party, pendingEvolutions } = h.request.result;
+    expect(party[0].level).toBe(15);
+    expect(party[0].exp).toBeGreaterThanOrEqual(expAt(MS, 15));
+    expect(pendingEvolutions).toEqual([]); // 16, whatever it fought at
+  });
+
+  test('one brought down to a level still earns EXP at its own, and a fainted one stays down', () => {
+    const h = ko(battle({ player: [mon('bulbasaur', 60, ['tackle'], { battleLevel: 5 }), mon('rattata', 9, ['tackle'], { battleLevel: 5, hp: 0 })] }));
+    const [lead, down] = h.request.result.party;
+    expect(lead).toMatchObject({ level: 60, exp: expAt(MS, 60) + 40 });
+    expect(down).toMatchObject({ level: 9, hp: 0 });
   });
 });

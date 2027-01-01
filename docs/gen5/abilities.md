@@ -20,47 +20,47 @@ A row is valid when every check passes. `npm run docs:check` rebuilds this page 
 
 | # | Ability | Kind | Implementation | Decomp | Wired | Tests | Status |
 |---|---|---|---|---|---|---|---|
-| 1 | Analytic | formula | formula: pokemon/utilities/calcDamage.js | – | ✅ | ✅ data mechanics/abilityDamage.test.js | ✅ |
-| 2 | Big Pecks | attrs | StatDropImmunity | – | ✅ | ✅ data abilities/gen45Abilities.test.js | ✅ |
-| 3 | Contrary | formula | formula: mechanics/abilityDamage.js abilityStatDelta (ctx.changeStatStages inverts every change) | – | ✅ | ✅ battle engine/abilities/gen45.test.js, data abilities/gen45Abilities.test.js, data mechanics/abilityDamage.test.js +1 more | ✅ |
-| 4 | Cursed Body | attrs | CursedBody | – | ✅ | ✅ data abilities/gen45Abilities.test.js, data pokedex/battleSpecies.test.js, data pokedex/dexData.test.js | ✅ |
-| 5 | Defeatist | formula | formula: pokemon/utilities/calcDamage.js | – | ✅ | ✅ data mechanics/abilityDamage.test.js | ✅ |
-| 6 | Defiant | attrs | Defiant | – | ✅ | ✅ battle engine/abilities/gen45.test.js, data abilities/gen45Abilities.test.js | ✅ |
-| 7 | Flare Boost | formula | formula: pokemon/utilities/calcDamage.js | – | ✅ | ✅ data mechanics/abilityDamage.test.js | ✅ |
-| 8 | Friend Guard | formula | formula: pokemon/utilities/calcDamage.js | – | ✅ | ✅ data mechanics/abilityDamage.test.js | ✅ |
-| 9 | Harvest | attrs | Harvest | – | ✅ | ✅ data abilities/gen45Abilities.test.js | ✅ |
-| 10 | Healer | attrs | Healer | – | ✅ | ✅ data abilities/gen45Abilities.test.js | ✅ |
-| 11 | Heavy Metal | formula | formula: moves/attrs/powerAttrs.js (Low Kick / Grass Knot weight) ×2 | – | ✅ | ✅ data abilities/gen45Abilities.test.js | ✅ |
-| 12 | Illusion | attrs | Illusion | – | ✅ | ✅ battle engine/abilities/gen45.test.js, data abilities/gen45Abilities.test.js | ✅ |
-| 13 | Imposter | attrs | Imposter | – | ✅ | ✅ battle engine/abilities/gen45.test.js, data abilities/gen45Abilities.test.js | ✅ |
-| 14 | Infiltrator | formula | formula: pokemon/utilities/calcDamage.js (Reflect / Light Screen ignored) | – | ✅ | ✅ data mechanics/abilityDamage.test.js | ✅ |
-| 15 | Iron Barbs | attrs | RoughSkin | – | ✅ | ✅ data abilities/gen45Abilities.test.js | ✅ |
-| 16 | Justified | attrs | HitStat | – | ✅ | ✅ data abilities/gen45Abilities.test.js | ✅ |
-| 17 | Light Metal | formula | formula: moves/attrs/powerAttrs.js (Low Kick / Grass Knot weight) ×0.5 | – | ✅ | ✅ data abilities/gen45Abilities.test.js | ✅ |
-| 18 | Magic Bounce | formula | formula: engine status moves (reflected back, like Magic Coat) | – | ✅ | ✅ battle engine/abilities/gen45.test.js | ✅ |
-| 19 | Moody | attrs | Moody | – | ✅ | ✅ data abilities/gen45Abilities.test.js | ✅ |
-| 20 | Moxie | attrs | Moxie | – | ✅ | ✅ battle dev/harness/presets.test.js, battle engine/abilities/gen45.test.js, data abilities/gen45Abilities.test.js | ✅ |
-| 21 | Multiscale | formula | formula: pokemon/utilities/calcDamage.js | – | ✅ | ✅ data mechanics/abilityDamage.test.js | ✅ |
-| 22 | Mummy | attrs | Mummy | – | ✅ | ✅ battle engine/abilities/gen45.test.js, data abilities/gen45Abilities.test.js | ✅ |
-| 23 | Overcoat | attrs | WeatherDamageImmunity | – | ✅ | ✅ data abilities/gen45Abilities.test.js | ✅ |
-| 24 | Pickpocket | attrs | Pickpocket | – | ✅ | ✅ data abilities/gen45Abilities.test.js | ✅ |
-| 25 | Poison Touch | attrs | PoisonTouch | – | ✅ | ✅ battle engine/abilities/gen45.test.js, data abilities/gen45Abilities.test.js | ✅ |
-| 26 | Prankster | formula | formula: mechanics/turnOrder.js | – | ✅ | ✅ battle engine/abilities/gen45.test.js, data mechanics/abilityFormulas.test.js | ✅ |
-| 27 | Rattled | attrs | HitStat | – | ✅ | ✅ data abilities/gen45Abilities.test.js | ✅ |
-| 28 | Regenerator | attrs | Regenerator | – | ✅ | ✅ battle engine/abilities/gen45.test.js, data abilities/gen45Abilities.test.js | ✅ |
-| 29 | Sand Force | attrs + formula | WeatherDamageImmunity; formula: pokemon/utilities/calcDamage.js | – | ✅ | ✅ data abilities/gen45Abilities.test.js, data mechanics/abilityDamage.test.js | ✅ |
-| 30 | Sand Rush | attrs + formula | WeatherDamageImmunity; formula: mechanics/turnOrder.js | – | ✅ | ✅ data abilities/gen45Abilities.test.js, data mechanics/abilityFormulas.test.js | ✅ |
-| 31 | Sap Sipper | attrs | TypeAbsorbStat | – | ✅ | ✅ data abilities/gen45Abilities.test.js | ✅ |
-| 32 | Sheer Force | formula | formula: pokemon/utilities/calcDamage.js + moves/attrs/MoveAttr.js rollChance (no secondary effects) | – | ✅ | ✅ data mechanics/abilityDamage.test.js, data pokedex/passives.test.js | ✅ |
-| 33 | Telepathy | attrs | Telepathy | – | ✅ | ✅ data abilities/gen45Abilities.test.js | ✅ |
-| 34 | Teravolt | attrs + formula | Announce; formula: mechanics/abilityDamage.js targetAbilities + engine ability hooks (the target's ability is ignored) | – | ✅ | ✅ data abilities/gen45Abilities.test.js, data mechanics/abilityDamage.test.js | ✅ |
-| 35 | Toxic Boost | formula | formula: pokemon/utilities/calcDamage.js | – | ✅ | ✅ data mechanics/abilityDamage.test.js | ✅ |
-| 36 | Turboblaze | attrs + formula | Announce; formula: mechanics/abilityDamage.js targetAbilities + engine ability hooks (the target's ability is ignored) | – | ✅ | ✅ data abilities/gen45Abilities.test.js, data mechanics/abilityDamage.test.js | ✅ |
-| 37 | Unnerve | attrs + formula | Announce; formula: engine Berries (the holder's foes cannot eat them) | – | ✅ | ✅ battle engine/abilities/gen45.test.js, data abilities/gen45Abilities.test.js | ✅ |
-| 38 | Victory Star | formula | formula: mechanics/accuracy.js | – | ✅ | ✅ data mechanics/abilityFormulas.test.js | ✅ |
-| 39 | Weak Armor | attrs | HitStat | – | ✅ | ✅ battle engine/abilities/gen45.test.js, data abilities/gen45Abilities.test.js | ✅ |
-| 40 | Wonder Skin | formula | formula: mechanics/accuracy.js (status moves at most 50% accurate) | – | ✅ | ✅ data mechanics/abilityFormulas.test.js | ✅ |
-| 41 | Zen Mode | attrs | ZenMode | – | ✅ | ✅ data abilities/gen45Abilities.test.js, data pokedex/dexData.test.js | ✅ |
+| 1 | Pickpocket | attrs | Pickpocket | ✅ | ✅ | ✅ data abilities/gen45Abilities.test.js | ✅ |
+| 2 | Sheer Force | formula | formula: pokemon/utilities/calcDamage.js + moves/attrs/MoveAttr.js rollChance (no secondary effects) | ✅ | ✅ | ✅ data mechanics/abilityDamage.test.js, data pokedex/passives.test.js | ✅ |
+| 3 | Contrary | formula | formula: mechanics/abilityDamage.js abilityStatDelta (ctx.changeStatStages inverts every change) | ✅ | ✅ | ✅ battle engine/abilities/gen45.test.js, data abilities/gen45Abilities.test.js, data mechanics/abilityDamage.test.js +1 more | ✅ |
+| 4 | Unnerve | attrs + formula | Announce; formula: engine Berries (the holder's foes cannot eat them) | ✅ | ✅ | ✅ battle engine/abilities/gen45.test.js, data abilities/gen45Abilities.test.js | ✅ |
+| 5 | Defiant | attrs | Defiant | ✅ | ✅ | ✅ battle engine/abilities/gen45.test.js, data abilities/gen45Abilities.test.js, data pokedex/dexData.test.js | ✅ |
+| 6 | Defeatist | formula | formula: pokemon/utilities/calcDamage.js | ✅ | ✅ | ✅ data mechanics/abilityDamage.test.js | ✅ |
+| 7 | Cursed Body | attrs | CursedBody | ✅ | ✅ | ✅ data abilities/gen45Abilities.test.js, data dex/dex.test.js, data pokedex/battleSpecies.test.js +1 more | ✅ |
+| 8 | Healer | attrs | Healer | ✅ | ✅ | ✅ data abilities/gen45Abilities.test.js | ✅ |
+| 9 | Friend Guard | formula | formula: pokemon/utilities/calcDamage.js | ✅ | ✅ | ✅ data mechanics/abilityDamage.test.js | ✅ |
+| 10 | Weak Armor | attrs | HitStat | ✅ | ✅ | ✅ battle engine/abilities/gen45.test.js, data abilities/gen45Abilities.test.js | ✅ |
+| 11 | Heavy Metal | formula | formula: moves/attrs/powerAttrs.js (Low Kick / Grass Knot weight) ×2 | ✅ | ✅ | ✅ data abilities/gen45Abilities.test.js | ✅ |
+| 12 | Light Metal | formula | formula: moves/attrs/powerAttrs.js (Low Kick / Grass Knot weight) ×0.5 | ✅ | ✅ | ✅ data abilities/gen45Abilities.test.js | ✅ |
+| 13 | Multiscale | formula | formula: pokemon/utilities/calcDamage.js | ✅ | ✅ | ✅ data mechanics/abilityDamage.test.js | ✅ |
+| 14 | Toxic Boost | formula | formula: pokemon/utilities/calcDamage.js | ✅ | ✅ | ✅ data mechanics/abilityDamage.test.js | ✅ |
+| 15 | Flare Boost | formula | formula: pokemon/utilities/calcDamage.js | ✅ | ✅ | ✅ data mechanics/abilityDamage.test.js | ✅ |
+| 16 | Harvest | attrs | Harvest | ✅ | ✅ | ✅ data abilities/gen45Abilities.test.js | ✅ |
+| 17 | Telepathy | attrs | Telepathy | ✅ | ✅ | ✅ data abilities/gen45Abilities.test.js | ✅ |
+| 18 | Moody | attrs | Moody | ✅ | ✅ | ✅ data abilities/gen45Abilities.test.js | ✅ |
+| 19 | Overcoat | attrs | WeatherDamageImmunity | ✅ | ✅ | ✅ data abilities/gen45Abilities.test.js | ✅ |
+| 20 | Poison Touch | attrs | PoisonTouch | ✅ | ✅ | ✅ battle engine/abilities/gen45.test.js, data abilities/gen45Abilities.test.js | ✅ |
+| 21 | Regenerator | attrs | Regenerator | ✅ | ✅ | ✅ battle engine/abilities/gen45.test.js, data abilities/gen45Abilities.test.js | ✅ |
+| 22 | Big Pecks | attrs | StatDropImmunity | ✅ | ✅ | ✅ data abilities/gen45Abilities.test.js, data dex/dex.test.js | ✅ |
+| 23 | Sand Rush | attrs + formula | WeatherDamageImmunity; formula: mechanics/turnOrder.js | ✅ | ✅ | ✅ data abilities/gen45Abilities.test.js, data mechanics/abilityFormulas.test.js | ✅ |
+| 24 | Wonder Skin | formula | formula: mechanics/accuracy.js (status moves at most 50% accurate) | ✅ | ✅ | ✅ data mechanics/abilityFormulas.test.js | ✅ |
+| 25 | Analytic | formula | formula: pokemon/utilities/calcDamage.js | ✅ | ✅ | ✅ data mechanics/abilityDamage.test.js | ✅ |
+| 26 | Illusion | attrs | Illusion | ✅ | ✅ | ✅ battle engine/abilities/gen45.test.js, data abilities/gen45Abilities.test.js | ✅ |
+| 27 | Imposter | attrs | Imposter | ✅ | ✅ | ✅ battle engine/abilities/gen45.test.js, data abilities/gen45Abilities.test.js, data pokedex/dexData.test.js | ✅ |
+| 28 | Infiltrator | formula | formula: pokemon/utilities/calcDamage.js (Reflect / Light Screen ignored) | ✅ | ✅ | ✅ data mechanics/abilityDamage.test.js, data pokedex/gameDexes.test.js, data pokemon/genderForms.test.js | ✅ |
+| 29 | Mummy | attrs | Mummy | ✅ | ✅ | ✅ battle engine/abilities/gen45.test.js, data abilities/gen45Abilities.test.js | ✅ |
+| 30 | Moxie | attrs | Moxie | ✅ | ✅ | ✅ battle dev/harness/presets.test.js, battle engine/abilities/gen45.test.js, data abilities/gen45Abilities.test.js +1 more | ✅ |
+| 31 | Justified | attrs | HitStat | ✅ | ✅ | ✅ data abilities/gen45Abilities.test.js | ✅ |
+| 32 | Rattled | attrs | HitStat | ✅ | ✅ | ✅ data abilities/gen45Abilities.test.js, data pokemon/evolutions/evolvedAbility.test.js | ✅ |
+| 33 | Magic Bounce | formula | formula: engine status moves (reflected back, like Magic Coat) | ✅ | ✅ | ✅ battle engine/abilities/gen45.test.js | ✅ |
+| 34 | Sap Sipper | attrs | TypeAbsorbStat | ✅ | ✅ | ✅ data abilities/gen45Abilities.test.js | ✅ |
+| 35 | Prankster | formula | formula: mechanics/turnOrder.js | ✅ | ✅ | ✅ battle engine/abilities/gen45.test.js, battle engine/field/Battler.view.test.js, data mechanics/abilityFormulas.test.js +1 more | ✅ |
+| 36 | Sand Force | attrs + formula | WeatherDamageImmunity; formula: pokemon/utilities/calcDamage.js | ✅ | ✅ | ✅ data abilities/gen45Abilities.test.js, data mechanics/abilityDamage.test.js | ✅ |
+| 37 | Iron Barbs | attrs | RoughSkin | ✅ | ✅ | ✅ data abilities/gen45Abilities.test.js | ✅ |
+| 38 | Zen Mode | attrs | ZenMode | ✅ | ✅ | ✅ data abilities/gen45Abilities.test.js, data pokedex/dexData.test.js | ✅ |
+| 39 | Victory Star | formula | formula: mechanics/accuracy.js | ✅ | ✅ | ✅ data mechanics/abilityFormulas.test.js | ✅ |
+| 40 | Turboblaze | attrs + formula | Announce; formula: mechanics/abilityDamage.js targetAbilities + engine ability hooks (the target's ability is ignored) | ✅ | ✅ | ✅ data abilities/gen45Abilities.test.js, data mechanics/abilityDamage.test.js | ✅ |
+| 41 | Teravolt | attrs + formula | Announce; formula: mechanics/abilityDamage.js targetAbilities + engine ability hooks (the target's ability is ignored) | ✅ | ✅ | ✅ data abilities/gen45Abilities.test.js, data mechanics/abilityDamage.test.js | ✅ |
 
 ## Abilities that change in Gen 5
 
@@ -69,11 +69,11 @@ With `abilityGen` 5 or later these abilities use their Gen 5 version: the attrs 
 | Ability | Change | Tests |
 |---|---|---|
 | Dry Skin | TypeAbsorbHeal (type WATER): up to Gen 4; TypeAbsorbHeal (type WATER, statusMoves): Gen 5+ | data abilities/gen45Abilities.test.js, data mechanics/abilityDamage.test.js |
-| Flash Fire | FlashFire: up to Gen 4; FlashFire (whileFrozen): Gen 5+ | battle engine/abilities/abilities.test.js, battle engine/abilities/pokerogue.test.js, data abilities/abilities.test.js +4 more |
+| Flash Fire | FlashFire: up to Gen 4; FlashFire (whileFrozen): Gen 5+ | battle engine/abilities/abilities.test.js, battle engine/abilities/pokerogue.test.js, data abilities/abilities.test.js +5 more |
 | Lightning Rod | TypeAbsorbStat (type ELECTRIC, stat spAttack): Gen 5+ | battle engine/phases/InterceptMoves.test.js, battle engine/testing/fuzz.test.js, battle engine/testing/golden/trainerDouble.test.js +4 more |
-| Minus | formula: pokemon/utilities/calcDamage.js (engine plusMinus: Plus partner; Plus or Minus from abilityGen 5) | battle engine/abilities/abilities.test.js, data pokemon/utilities/calcDamage.gen.test.js |
-| Plus | formula: pokemon/utilities/calcDamage.js (engine plusMinus: Minus partner; Plus or Minus from abilityGen 5) | battle engine/abilities/abilities.test.js, battle engine/testing/golden/trainerDouble.test.js, data pokemon/utilities/calcDamage.gen.test.js |
-| Shed Skin | ShedSkin: up to Gen 4; ShedSkin (percent 30): Gen 5+ | battle engine/abilities/abilities.test.js, data abilities/abilities.test.js, data abilities/gen45Abilities.test.js |
+| Minus | formula: pokemon/utilities/calcDamage.js (engine plusMinus: Plus partner; Plus or Minus from abilityGen 5) | battle engine/abilities/abilities.test.js, battle engine/phases/ModernMoves.test.js, data pokemon/utilities/calcDamage.gen.test.js |
+| Plus | formula: pokemon/utilities/calcDamage.js (engine plusMinus: Minus partner; Plus or Minus from abilityGen 5) | battle engine/abilities/abilities.test.js, battle engine/phases/ModernMoves.test.js, battle engine/testing/golden/trainerDouble.test.js +1 more |
+| Shed Skin | ShedSkin: up to Gen 4; ShedSkin (percent 30): Gen 5+ | battle engine/abilities/abilities.test.js, data abilities/abilities.test.js, data abilities/gen45Abilities.test.js +1 more |
 | Stench | FlinchOnAttack: Gen 5+ | data abilities/abilities.test.js, data abilities/gen45Abilities.test.js |
 | Storm Drain | TypeAbsorbStat (type WATER, stat spAttack): Gen 5+ | battle engine/abilities/gen45.test.js |
 | Sturdy | formula: moves/attrs/OhkoAttr.js + engine hit (survives a hit from full HP, abilityGen 5) | battle dev/harness/presets.test.js, battle engine/abilities/gen45.test.js, battle engine/abilities/pokerogue.test.js +3 more |

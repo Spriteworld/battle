@@ -1,7 +1,10 @@
 import Phaser from 'phaser';
 import Window from './Window.js';
-import { addText, setTextStyle } from './UiText.js';
+import { addText, setTextStyle, centreLinesY } from './UiText.js';
 import { TEXT_RESOLUTION } from './screen.js';
+
+/** Lines the box holds. */
+const LINES = 2;
 
 /**
  * The battle message box: a themed window across the bottom row that types text out a character at a time
@@ -28,6 +31,7 @@ export default class MessageBox extends Phaser.GameObjects.Container {
     super(scene, rect.x, rect.y);
     this._format = typeof format === 'function' ? format : null;
     this._rect = rect;
+    this._theme = theme;
     this._input = input;
     this.charDelay = charDelay;
     this.autoAdvance = autoAdvance;
@@ -37,6 +41,7 @@ export default class MessageBox extends Phaser.GameObjects.Container {
     this._wrap = inner.width;
     this._text = addText(scene, inner.x, inner.y, '', theme, 'message', { wrap: this._wrap, add: false });
     this.add(this._text);
+    this._centreText();
     this._arrow = addText(scene, inner.x + inner.width - 6, rect.height - inner.y - 10, '▼', theme, 'message',
       { size: 10, add: false });
     this._arrow.setVisible(false);
@@ -73,7 +78,8 @@ export default class MessageBox extends Phaser.GameObjects.Container {
     this.setPosition(rect.x, rect.y);
     this._window.resize(rect.width, rect.height);
     const inner = this._window.inner;
-    this._text.setPosition(inner.x, inner.y);
+    this._text.x = inner.x;
+    this._centreText();
     this._arrow.x = inner.x + inner.width - 6;
     this.setWrapWidth(null);
     if (this._arrow.visible) this._showArrow(true);
@@ -81,10 +87,17 @@ export default class MessageBox extends Phaser.GameObjects.Container {
   }
 
   setTheme(theme) {
+    this._theme = theme;
     this._window.setTheme(theme);
     setTextStyle(this._text, theme);
+    this._centreText();
     setTextStyle(this._arrow, theme);
     return this;
+  }
+
+  /** Centre the box's two lines of text in its height (a one-line message stays on the first). */
+  _centreText() {
+    this._text.y = centreLinesY(this._text, this._rect.height / 2, LINES, { scene: this.scene, theme: this._theme, style: 'message' });
   }
 
   /** `text` through the `format` option (strings only; a format that throws leaves the text as it was). */

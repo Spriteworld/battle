@@ -2,7 +2,7 @@ import Battle from './Battle.js';
 import BattleHarness, { mon } from './testing/BattleHarness.js';
 import { TEST_RULESET } from './testing/testRuleset.js';
 
-// M7b-6: several trainers on the player's side (player.trainers), controllers, setController, and the raid
+// Several trainers on the player's side (player.trainers), controllers, setController, and the raid
 // rules (ruleset `raid`). Layouts are in formats.test.js.
 
 const pika = (level = 50) => mon('pikachu', level, ['thundershock', 'surf']);
@@ -186,6 +186,18 @@ describe('raid rules', () => {
     expect(result.trainers.map(t => t.caught.length)).toEqual([1, 0, 1, 0]);
     expect(result.party).toEqual(result.trainers[0].party);
     expect(h.battle.bagCount('poke_ball', 'p1')).toBe(1);
+  });
+
+  test('alwaysCatch: a thrown ball always catches the boss', () => {
+    for (let seed = 1; seed <= 5; seed++) {
+      const h = raid({
+        controllers: ['human', 'human', 'human', 'human'], parties: Array.from({ length: 4 }, () => [mon('mewtwo', 100, ['psychic'])]),
+        boss: mon('mewtwo', 5, ['splash'], { hp: 1 }), bags: [{ poke_ball: 1 }], options: { alwaysCatch: true }, seed,
+      });
+      fightAll(h);
+      h.submit({ catches: [{ owner: 'p1', item: 'poke_ball' }] });
+      expect(h.request.result.catches.map(c => c.ball)).toEqual(['poke_ball']);
+    }
   });
 
   test('catchOnWin off: a won raid just ends', () => {

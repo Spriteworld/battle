@@ -1,15 +1,19 @@
 import Phaser from 'phaser';
 import Window from '../ui/Window.js';
+import { tapZone } from '../ui/tapZone.js';
 import { outlinedTexture, placeIconOnInk } from '../ui/outlineTexture.js';
-import { addText, centreTextOn, inkWidth, capsInk, capsCentreY } from '../ui/UiText.js';
+import { addText, setTextStyle, centreTextOn, inkWidth, capsInk, capsCentreY } from '../ui/UiText.js';
+import { followDevice, keyHint } from '../input/buttonLabels.js';
 import { hpColor } from '../ui/themes.js';
-import { genderMark, expRatio, BADGE } from '../battle/infoBox.js';
+import { genderMark, expRatio, atLevelCap, BADGE } from '../battle/infoBox.js';
 import { drawExpBar, drawStatusBadge, drawPokerusMark } from '../battle/unitFrame.js';
 import { pokemonSprite, typeIcon, categoryIcon, ballSprite } from '../battle/assets.js';
 import { ppColor } from '../battle/labels.js';
-import { statRows, ivMax, evMax, trainerMemo, NATURE_COLORS } from './monView.js';
+import { marksText, statRows, ivMax, evMax, trainerMemo, NATURE_COLORS } from './monView.js';
 import { summaryLayout, LEVEL_SLOT_TEXT, PARTY_METRICS } from './partyLayout.js';
+import { SHINY_STAR_COLOR } from './MonCard.js';
 import { ensureTexture } from './textureLoader.js';
+import { loadPartyArt, summaryTheme } from './partyArt.js';
 
 /** The summary's pages, in order (the Emerald expansion's: INFO, SKILLS, BATTLE MOVES; PokeRogue's PROFILE, STATS, MOVES). */
 export const SUMMARY_PAGES = Object.freeze(['info', 'stats', 'moves']);
@@ -34,19 +38,23 @@ const MAX_COLOR = '#e8b828';
  *   accuracy and description show under the list; cancel puts it down. With `onSwapMoves`, confirm on the picked move takes it up, ▲ / ▼ choose where it
  *   goes and confirm swaps the two (cancel leaves them as they were).
  * An egg has the INFO page only, with how close it is to hatching.
- * ◄ / ► change the page, ▲ / ▼ the Pokémon, cancel closes it. Driven through `handle(action)`. Each row's texts, icons
+ * ◄ / ► (and L / R, `tabLeft` / `tabRight`) or a click on a tab change the page, ▲ / ▼ the Pokémon, cancel closes it. Driven through `handle(action)`. Each row's texts, icons
  * and bars are centred on one line (`centreTextOn`), and the level is left-aligned in a slot wide enough for Lv100.
  */
 export default class SummaryScreen extends Phaser.GameObjects.Container {
   /**
    * @param {Phaser.Scene} scene
    * @param {{x: number, y: number, width: number, height: number}} rect
-   * @param {{theme: object, generation?: number, basePath?: string, onShowMon?: (mon: object) => void}} opts
-   *   `onShowMon` is called with each Pokémon (not an egg) the summary turns to, for its cry
+   * @param {{theme: object, generation?: number, basePath?: string, onShowMon?: (mon: object) => void,
+   *   area?: {x: number, y: number, width: number, height: number}, listening?: () => boolean}} opts
+   *   `onShowMon` is called with each Pokémon (not an egg) the summary turns to, for its cry; `area` is
+   *   what the backdrop covers (default: `rect`); `listening` says whether a click on a tab counts now
    */
-  constructor(scene, rect, { theme, generation = 3, basePath = '/', onShowMon = null }) {
+  constructor(scene, rect, { theme, generation = 3, basePath = '/', onShowMon = null, area = null, listening = () => true }) {
     super(scene, 0, 0);
     this._rect = rect;
+    this._area = area;
+    this._listening = listening;
     this._theme = theme;
     this.generation = generation;
     this._basePath = basePath;
@@ -62,6 +70,7 @@ export default class SummaryScreen extends Phaser.GameObjects.Container {
     this._onSwapMoves = null;
     this._parts = [];
     this.setVisible(false);
+    loadPartyArt(scene, { basePath, done: () => { if (this.scene && this.visible) this._render(); } });
   }
 
   /** The Pokémon shown (party position). */
@@ -141,9 +150,9 @@ export default class SummaryScreen extends Phaser.GameObjects.Container {
     if (!this.visible) return false;
     if (this._moveCursor != null) return this._handleMovePick(action);
     const n = SUMMARY_PAGES.length;
-    if (action === 'left' || action === 'right') {
+    if (action === 'left' || action === 'right' || action === 'tabLeft' || action === 'tabRight') {
       if (this._isEgg()) return true;
-      this._page = (this._page + (action === 'right' ? 1 : n - 1)) % n;
+      this._page = (this._page + (action === 'right' || action === 'tabRight' ? 1 : n - 1)) % n;
       this._render();
       return true;
     }
@@ -176,6 +185,15 @@ export default class SummaryScreen extends Phaser.GameObjects.Container {
       return true;
     }
     return false;
+  }
+
+  /** Open a page by its place among the tabs (a click on one), putting down a picked move. */
+  openPage(index) {
+    if (!this.visible || this._isEgg() || index === this._page) return;
+    this._page = index;
+    this._moveCursor = null;
+    this._swapFrom = null;
+    this._render();
   }
 
   /** Say which Pokémon is up. */
@@ -237,14 +255,18 @@ export default class SummaryScreen extends Phaser.GameObjects.Container {
     const mon = this._party[this._index];
     if (!mon) return;
     const scene = this.scene;
-    const theme = this._theme;
+    // FireRed's summary in the page's colours; the player's own theme while its pictures aren't in.
+    const theme = this._look = summaryTheme(scene, this._theme, this.page);
+    const art = !!theme.windows.page;
     const L = summaryLayout(this._rect);
     const add = (o) => { this._parts.push(o); this.add(o); return o; };
     this._add = add;
-    // The party list's frame: no backdrop, the same column, pane-sized window and message box.
+    // The party list's frame: the same column, pane-sized window and message box.
+    const skin = (role, r) => add(new Window(scene, r.x, r.y, r.width, r.height, { theme, role, add: false }));
+    if (art) skin('backdrop', this._area ?? this._rect);
 
     // ── Left column ───────────────────────────────────────────────────────
-    const side = add(new Window(scene, L.side.x, L.side.y, L.side.width, L.side.height, { theme, role: 'info', add: false }));
+    const side = skin(art ? 'side' : 'info', L.side);
     const si = side.inner;
     const sx = L.side.x + si.x;
     const sy = L.side.y + si.y;
@@ -255,10 +277,13 @@ export default class SummaryScreen extends Phaser.GameObjects.Container {
     const head = sy + Math.round((size + 1) / 2) + 1;
     const name = this._textOn(sx + 2, head, mon.name ?? '', 'info', { size: size + 1 });
     const gm = genderMark(mon.gender, mon.name);
-    if (gm) this._textOn(sx + 3 + name.displayWidth, head, gm.char, 'info', { size: size + 1 }).setColor(gm.color);
+    if (gm) this._textOn(sx + 3 + name.displayWidth, head, gm.char, 'info', { size: size + 1 }).setColor(theme.gender?.[gm.char] ?? gm.color);
     const level = this._textOn(sx + sw - 2, head, LEVEL_SLOT_TEXT, 'info', { size });
     level.x = sx + sw - 2 - inkWidth(level);
+    if (atLevelCap(mon)) setTextStyle(level, theme, 'levelCap');
     level.setText(mon.egg ? '' : `Lv${mon.level}`);
+    // The Pokémon stands in the striped box, under the dex number and the ball.
+    if (art) skin('portrait', { x: L.side.x + 3, y: sy + size + 3, width: L.side.width - 6, height: L.sprite + 2 });
     // Under them: the national dex number, then the ball it was caught in (and a shiny's ★ beside it) on the right.
     const line2 = head + size + 3;
     const dexNo = Number(mon.species);
@@ -269,8 +294,11 @@ export default class SummaryScreen extends Phaser.GameObjects.Container {
       this._ball(mon, sx + sw - 2 - ballSize / 2, line2, ballSize);
       starRight -= ballSize + 2;
     }
-    if (mon.shiny) this._textOn(starRight, line2, '★', 'info', { size, own: true, originX: 1 }).setColor('#f8d030');
+    if (mon.shiny) this._textOn(starRight, line2, '★', 'info', { size, own: true, originX: 1 }).setColor(SHINY_STAR_COLOR);
     this._sprite(mon, sx + sw / 2, sy + size + 4 + L.sprite / 2, L.sprite);
+    // The marks it was given in the PC, in the corner of its picture.
+    const marks = marksText(mon.markings);
+    if (marks) this._textOn(sx + 3, sy + size + 1 + L.sprite - size / 2, marks, 'infoDim', { size: size - 1, own: true });
     let y = sy + size + 8 + L.sprite;
     // Types, then the status badge and the Pokérus mark, centred on the icons' middle.
     const iconSize = Math.max(9, size);
@@ -303,15 +331,26 @@ export default class SummaryScreen extends Phaser.GameObjects.Container {
     }
 
     // ── Page window, tabs ─────────────────────────────────────────────────
-    const panel = add(new Window(scene, L.panel.x, L.panel.y, L.panel.width, L.panel.height, { theme, add: false }));
+    const panel = skin(art ? 'page' : 'default', L.panel);
     const pi = panel.inner;
     const tabs = { x: L.panel.x + pi.x, y: L.panel.y + pi.y, width: pi.width, height: L.tabHeight };
     const pages = mon.egg ? ['info'] : SUMMARY_PAGES;
     const tabW = tabs.width / SUMMARY_PAGES.length;
     const g = add(new Phaser.GameObjects.Graphics(scene));
+    const tabSpots = [];
     pages.forEach((p, i) => {
       const x = tabs.x + i * tabW;
       const on = p === this.page;
+      tabSpots.push({ x, y: L.panel.y, width: tabW, height: tabs.y + tabs.height - L.panel.y });
+      if (art) {
+        // The page shown has a tab of its own paper, running into it; the others stand behind, a little lower.
+        const top = tabs.y + (on ? 0 : 2);
+        const bottom = tabs.y + tabs.height + (on ? 3 : 1);
+        g.fillStyle(on ? theme.colors.tabSelected : theme.colors.tab, 1)
+          .fillRoundedRect(x + 1, top, tabW - 2, bottom - top, { tl: 2, tr: 2, bl: 0, br: 0 });
+        this._textOn(x + tabW / 2, (top + tabs.y + tabs.height + 1) / 2, PAGE_LABELS[p], on ? 'tabSelected' : 'tab', { size: 10, originX: 0.5 });
+        return;
+      }
       if (on) g.fillStyle(theme.colors.highlight, 1).fillRect(x + 1, tabs.y, tabW - 2, tabs.height);
       g.fillStyle(on ? theme.colors.exp : theme.colors.hpBack, 1).fillRect(x + 1, tabs.y + tabs.height - 2, tabW - 2, 2);
       this._textOn(x + tabW / 2, tabs.y + (tabs.height - 2) / 2, PAGE_LABELS[p], on ? 'windowSelected' : 'windowDim', { size: 10, originX: 0.5 });
@@ -323,28 +362,34 @@ export default class SummaryScreen extends Phaser.GameObjects.Container {
     const promptSize = PARTY_METRICS.promptSize;
     const hintY = Math.round(capsCentreY(capsInk(scene, theme, 'message', promptSize), m.height, msg.inner.y));
     // Always the keys (a picked move's details show under the moves, as FRLG's summary has them).
-    text(m.x + msg.inner.x + 2, m.y + hintY, this.hint, 'message', { size: promptSize });
+    followDevice(text(m.x + msg.inner.x + 2, m.y + hintY, keyHint(this.hint), 'message', { size: promptSize }), () => keyHint(this.hint));
 
     // ── Page ──────────────────────────────────────────────────────────────
     const pageTop = tabs.y + tabs.height + 2;
     const page = { x: tabs.x + 2, y: pageTop + 2, width: tabs.width - 4, height: L.panel.y + pi.y + pi.height - pageTop - 4 };
+    if (art) {
+      skin('field', { x: tabs.x - 3, y: pageTop - 1, width: tabs.width + 6, height: L.panel.y + pi.y + pi.height - pageTop + 1 });
+    }
+    // What is drawn on the page goes over its box.
+    const pageG = art ? add(new Phaser.GameObjects.Graphics(scene)) : g;
     const pageSize = Math.max(9, Math.min(13, Math.round(page.height / 13)));
-    const ctx = { scene, theme, add, g, page, size: pageSize, mon };
+    const ctx = { scene, theme, add, g: pageG, page, size: pageSize, mon };
     if (mon.egg) text(page.x, page.y, mon.egg, 'window', { size: pageSize, wrap: page.width });
     else if (this.page === 'moves') this._moves(ctx);
     else if (this.page === 'stats') this._stats(ctx);
     else this._info(ctx);
+    tabSpots.forEach((r, i) => add(tapZone(scene, r, () => this.openPage(i), this._listening)));
   }
 
   /** A text centred on the line cy (`own`: centre a symbol's own ink; `originX` 1: right-aligned at x, 0.5 centred). */
   _textOn(x, cy, str, style, { size, own = false, originX = 0, ...opts }) {
-    const t = this._add(addText(this.scene, x, 0, str, this._theme, style, { size, add: false, ...opts })).setOrigin(originX, 0);
-    return centreTextOn(t, cy, { scene: this.scene, theme: this._theme, style, size, own });
+    const t = this._add(addText(this.scene, x, 0, str, this._look, style, { size, add: false, ...opts })).setOrigin(originX, 0);
+    return centreTextOn(t, cy, { scene: this.scene, theme: this._look, style, size, own });
   }
 
   /** Centre a status badge's (or Pokérus pill's) text on the badge drawn at `badgeY` (drawn at y + 1, BADGE.height tall). */
   _centreBadgeText(t, badgeY) {
-    return centreTextOn(t, badgeY + 1 + BADGE.height / 2, { scene: this.scene, theme: this._theme, style: 'info', size: 8 });
+    return centreTextOn(t, badgeY + 1 + BADGE.height / 2, { scene: this.scene, theme: this._look, style: 'info', size: 8 });
   }
 
   /** The ball icon, centred on (cx, cy) and `size` across; the Poké Ball's when the ball has no sprite. */
@@ -362,7 +407,7 @@ export default class SummaryScreen extends Phaser.GameObjects.Container {
   }
 
   _sprite(mon, cx, cy, size) {
-    const tex = pokemonSprite(mon.species, { shiny: !!mon.shiny, gender: mon.gender });
+    const tex = pokemonSprite(mon.species, { shiny: !!mon.shiny, gender: mon.gender, forme: mon.forme });
     const img = this._add(new Phaser.GameObjects.Image(this.scene, cx, cy, '__DEFAULT').setVisible(false));
     const show = () => {
       if (!img.scene || this._party[this._index] !== mon) return;
@@ -415,7 +460,7 @@ export default class SummaryScreen extends Phaser.GameObjects.Container {
    * what it is waiting for). Smaller text when that doesn't fit the space left.
    */
   _moveDetails({ scene, theme, add, g, page, size, iconSize, lineH, top, move }) {
-    g.fillStyle(theme.colors.hpBack, 1).fillRect(page.x, top, page.width, 1);
+    g.fillStyle(theme.colors.rule ?? theme.colors.hpBack, 1).fillRect(page.x, top, page.width, 1);
     const cy = top + 4 + iconSize / 2;
     const ck = categoryIcon(move.category).key;
     if (scene.textures.exists(ck)) placeIconOnInk(add(new Phaser.GameObjects.Image(scene, 0, 0, ck)), ck, page.x, cy - iconSize / 2, iconSize);

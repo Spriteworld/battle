@@ -64,10 +64,12 @@ export function playCry(scene, species, { mode = 'normal', volume = 1, pan = 0, 
   const { detune = 0, volume: level = 1, chorus = 0, cut = 0 } = CRY_MODES[mode] ?? CRY_MODES.normal;
   const voice = (d) => {
     const sound = scene.sound.add(asset.key);
-    sound.once?.('complete', () => sound.destroy());
+    let fade = null;
+    // A cry over before its fade takes the fade with it: a tween can't read a destroyed sound's volume.
+    sound.once?.('complete', () => { fade?.remove(); sound.destroy(); });
     sound.play({ detune: d, volume: volume * level * (chorus ? 0.6 : 1), pan });
     if (cut) {
-      scene.tweens?.add({ targets: sound, volume: 0, delay: cut, duration: CUT_FADE_MS,
+      fade = scene.tweens?.add({ targets: sound, volume: 0, delay: cut, duration: CUT_FADE_MS,
         onComplete: () => { sound.stop(); sound.destroy(); } });
     }
     return sound;

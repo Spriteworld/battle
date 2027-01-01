@@ -97,3 +97,24 @@ export function applyScreen(camera, canvasWidth, canvasHeight, opts) {
   camera.centerOn((opts?.screen?.width ?? SCREEN_WIDTH) / 2, (opts?.screen?.height ?? SCREEN_HEIGHT) / 2);
   return fit;
 }
+
+/**
+ * Keep a camera to the logical screen: its viewport is the screen's part of the canvas, so whatever slides, flies or
+ * is drawn past the edges is cut off there rather than showing in the bars a canvas of another shape has. The screen
+ * itself lands where `applyScreen` alone puts it.
+ *
+ * @param {{setViewport: Function, setZoom: Function, centerOn: Function}} camera a Phaser camera
+ * @param {number} canvasWidth
+ * @param {number} canvasHeight
+ * @param {{integer?: boolean, screen?: {width: number, height: number}}} [opts]
+ * @returns {ReturnType<typeof fitScreen>}
+ */
+export function clipToScreen(camera, canvasWidth, canvasHeight, opts) {
+  const { zoom } = fitScreen(canvasWidth, canvasHeight, opts);
+  // The same whole number of pixels off both sides keeps the middle in the middle.
+  const bar = (canvas, size) => Math.max(0, Math.floor((canvas - size * zoom) / 2 + 1e-6));
+  const x = bar(canvasWidth, opts?.screen?.width ?? SCREEN_WIDTH);
+  const y = bar(canvasHeight, opts?.screen?.height ?? SCREEN_HEIGHT);
+  camera.setViewport(x, y, canvasWidth - 2 * x, canvasHeight - 2 * y);
+  return applyScreen(camera, canvasWidth, canvasHeight, opts);
+}

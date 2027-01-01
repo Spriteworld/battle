@@ -28,7 +28,7 @@ describe('golden: raid', () => {
           { id: 'yellow', party: [mon('pikachu', 38, ['thunderbolt', 'quick attack'])], bag: { poke_ball: 1 }, controller: 'ai', ai: 'random' },
         ],
       },
-      // The partners keep the M2 random AI so this golden follows the raid rules, not AI changes (docs/AI.md).
+      // The partners keep the random AI so this golden follows the raid rules, not AI changes (docs/AI.md).
       enemy: [mon('snorlax', 60, ['body slam', 'earthquake', 'yawn'], { boss: { segments: 2 } })],
     }).start();
     h.autoFight(40);

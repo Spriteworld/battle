@@ -19,6 +19,8 @@ export default class BattleSide {
    * @param {string} [cfg.ai] - AI preset (ai/presets.js)
    * @param {string[]} [cfg.aiFlags] - Flags added to (or, with '-', removed from) the preset's
    * @param {boolean} [cfg.wild]
+   * @param {object} [cfg.wildPartner] - A wild Pokémon beside the trainer's (enemy.wildPartner): last in `party`, on the
+   *   field from the start, never on the trainer's bench
    * @param {Array<{id:string, name:string, controller:'human'|'ai', size:number}>} [cfg.trainers] - The side's
    *   trainers in slot order, each owning the next `size` party members
    * @param {boolean} [cfg.tagOwners] - Put `owner` (the trainer id) on requests (config.player.trainers given)
@@ -49,10 +51,11 @@ export default class BattleSide {
     })) : null;
     this.tagOwners = !!cfg.tagOwners;
     const owners = (cfg.trainers ?? []).flatMap(t => Array(t.size).fill(t.id));
-    this.party = cfg.party.map((spec, i) => {
+    this.party = [...cfg.party, ...(cfg.wildPartner ? [cfg.wildPartner] : [])].map((spec, i) => {
       const b = new Battler(spec, rules);
       b.side = this;
       b.partyIndex = i;
+      b.wild = this.wild || i >= cfg.party.length;
       /** The id of the trainer it belongs to (player side), or null. */
       b.owner = owners[i] ?? null;
       return b;
@@ -74,6 +77,11 @@ export default class BattleSide {
     return this.index === 0;
   }
 
+  /** The wild Pokémon fighting beside the enemy trainer's (enemy.wildPartner), or null. */
+  get wildPartner() {
+    return this.wild ? null : this.party.find(b => b.wild) ?? null;
+  }
+
   /** Battler in a slot, or null. */
   active(slot) {
     const i = this.slots[slot];
@@ -87,11 +95,12 @@ export default class BattleSide {
 
   /**
    * Party members that can be sent in (not fainted, not caught, not on the field). With `slot`, only the
-   * Pokémon of the trainer owning it (several trainers on the side).
+   * Pokémon of the trainer owning it (several trainers on the side). A trainer beside a wild Pokémon has slot 0 only.
    */
   benchable(slot = null) {
     const owner = slot !== null && this.trainers?.length > 1 ? this.trainerOf(slot).id : null;
-    return this.party.filter(b => !b.isFainted() && !b.caught && !b.isActive() && (owner === null || b.owner === owner));
+    if (slot > 0 && this.wildPartner) return [];
+    return this.party.filter(b => b !== this.wildPartner && !b.isFainted() && !b.caught && !b.isActive() && (owner === null || b.owner === owner));
   }
 
   /**

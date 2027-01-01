@@ -32,6 +32,16 @@ describe('a roaming Pokémon', () => {
     expect(h.request.result.roamer).toEqual({ hp: 40, status: 'BURN' });
   });
 
+  test('with player.trainers the result has it too', () => {
+    const h = new BattleHarness({
+      playerSide: { trainers: [{ id: 'me', name: 'ME', controller: 'human', party: [mon('slowpoke', 50, ['tackle'])] }] },
+      enemy: [mon('raikou', 50, ['spark'], { hp: 40 })], roamer: true,
+    }).start();
+    fight(h);
+    expect(h.request.result.trainers).toHaveLength(1);
+    expect(h.request.result.roamer).toEqual({ hp: 40, status: null });
+  });
+
   test.each([
     ['Shadow Tag', mon('wobbuffet', 50, ['tackle'], { ability: 'SHADOW_TAG' })],
     ['Arena Trap', mon('diglett', 50, ['tackle'], { ability: 'ARENA_TRAP' })],

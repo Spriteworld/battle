@@ -72,7 +72,7 @@ function shouldUse(battle, b, effect) {
     case 'fullRestore':
       return low;
     case 'healHp': {
-      const heal = HEAL_PARAM[effect.hp] ?? effect.hp;
+      const heal = effect.hp === 'quarter' ? Math.floor(b.maxHp / 4) : HEAL_PARAM[effect.hp] ?? effect.hp;
       return low || b.maxHp - b.hp > heal;
     }
     case 'cureCondition':
@@ -102,8 +102,8 @@ function mistUp(battle, b) {
 export function trainerItemCommand(battle, b, ai, slot) {
   const side = b.side;
   const items = side.aiItems;
-  if (!ai.flags.has('items') || side.wild || !items?.length || b.isFainted()) return null;
-  const validMons = side.party.filter(p => p.hp > 0).length;
+  if (!ai.flags.has('items') || b.wild || !items?.length || b.isFainted()) return null;
+  const validMons = side.party.filter(p => p.hp > 0 && !p.wild).length;
   for (let i = 0; i < items.length; i++) {
     if (i !== 0 && validMons > side.aiItemsNo - i + 1) continue;
     if (!items[i]) continue;

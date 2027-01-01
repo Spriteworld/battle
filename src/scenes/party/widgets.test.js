@@ -96,6 +96,19 @@ describe('MonCard', () => {
     expect(card.visible).toBe(true);
   });
 
+  test('the level changes colour at the level cap', () => {
+    const { card } = make();
+    const capped = () => card.list.find(o => /^Lv/.test(o.text)).style.color === theme.text.levelCap.color;
+    card.setMon(monView(0));
+    expect(capped()).toBe(false);
+    for (const expNext of [100, null]) {
+      card.setMon(monView(0, { expLevel: 100, expNext }));
+      expect(capped()).toBe(true);
+    }
+    card.setMon(monView(0, { expLevel: undefined, expNext: undefined }));
+    expect(capped()).toBe(false);
+  });
+
   test('a short card has no numbers; a fainted mon shows FNT; an empty slot hides', () => {
     const { card } = make(28);
     card.setMon(monView(1, { hp: 0 }));
@@ -140,6 +153,21 @@ describe('MonCard', () => {
     card.setMon(monView(0, { hp: 7, status: 'BURNED' }));
     expect(shown()).toEqual(expect.arrayContaining(['HP', '7/20', 'BRN']));
     expect(shown()).not.toContain('NOT ABLE');
+  });
+
+  test('a mark is a badge beside the HP and status; a short card, an egg and a noted card show none', () => {
+    const { card } = make(42);
+    card.setMon(monView(0, { hp: 7, status: 'BURNED', mark: 'EVOLVE' }));
+    expect(textsIn(card)).toEqual(expect.arrayContaining(['EVOLVE', '7/20', 'BRN']));
+    card.setMon(monView(0, { hp: 7, mark: 'EVOLVE', note: 'ABLE' }));
+    expect(textsIn(card)).not.toContain('EVOLVE');
+    card.setMon({ ...eggMonView(5), mark: 'EVOLVE' });
+    expect(textsIn(card)).not.toContain('EVOLVE');
+    card.setMon(monView(0, { hp: 7 }));
+    expect(textsIn(card)).not.toContain('EVOLVE');
+    const short = make(28).card;
+    short.setMon(monView(0, { mark: 'EVOLVE' }));
+    expect(textsIn(short)).not.toContain('EVOLVE');
   });
 
   test('the card shows the status badge only: Pokérus is left to the summary', () => {

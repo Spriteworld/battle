@@ -63,6 +63,22 @@ describe('physicalSpecialSplit', () => {
     expect(shown(vine({ physicalSpecialSplit: true }))).toBe('physical');
   });
 
+  test('the learn-move request carries it too, for the known moves and the new one', () => {
+    const ask = (features) => {
+      const h = new BattleHarness({
+        generation: 3, type: 'wild', seed: 1, features,
+        player: [mon('bulbasaur', 19, ['tackle', 'growl', 'leech seed', 'vine whip'])], // Razor Leaf at 20
+        enemy: [mon('chansey', 60, ['splash'], { hp: 1 })],
+      }).start();
+      h.forceHit().forceNoCrit().fight(0);
+      const { request } = h;
+      expect(request).toMatchObject({ kind: 'learnMove', moveName: 'RAZOR LEAF' });
+      return [request.moves[3].category, request.moveCategory];
+    };
+    expect(ask()).toEqual(['SPECIAL', 'SPECIAL']);
+    expect(ask({ physicalSpecialSplit: true })).toEqual(['PHYSICAL', 'PHYSICAL']);
+  });
+
   test('Gen 2 with the split: Mirror Coat answers Shadow Ball (special by category, though Ghost is a physical type)', () => {
     const duel = features => new BattleHarness({
       generation: 2, type: 'wild', seed: 1, features,

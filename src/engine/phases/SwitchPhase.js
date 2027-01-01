@@ -43,7 +43,7 @@ export default class SwitchPhase extends Phase {
       if (out.isFainted() || battle.ended) break;
       const pursuer = phase.battler;
       if (pursuer.isFainted() || !pursuer.isActive()) continue;
-      if (battle.generation >= 3 && (pursuer.status === STATUS.SLEEP || pursuer.status === STATUS.FROZEN)) continue;
+      if (battle.generation >= 3 && !battle.features.legendsStatus && (pursuer.status === STATUS.SLEEP || pursuer.status === STATUS.FROZEN)) continue;
       if (Abilities.isLoafing(viewOf(pursuer))) continue;
       battle.queue.removeWhere(p => p === phase);
       phase.command = { ...phase.command, pursuit: true, target: out.battlerIndex };

@@ -64,6 +64,8 @@ export const ABILITY_BAR = Object.freeze({ width: 116, height: 28 });
 
 /** The BACK button's size: a tab on the bottom row's top edge, at the left. */
 export const BACK_BUTTON = Object.freeze({ width: 36, height: 14 });
+/** The quick ball button's size: at the left, over the BACK button's place. */
+export const BALL_BUTTON = Object.freeze({ width: 36, height: 38 });
 const MOVE_INFO_WIDTH = 80;
 
 /** Ball tray geometry (`SideHud`): ball size and gap, and the tray window's padding. */
@@ -160,6 +162,7 @@ const HUD_MAX_WIDTH = 168;
  * @property {Rect} list item and option lists (top right)
  * @property {Rect} yesNo the YES/NO box (right, above the bottom row)
  * @property {Rect} back the BACK button (left, on the bottom row's top edge)
+ * @property {Rect} ball the quick ball button (left, over the BACK button)
  * @property {Record<number, HudSpot>} huds by side: ball tray and condition chips
  * @property {{x: number, y: number, align: 'right'}} weather the weather chip (top right; the enemy's ability bar
  *   covers it while it shows)
@@ -289,6 +292,7 @@ export function battleLayout(format, slots, screen = DEFAULT_SCREEN, { trainer =
     list: { x: W - 152, y: MARGIN, width: 148, height: bottomY - MARGIN * 2 },
     yesNo: { x: W - 58, y: bottomY - 48, width: 54, height: 44 },
     back: { x: MARGIN, y: bottomY - BACK_BUTTON.height - 1, ...BACK_BUTTON },
+    ball: { x: MARGIN, y: bottomY - BACK_BUTTON.height - 2 - BALL_BUTTON.height, ...BALL_BUTTON },
     huds,
     weather: { x: W - MARGIN, y: MARGIN, align: 'right' },
     // One per side, against that side's screen edge (it slides in from there): the enemy's in the top-right

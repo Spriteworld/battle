@@ -9,13 +9,14 @@ import { teraOption } from '../phases/TerastallizePhase.js';
 
 /**
  * AI command selection (docs/AI.md). The battler's AI is a preset with flags (ai/presets.js): `random` keeps
- * the M2 AI (a random usable move at a random foe); the others score each move (ai/moveScoring.js) and pick
+ * the random AI (a random usable move at a random foe); the others score each move (ai/moveScoring.js) and pick
  * by the preset's rule. With the `switching` flag a trainer's Pokémon may switch out first (ai/switching.js); with
  * `items` its trainer may use an item next (ai/trainerItems.js).
  * Every roll uses the `ai` rng stream, so AI changes never shift battle rolls.
  */
 
 const DEFAULT_AI = resolveAi('random');
+const WILD_AI = resolveAi('wild');
 
 /**
  * The AI that plays a battler: its side's (enemy), or its slot's trainer's (player-side AI slots).
@@ -23,6 +24,7 @@ const DEFAULT_AI = resolveAi('random');
  * @returns {import('./presets.js').AiSpec}
  */
 export function aiFor(battler) {
+  if (battler.wild && !battler.side.wild) return WILD_AI; // beside a trainer (enemy.wildPartner)
   return aiForSlot(battler.side, slotOfIndex(battler.battlerIndex));
 }
 
@@ -89,11 +91,11 @@ function fightCommand(battle, battler, ai, slot) {
  */
 export function aiTerastallizes(battle, battler) {
   if (!teraOption(battle, battler)) return false;
-  const party = battler.side.party.filter(p => p.owner === battler.owner);
+  const party = battler.side.party.filter(p => p.owner === battler.owner && !p.wild);
   return party[party.length - 1] === battler || party.every(p => p === battler || p.isFainted() || p.caught);
 }
 
-/** The M2 AI: a random usable move at a random foe (rng labels `aiMove`, `aiTarget`). */
+/** The random AI: a random usable move at a random foe (rng labels `aiMove`, `aiTarget`). */
 function randomCommand(battle, battler, slot, usable) {
   const { m, i } = battle.rng.pick(usable.map(j => ({ m: battler.moves[j], i: j })), 'aiMove', 'ai');
   const targets = choosableTargets(battle.field, battler, m.def.target)

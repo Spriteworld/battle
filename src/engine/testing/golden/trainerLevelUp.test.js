@@ -1,7 +1,7 @@
 import BattleHarness, { mon } from '../BattleHarness.js';
 
 /**
- * Golden: a fixed-seed Gen 3 trainer single through the M6e/M9 end-of-battle flow: badge boosts, a
+ * Golden: a fixed-seed Gen 3 trainer single through the end-of-battle flow: badge boosts, a
  * level-up mid-battle with a move to learn (Leer forgotten for the new move), the next trainer
  * Pokémon sent out, prize money doubled by an Amulet Coin, and Pickup on a benched Zigzagoon.
  * If this snapshot changes, the event stream changed: check the diff is intended.

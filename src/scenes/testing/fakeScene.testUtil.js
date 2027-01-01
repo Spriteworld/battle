@@ -141,13 +141,14 @@ function createTweens(clock) {
  * @param {object} [opts]
  * @param {(key: string) => boolean} [opts.textures] which texture keys are loaded (default: all)
  * @param {(key: string) => boolean} [opts.audio] which audio keys are loaded (default: all)
+ * @param {Record<string, object>} [opts.json] the JSON cache, by key (default: empty)
  * @param {number} [opts.width=960] canvas width
  * @param {number} [opts.height=540] canvas height
  * @param {ReturnType<typeof createClock>} [opts.clock]
  * @returns {{scene: object, clock: ReturnType<typeof createClock>, press: (code: string) => void, loaded: object[],
  *   played: object[], tracks: object[], displayList: object[]}}
  */
-export function attachFakeSystems(scene, { textures = () => true, audio = () => true, width = 960, height = 540,
+export function attachFakeSystems(scene, { textures = () => true, audio = () => true, json = {}, width = 960, height = 540,
   clock = createClock() } = {}) {
   const displayList = [];
   const loaded = [];
@@ -156,6 +157,7 @@ export function attachFakeSystems(scene, { textures = () => true, audio = () => 
   const keyboard = new Phaser.Events.EventEmitter();
   const camera = Object.assign(new Phaser.Events.EventEmitter(), {
     zoom: 1, faded: null,
+    setViewport(x, y, width, height) { Object.assign(this, { x, y, width, height }); return this; },
     setZoom(z) { this.zoom = z; return this; },
     centerOn(x, y) { this.center = { x, y }; return this; },
     setBackgroundColor() { return this; },
@@ -205,13 +207,19 @@ export function attachFakeSystems(scene, { textures = () => true, audio = () => 
       audio: (key, url) => loaded.push({ kind: 'audio', key, url }),
       spritesheet: (key, url) => loaded.push({ kind: 'spritesheet', key, url }),
       atlas: (key, url, json) => loaded.push({ kind: 'atlas', key, url, json }),
+      json: (key, url) => loaded.push({ kind: 'json', key, url }),
       start() {},
     }),
-    cache: { audio: { exists: key => audio(key) } },
+    cache: { audio: { exists: key => audio(key), get: () => undefined }, json: { get: key => json[key] } },
     sound: {
       add(key, config = {}) {
+        const ended = [];
         const track = { key, volume: config.volume, loop: !!config.loop, playing: false,
+          get isPlaying() { return track.playing; },
           play() { track.playing = true; played.push(key); return track; },
+          /** Listen for `complete`; `finish()` plays the track out. */
+          once(event, callback) { if (event === 'complete') ended.push(callback); return track; },
+          finish() { track.playing = false; for (const callback of ended.splice(0)) callback(); },
           stop() { track.playing = false; return track; },
           setVolume(v) { track.volume = v; return track; },
           destroy() {} };

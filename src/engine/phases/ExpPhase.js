@@ -12,7 +12,10 @@ import { moveName } from '../text/messages.js';
  * - Gen 3: one level at a time, each with "grew to LV. N!" and that level's moves;
  * - Gen 2: one "grew to" for the final level, then the moves of every level passed;
  * - Gen 1: one "grew to", then the final level's moves only (pokered's skipped-levels quirk).
+ * With an Exp. Share that covers the whole party (`expShare` other than 'hold-item'), those that didn't take part are told
+ * in one line, after the ones that did: "The rest of the team gained N EXP. Points!" (Gen 6 on). Their level-ups follow it.
  * The `levelCap` battle feature stops EXP and levels there; a Pokémon at the cap only gets its EVs / stat exp.
+ * One that fights at another level (`battleLevel`) gains, grows and learns by its own.
  * A move it already knows is skipped. With four moves the battle suspends with a `learnMove` request:
  * `{ forget: 0–3 }` replaces that move, `{ forget: null }` gives up the new one.
  *
@@ -87,7 +90,7 @@ export default class ExpPhase extends Phase {
       level: foe.level,
       baseStats: foe.species.baseStats,
       evYield: foe.species.evYield,
-      trainer: battle.type === 'trainer',
+      trainer: !foe.wild,
       expShareOn: battle.expShareOn,
       receivers: party.map(b => ({
         participant: this.participants.has(b.partyIndex),
@@ -95,50 +98,66 @@ export default class ExpPhase extends Phase {
         luckyEgg: b.holdEffect === 'LUCKY_EGG',
         traded: !!b.spec.traded,
         fainted: b.isFainted(),
-        level: b.level,
+        level: b.ownLevel,
       })),
     }, battle.rules);
 
-    for (const grant of grants) {
+    const capped = b => b.levelCap < 100 && b.ownLevel >= b.levelCap;
+    const rest = battle.features.expShare === 'hold-item' ? []
+      : grants.filter(g => !this.participants.has(g.index) && !capped(party[g.index]));
+    const together = rest.length > 1 ? new Set(rest) : new Set();
+    const ordered = [...grants.filter(g => !together.has(g)), ...together];
+
+    for (const grant of ordered) {
       const b = party[grant.index];
-      if (b.levelCap < 100 && b.level >= b.levelCap) {
+      if (capped(b)) {
         b.gainEffort(grant);
         continue;
       }
-      battle.message('gainedExp', { pokemon: b.name, boosted: grant.boosted ? ' a boosted' : '', exp: grant.exp });
+      if (!together.has(grant)) {
+        battle.message('gainedExp', { pokemon: b.name, boosted: grant.boosted ? ' a boosted' : '', exp: grant.exp });
+      } else if (grant === rest[0]) {
+        // Boosts and level gaps can give each its own amount: then it's the most any of them got.
+        const most = Math.max(...rest.map(g => g.exp));
+        battle.message(rest.every(g => g.exp === most) ? 'restGainedExp' : 'restGainedExpUpTo', { exp: most });
+      }
       b.gainEffort(grant);
       b.gainExp(grant.exp);
       battle.emit('exp:gain', {
         partyIndex: b.partyIndex, battlerIndex: b.battlerIndex, amount: grant.exp, boosted: grant.boosted,
-        exp: b.exp, level: b.level, expLevel: b.expView().expLevel, expNext: b.expView().expNext,
+        exp: b.exp, level: b.ownLevel, expLevel: b.expView().expLevel, expNext: b.expView().expNext,
       });
       yield* this.levelUp(battle, b);
     }
   }
 
   *levelUp(battle, b) {
-    if (b.level >= b.levelCap || b.expLevel <= b.level) return;
+    if (b.ownLevel >= b.levelCap || b.expLevel <= b.ownLevel) return;
     if (battle.generation >= 3) {
-      while (b.level < b.levelCap && b.expLevel > b.level) {
-        this.grow(battle, b, b.level + 1);
-        yield* this.learnMoves(battle, b, b.level);
+      while (b.ownLevel < b.levelCap && b.expLevel > b.ownLevel) {
+        this.grow(battle, b, b.ownLevel + 1);
+        yield* this.learnMoves(battle, b, b.ownLevel);
       }
       return;
     }
-    const from = b.level;
+    const from = b.ownLevel;
     this.grow(battle, b, b.expLevel);
-    const levels = battle.generation === 2 ? range(from + 1, b.level) : [b.level];
+    const levels = battle.generation === 2 ? range(from + 1, b.ownLevel) : [b.ownLevel];
     for (const level of levels) yield* this.learnMoves(battle, b, level);
   }
 
   grow(battle, b, level) {
-    const oldLevel = b.level;
-    const { oldStats, stats } = b.setLevel(level);
-    b.friendship = Mechanics.levelUpFriendship(b.friendship, { holdEffect: b.holdEffect, ball: b.spec.ball }, battle.rules);
-    battle.message('grewToLevel', { pokemon: b.name, level: b.level });
+    const oldLevel = b.ownLevel;
+    const { oldStats, stats } = b.growTo(level);
+    const { place } = battle.config.field;
+    b.friendship = Mechanics.levelUpFriendship(b.friendship, {
+      holdEffect: b.holdEffect, ball: b.spec.ball, atMetLocation: !!place && b.spec.metLocation === place,
+    }, battle.rules);
+    battle.message('grewToLevel', { pokemon: b.name, level: b.ownLevel });
     battle.emit('level:up', {
-      partyIndex: b.partyIndex, battlerIndex: b.battlerIndex, oldLevel, level: b.level,
-      oldStats, stats, hp: b.hp, maxHp: stats.hp, ...b.expView(),
+      partyIndex: b.partyIndex, battlerIndex: b.battlerIndex, oldLevel, level: b.ownLevel,
+      oldStats, stats, hp: b.hp, maxHp: b.battleLevel == null ? stats.hp : b.maxHp, ...b.expView(),
+      ...(b.battleLevel == null ? {} : { battleLevel: b.battleLevel }),
     });
   }
 
@@ -156,17 +175,15 @@ export default class ExpPhase extends Phase {
       }
       battle.message('tryToLearnMove1', { pokemon: b.name, move: name });
       battle.message('tryToLearnMove2', { pokemon: b.name });
-      battle.message('tryToLearnMove3', { move: name });
       const { forget } = yield {
         kind: 'learnMove', partyIndex: b.partyIndex, battlerIndex: b.battlerIndex, pokemon: b.name, ...b.side.ownerTag(b),
-        moveId, moveName: name, moveType: def.type, movePp: def.pp,
+        moveId, moveName: name, moveType: def.type, moveCategory: def.category, movePp: def.pp,
         moves: b.baseMoves.map((m, index) => ({
-          index, id: m.id, name: moveName(m.def), type: m.def.type, pp: m.pp, maxPp: m.maxPp,
+          index, id: m.id, name: moveName(m.def), type: m.def.type, category: m.def.category, pp: m.pp, maxPp: m.maxPp,
           forgettable: !isHmMove(m.id, battle.rules),
         })),
       };
       if (forget === null) {
-        battle.message('stopLearningMove', { move: name });
         battle.message('didNotLearnMove', { pokemon: b.name, move: name });
         battle.emit('move:not-learned', { partyIndex: b.partyIndex, battlerIndex: b.battlerIndex, moveId, moveName: name });
         continue;

@@ -1,7 +1,7 @@
 import BattleHarness, { mon } from '../testing/BattleHarness.js';
 
 /**
- * M4a move effects: side conditions, end-of-turn residuals (Ingrain, Curse, Nightmare, Yawn,
+ * Move effects: side conditions, end-of-turn residuals (Ingrain, Curse, Nightmare, Yawn,
  * Perish Song), Destiny Bond, Lock-On, crash damage, Pay Day, infatuation and Spikes.
  * Gen 3 (pokeemerald) expectations unless a test says otherwise.
  */
@@ -83,7 +83,7 @@ describe('MovePhase: side conditions', () => {
 
 // ─── End of turn ────────────────────────────────────────────────────────────
 
-describe('EndTurnPhase: M4 residuals', () => {
+describe('EndTurnPhase: residuals', () => {
   test('Ingrain heals 1/16 each turn and stops switching', () => {
     const h = duel(['ingrain', 'splash'], {}, { player: { hp: 50 }, bench: [mon('charmander', 50, ['scratch'])] });
     h.fight(0);
@@ -126,7 +126,7 @@ describe('EndTurnPhase: M4 residuals', () => {
 
 // ─── Move-time effects ──────────────────────────────────────────────────────
 
-describe('MovePhase: M4 move effects', () => {
+describe('MovePhase: move effects', () => {
   test('Destiny Bond takes the attacker down with the user', () => {
     const h = duel(['destiny bond'], { moves: ['tackle'], level: 5, species: 'slowpoke' }, { player: { hp: 1 } });
     h.forceHit().forceNoCrit().forceRoll(0).fight(0);

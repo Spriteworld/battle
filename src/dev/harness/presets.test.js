@@ -77,11 +77,9 @@ describe('setup weather', () => {
     expect(s.messages()).toContain('Rain continues to fall.');
   });
 
-  test('Gen 1 has no weather and Gen 2 has no hail', () => {
-    const gen1 = presetById('wild-gen1');
-    expect(() => configFromSetup({ ...gen1, weather: 'RAIN' })).toThrow(/Gen 1 has no rain/);
+  test('any generation takes any weather', () => {
+    expect(configFromSetup({ ...presetById('wild-gen1'), weather: 'RAIN' }).field).toEqual({ weather: 'RAIN' });
     const gen2 = presetById('trainer-gen2');
-    expect(() => configFromSetup({ ...gen2, weather: 'HAIL' })).toThrow(/Gen 2 has no hail/);
     expect(configFromSetup({ ...gen2, weather: 'SANDSTORM' }).field).toEqual({ weather: 'SANDSTORM' });
     expect(configFromSetup(gen2).field).toBeUndefined();
   });
@@ -162,14 +160,6 @@ describe('later-generation weather presets', () => {
       expect(s.messages()).toContain(line);
       expect(ofType(s, 'damage', { cause: 'weather' })).toEqual([]);
     }
-  });
-
-  test('fog is Gen 4+, the primal weathers Gen 6+, and Gen 9 has snow instead of hail', () => {
-    const gen3 = presetById('weather-hail');
-    expect(() => configFromSetup({ ...gen3, weather: 'FOG' })).toThrow(/Gen 3 has no fog/);
-    expect(() => configFromSetup({ ...gen3, generation: 5, weather: 'HEAVY_RAIN' })).toThrow(/Gen 5 has no heavy rain/);
-    expect(() => configFromSetup({ ...gen3, generation: 9 })).toThrow(/Gen 9 has no hail/);
-    expect(configFromSetup({ ...gen3, generation: 9, weather: 'SNOW' }).field).toEqual({ weather: 'SNOW' });
   });
 });
 

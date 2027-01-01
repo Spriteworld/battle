@@ -7,8 +7,11 @@ import { viewOf } from '../field/BattlerView.js';
  * amounts and effects live here once.
  */
 
+/** Whether a battler has frostbite: frozen, with the `legendsStatus` feature. */
+export const hasFrostbite = (battle, b) => b.status === STATUS.FROZEN && !!battle.features.legendsStatus;
+
 /**
- * Poison / Toxic / burn damage for this tick. Toxic raises the counter first (n/16, max 15).
+ * Poison / Toxic / burn / frostbite damage for this tick. Toxic raises the counter first (n/16, max 15).
  * @param {import('../Battle.js').default} battle
  * @param {import('../field/Battler.js').default} b
  * @returns {number}
@@ -18,6 +21,7 @@ export function statusDamage(battle, b) {
     b.summon.toxicCounter = Math.min(15, b.summon.toxicCounter + 1);
     return Mechanics.residualDamage('TOXIC', b.maxHp, battle.rules, b.summon.toxicCounter);
   }
+  if (b.status === STATUS.FROZEN) return Math.max(1, Math.floor(b.maxHp / 16)); // frostbite (hasFrostbite)
   return Mechanics.residualDamage(b.status === STATUS.BURN ? 'BURN' : 'POISON', b.maxHp, battle.rules);
 }
 

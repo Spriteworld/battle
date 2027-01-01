@@ -12,6 +12,20 @@ export function assetUrl(path, basePath = '/') {
 }
 
 /**
+ * Another scene can be fetching the same picture (the party card and the naming screen over it): the file that
+ * arrives second leaves the texture as it is, where Phaser would log "Texture key already in use". Call it once the
+ * image is queued.
+ */
+export function keepFirst(scene, key) {
+  scene.load.list?.iterate(file => {
+    if (file.key !== key || file.type !== 'image') return true;
+    const add = file.addToCache;
+    file.addToCache = function () { if (!scene.textures.exists(key)) add.call(this); };
+    return false;
+  });
+}
+
+/**
  * The texture `key` now (true) or later: queues `path` and calls `done(key)` when it loads.
  *
  * @param {Phaser.Scene} scene
@@ -25,6 +39,7 @@ export function ensureTexture(scene, { key, path }, { basePath = '/', done = nul
   if (!load || !path) return false;
   if (done) load.once(`filecomplete-image-${key}`, () => done(key));
   load.image(key, assetUrl(path, basePath));
+  keepFirst(scene, key);
   if (!load.isLoading?.()) load.start();
   return false;
 }

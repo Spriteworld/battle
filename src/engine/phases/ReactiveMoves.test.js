@@ -1,7 +1,7 @@
 import BattleHarness, { mon } from '../testing/BattleHarness.js';
 
 /**
- * M4b reactive moves: Counter, Mirror Coat, Bide, Rage, Uproar and Focus Punch (damage
+ * Reactive moves: Counter, Mirror Coat, Bide, Rage, Uproar and Focus Punch (damage
  * records, multi-turn locks, end-of-turn Uproar, turn-start Focus Punch). Gen 3 (pokeemerald)
  * unless noted. The player's Bulbasaur outspeeds the enemy unless a test says otherwise.
  */

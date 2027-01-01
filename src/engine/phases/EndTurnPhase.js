@@ -1,6 +1,6 @@
 import { lowHpLine } from '../field/trainerLines.js';
 import {
-  Mechanics, Abilities, STATUS, VOLATILE, WEATHER, SIDE_CONDITION, MOVE_FLAG, hasFlag, getMoveDef, applyDamageRandom,
+  Mechanics, Abilities, STATUS, VOLATILE, WEATHER, SIDE_CONDITION, FIELD_CONDITION, MOVE_FLAG, hasFlag, getMoveDef, applyDamageRandom,
 } from '@spriteworld/data';
 import Phase from '../core/Phase.js';
 import ReplaceFaintedPhase from './ReplaceFaintedPhase.js';
@@ -11,15 +11,16 @@ import { trapMoveName } from '../core/BattleContext.js';
 import { WEATHER_TEXT, moveName } from '../text/messages.js';
 import { hitSubstitute } from '../moves/substitute.js';
 import { rollDamageFor } from '../moves/damage.js';
-import { statusDamage, drainLeechSeed } from './residuals.js';
+import { statusDamage, hasFrostbite, drainLeechSeed } from './residuals.js';
 import { byFieldOrder, byPlayerFirst, compareFieldIndex } from '../field/BattleField.js';
 
-/** Types that take no sandstorm / hail damage. */
+/** Types that take no sandstorm / hail / volcanic ash damage. */
 const WEATHER_IMMUNE_TYPES = {
   [WEATHER.SANDSTORM]: ['ROCK', 'GROUND', 'STEEL'],
   [WEATHER.HAIL]: ['ICE'],
+  [WEATHER.ASH]: ['FIRE'],
 };
-const WEATHER_DAMAGE_TEXT = { [WEATHER.SANDSTORM]: 'buffetedBySand', [WEATHER.HAIL]: 'peltedByHail' };
+const WEATHER_DAMAGE_TEXT = { [WEATHER.SANDSTORM]: 'buffetedBySand', [WEATHER.HAIL]: 'peltedByHail', [WEATHER.ASH]: 'hurtByAsh' };
 /** Dig and Dive dodge weather damage. */
 const WEATHER_SHELTER = new Set(['UNDERGROUND', 'UNDERWATER']);
 
@@ -27,24 +28,32 @@ const WEATHER_SHELTER = new Set(['UNDERGROUND', 'UNDERWATER']);
 const TURN_TAGS = [
   VOLATILE.FLINCHED, VOLATILE.PROTECTED, VOLATILE.ENDURING, VOLATILE.HELPING_HAND,
   VOLATILE.FOLLOW_ME, VOLATILE.MAGIC_COAT, VOLATILE.SNATCH,
+  VOLATILE.POWDER, VOLATILE.ELECTRIFIED, VOLATILE.BEAK_BLAST, VOLATILE.SHELL_TRAP,
 ];
 
 /** Timed side conditions, in pokeemerald's countdown order. */
-const TIMED_CONDITIONS = [SIDE_CONDITION.REFLECT, SIDE_CONDITION.LIGHT_SCREEN, SIDE_CONDITION.MIST, SIDE_CONDITION.SAFEGUARD];
+const TIMED_CONDITIONS = [SIDE_CONDITION.REFLECT, SIDE_CONDITION.LIGHT_SCREEN, SIDE_CONDITION.MIST, SIDE_CONDITION.SAFEGUARD,
+  SIDE_CONDITION.TAILWIND, SIDE_CONDITION.LUCKY_CHANT, SIDE_CONDITION.AURORA_VEIL,
+  SIDE_CONDITION.RAINBOW, SIDE_CONDITION.SEA_OF_FIRE, SIDE_CONDITION.SWAMP,
+  SIDE_CONDITION.WIDE_GUARD, SIDE_CONDITION.QUICK_GUARD, SIDE_CONDITION.CRAFTY_SHIELD, SIDE_CONDITION.MAT_BLOCK,
+];
 
-/** Tags with a `turns` countdown that end silently (Lock-On, Charge). */
-const COUNTDOWN_TAGS = [VOLATILE.LOCK_ON, VOLATILE.CHARGED];
+/** Tags with a `turns` countdown that end silently (Lock-On, Charge, Laser Focus, Throat Chop). */
+const COUNTDOWN_TAGS = [VOLATILE.LOCK_ON, VOLATILE.CHARGED, VOLATILE.LASER_FOCUS, VOLATILE.THROAT_CHOP];
+/** Gen 4+ tags with a `turns` countdown and a text when they end. */
+const TIMED_TAGS = [VOLATILE.MAGNET_RISE, VOLATILE.TELEKINESIS, VOLATILE.EMBARGO, VOLATILE.HEAL_BLOCK];
 
 /**
  * End of turn, in pokeemerald's order (battle_util DoFieldEndTurnEffects, then
  * DoBattlerEndTurnEffects for each battler by speed):
  * 1. Side conditions count down (Reflect, Light Screen, Mist, Safeguard), then Wish (ENDTURN_WISH).
- * 2. Weather: countdown or "continues" text, then sandstorm / hail damage.
+ * 2. Weather: countdown or "continues" text, then sandstorm / hail / ash damage (ash can burn too).
  * 3. Per battler: Ingrain, abilities, held items (ENDTURN_ITEMS1), Leech Seed, poison / Toxic,
  *    burn, Nightmare, Curse, binding damage, Uproar, Disable, Encore, Lock-On / Charge countdowns,
  *    Taunt, Yawn, held items again (ENDTURN_ITEMS2), Gen 2 thaw.
  * 4. Future Sight / Doom Desire land, then Perish Song counts (HandleWishPerishSongOnTurnEnd).
  *    Gen 2 lands Future Sight first of all (pokecrystal HandleBetweenTurnEffects).
+ *    Gen 4+: Octolock's drops, then the rooms, Gravity and the terrains count down.
  * 5. One-turn tags (flinch, Protect, Endure, Helping Hand) end; turnsOnField counts up.
  * 6. ReplaceFaintedPhase (after any residual faints): `turn:end` and slot refills.
  *
@@ -65,11 +74,15 @@ export default class EndTurnPhase extends Phase {
     for (const b of order) this.residuals(battle, b);
     if (!gen2) this.futureAttacks(battle);
     for (const b of order) this.perishSong(battle, b);
+    for (const b of order) this.octolock(battle, b);
+    for (const b of order) this.syrupBomb(battle, b);
+    this.fieldConditions(battle);
     // pokecrystal: Leftovers, Mysteryberry, then the healing items, after Perish Song.
     if (gen2) gen2EndTurnItems(battle, playerFirst(battle));
 
     for (const b of battle.field.activeBattlers()) {
       for (const tag of TURN_TAGS) battle.ctx.removeTag(viewOf(b), tag, { silent: true });
+      this.endRoost(battle, b);
       b.summon.turnsOnField += 1;
     }
     // The enemy trainer's `lastLowHp` line after weather and residual damage (field/trainerLines.js).
@@ -118,6 +131,59 @@ export default class EndTurnPhase extends Phase {
     }
   }
 
+  // ─── Gen 4+ moves ─────────────────────────────────────────────────────────
+
+  /** The rooms, Gravity, the terrains, Ion Deluge and Fairy Lock count down. */
+  fieldConditions(battle) {
+    for (const [condition, state] of Object.entries(battle.field.conditions)) {
+      if (state.turns == null) continue;
+      state.turns -= 1;
+      if (state.turns <= 0) battle.ctx.removeFieldCondition(condition);
+    }
+  }
+
+  /** Octolock: Defense and Sp. Def fall a stage each turn. */
+  octolock(battle, b) {
+    const hold = b.getTag(VOLATILE.OCTOLOCK);
+    if (!hold || b.isFainted() || !b.isActive()) return;
+    const holder = battle.ctx.battler(hold.sourceIndex);
+    battle.ctx.changeStatStages(viewOf(b), { defense: -1, spDefense: -1 }, holder ? { source: holder } : {});
+  }
+
+  /** Syrup Bomb: Speed falls a stage each turn, for three turns or until its user leaves (HOLD_TAGS). */
+  syrupBomb(battle, b) {
+    const syrup = b.getTag(VOLATILE.SYRUP_BOMB);
+    if (!syrup || b.isFainted() || !b.isActive()) return;
+    const source = battle.ctx.battler(syrup.sourceIndex);
+    battle.ctx.changeStatStages(viewOf(b), { speed: -1 }, source ? { source } : {});
+    if (syrup.turns > 1) battle.ctx.updateTag(viewOf(b), VOLATILE.SYRUP_BOMB, { ...syrup, turns: syrup.turns - 1 });
+    else battle.ctx.removeTag(viewOf(b), VOLATILE.SYRUP_BOMB, { silent: true });
+  }
+
+  /** Roost: the Flying type comes back, unless something else changed the types since. */
+  endRoost(battle, b) {
+    const roost = b.getTag(VOLATILE.ROOSTING);
+    if (!roost) return;
+    battle.ctx.removeTag(viewOf(b), VOLATILE.ROOSTING, { silent: true });
+    const without = roost.types.filter(t => t !== 'FLYING');
+    if (b.types.join() === (without.join() || 'NORMAL')) battle.ctx.setTypes(viewOf(b), roost.types, { silent: true });
+  }
+
+  /** Sea of Fire (1/8, Fire types excepted), then Grassy Terrain (1/16 back to whatever stands on the ground). */
+  fieldResiduals(battle, b) {
+    const { ctx } = battle;
+    const v = viewOf(b);
+    if (b.side.conditions[SIDE_CONDITION.SEA_OF_FIRE] && !b.types.includes('FIRE') && !b.hasAbility('MAGIC_GUARD')) {
+      ctx.message('hurtBySeaOfFire', { pokemon: v });
+      ctx.damage(v, Math.max(1, Math.floor(b.maxHp / 8)), { cause: 'seaOfFire' });
+    }
+    if (b.isFainted() || b.hp >= b.maxHp || b.hasTag(VOLATILE.HEAL_BLOCK)) return;
+    if (ctx.fieldTerrain === FIELD_CONDITION.GRASSY_TERRAIN && ctx.isGrounded(v) && !b.hasTag(VOLATILE.SEMI_INVULNERABLE)) {
+      ctx.message('grassyTerrainHealed', { pokemon: v });
+      ctx.heal(v, Math.max(1, Math.floor(b.maxHp / 16)), { cause: 'grassyTerrain', silent: true });
+    }
+  }
+
   // ─── Slot effects: Wish, Future Sight ─────────────────────────────────────
 
   /**
@@ -136,7 +202,7 @@ export default class EndTurnPhase extends Phase {
       if (!b || b.isFainted()) continue;
       const v = viewOf(b);
       ctx.message('wishCameTrue', { pokemon: wish.sourceName });
-      if (b.hp >= b.maxHp) {
+      if (b.hp >= b.maxHp || b.hasTag(VOLATILE.HEAL_BLOCK)) {
         ctx.message('hpFull', { pokemon: v });
         continue;
       }
@@ -247,6 +313,9 @@ export default class EndTurnPhase extends Phase {
       const v = viewOf(b);
       battle.ctx.message(WEATHER_DAMAGE_TEXT[weather], { pokemon: v });
       battle.ctx.damage(v, Math.max(1, Math.floor(b.maxHp / 16)), { cause: 'weather' });
+      if (weather === WEATHER.ASH && !b.isFainted() && !b.status && battle.rng.int(100, 'ashBurn') < Mechanics.ASH_BURN_CHANCE) {
+        battle.ctx.trySetStatus(v, STATUS.BURN);
+      }
     }
   }
 
@@ -268,7 +337,13 @@ export default class EndTurnPhase extends Phase {
     const v = viewOf(b);
     const alive = () => !b.isFainted() && b.isActive();
 
-    if (alive() && b.hasTag(VOLATILE.INGRAIN) && b.hp < b.maxHp) {
+    if (alive()) this.fieldResiduals(battle, b);
+    const healable = !b.hasTag(VOLATILE.HEAL_BLOCK);
+    if (alive() && healable && b.hasTag(VOLATILE.AQUA_RING) && b.hp < b.maxHp) {
+      ctx.message('aquaRingHealed', { pokemon: v });
+      ctx.heal(v, Math.max(1, Math.floor(b.maxHp / 16)), { cause: 'aquaRing', silent: true });
+    }
+    if (alive() && healable && b.hasTag(VOLATILE.INGRAIN) && b.hp < b.maxHp) {
       ctx.message('absorbedNutrients', { pokemon: v });
       ctx.heal(v, Math.max(1, Math.floor(b.maxHp / 16)), { cause: 'ingrain', silent: true });
     }
@@ -305,6 +380,11 @@ export default class EndTurnPhase extends Phase {
       ctx.damage(v, b.hasAbility('HEATPROOF') ? Math.max(1, Math.floor(burn / 2)) : burn, { cause: 'burn' });
     }
 
+    if (alive() && hasFrostbite(battle, b)) {
+      ctx.message('hurtByFrostbite', { pokemon: v });
+      ctx.damage(v, statusDamage(battle, b), { cause: 'frostbite' });
+    }
+
     if (alive() && b.hasTag(VOLATILE.NIGHTMARE)) {
       if (b.status === STATUS.SLEEP) {
         ctx.message('lockedInNightmare', { pokemon: v });
@@ -317,6 +397,12 @@ export default class EndTurnPhase extends Phase {
     if (alive() && b.hasTag(VOLATILE.CURSED)) {
       ctx.message('afflictedByCurse', { pokemon: v });
       ctx.damage(v, Math.max(1, Math.floor(b.maxHp / 4)), { cause: 'curse' });
+    }
+
+    if (alive() && b.hasTag(VOLATILE.SALT_CURED) && !b.hasAbility('MAGIC_GUARD')) {
+      const soaked = b.types.some(t => ['WATER', 'STEEL'].includes(String(t).toUpperCase()));
+      ctx.message('hurtBySaltCure', { pokemon: v });
+      ctx.damage(v, Math.max(1, Math.floor(b.maxHp / (soaked ? 4 : 8))), { cause: 'saltCure' });
     }
   }
 
@@ -334,7 +420,7 @@ export default class EndTurnPhase extends Phase {
         ctx.removeTag(v, VOLATILE.BOUND);
       } else {
         ctx.message('hurtByTrap', { pokemon: v, move: trapMoveName(tag, gen) });
-        ctx.damage(v, Math.max(1, Math.floor(b.maxHp / 16)), { cause: 'bind' });
+        ctx.damage(v, Math.max(1, Math.floor(b.maxHp / (gen >= 6 ? 8 : 16))), { cause: 'bind' });
       }
     }
 
@@ -374,6 +460,11 @@ export default class EndTurnPhase extends Phase {
       if (t.turns <= 0) ctx.removeTag(v, tag, { silent: true });
     }
 
+    for (const tag of TIMED_TAGS) {
+      const t = b.getTag(tag);
+      if (alive() && t?.turns != null && --t.turns <= 0) ctx.removeTag(v, tag);
+    }
+
     // Taunt counts down silently.
     const taunt = b.getTag(VOLATILE.TAUNT);
     if (alive() && taunt && --taunt.turns <= 0) ctx.removeTag(v, VOLATILE.TAUNT, { silent: true });
@@ -391,7 +482,7 @@ export default class EndTurnPhase extends Phase {
     // pokeemerald ENDTURN_ITEMS2 (moveTurn TRUE): status berries for a status set this turn (Yawn).
     if (gen >= 3 && alive()) endTurnItem(battle, b, true);
 
-    if (alive() && b.status === STATUS.FROZEN && Mechanics.thawTiming(gen) === 'endOfTurn'
+    if (alive() && b.status === STATUS.FROZEN && !hasFrostbite(battle, b) && Mechanics.thawTiming(gen) === 'endOfTurn'
       && Mechanics.rollThaw(battle.rng.port('thaw'), gen)) {
       ctx.cureStatus(v);
     }
@@ -420,11 +511,12 @@ function playerFirst(battle) {
     .sort(byPlayerFirst);
 }
 
-/** Active battlers, fastest first (ties in field order). */
+/** Active battlers, fastest first (slowest first in Trick Room; ties in field order). */
 function byspeed(battle) {
   const field = { weather: battle.ctx.weather };
+  const way = battle.field.conditions[FIELD_CONDITION.TRICK_ROOM] ? -1 : 1;
   return battle.field.activeBattlers()
     .map(b => ({ b, s: b.effectiveSpeed(field) }))
-    .sort((x, y) => y.s - x.s || byFieldOrder(x.b, y.b))
+    .sort((x, y) => way * (y.s - x.s) || byFieldOrder(x.b, y.b))
     .map(x => x.b);
 }

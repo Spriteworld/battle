@@ -8,7 +8,7 @@
   `node_modules` has Linux-only esbuild / Rollup binaries and can't start Vite itself.
 - Jest maps `phaser` to `__mocks__/phaser.js`: a `Scene` with a `DataManager` registry (`get`/`set`, emitting
   `setdata-<key>` then `changedata-<key>` on its `events`) and stateful `GameObjects` (GameObject, Container, Image,
-  Sprite, NineSlice, Text, Graphics recording its draw `commands`, Rectangle) that keep position, scale, alpha, tint,
+  Sprite, TileSprite, NineSlice, Text, Graphics recording its draw `commands`, Rectangle, Zone, ParticleEmitter) that keep position, scale, alpha, tint,
   depth, visibility and texture. Like Phaser's, every GameObject has a `name` field and `setName`, so a subclass
   defining a getter-only `name` throws in Jest as it does in the browser. Modules that subclass Phaser classes import, and the scenes run, under Node.
 - `npx jest --coverage --coverageReporters=html` writes a browsable report to `coverage/index.html` (git-ignored).
@@ -20,16 +20,17 @@
 
 Widgets and `BattleScene` run under Jest against fake scene systems, with no browser:
 
-- `attachFakeSystems(scene, { textures, audio, width, height, clock })` gives a mock `Scene` an `add` factory, a
+- `attachFakeSystems(scene, { textures, audio, json, width, height, clock })` gives a mock `Scene` an `add` factory, a
   manual `time` / `tweens` clock, `load`, `cache`, `textures`, `sound`, `scale`, `cameras` and keyboard `input`. It
   returns `{ scene, clock, press(code), loaded, played, tracks, displayList, camera }`. `textures` / `audio` are
-  predicates for which keys exist (default: all of them).
+  predicates for which keys exist (default: all of them); `json` is the JSON cache by key (default: empty).
 - `fakeScene(fake)` makes a bare scene with those systems, for testing a widget on its own. `textsIn(container)` lists
   the text in a container, depth-first.
 - `clock.run({ until, ms, maxSteps })` advances to the next timer or tween end, again and again, until `until()` holds
   (or nothing is scheduled), and returns whether it was met. A tween ends at
   `delay + duration × (repeat + 1) × (yoyo ? 2 : 1)`; endless tweens (`repeat: -1`) never schedule.
-- `press('KeyZ')` fires a keydown: Z / Enter / Space confirm, X / Escape cancel, arrows and WASD move.
+- `press('KeyZ')` fires a keydown: Z / Enter / Space confirm, X / Escape / Backspace cancel, arrows and WASD move, R is the
+  pad's R.
 - `add.zone`, `add.particles` and `make.graphics(config, addToScene)` are there for the field indicators. The Phaser
   mock (`__mocks__/phaser.js`) records `Graphics` draw commands (`commands`, including `fillEllipse` / `fillPoints`)
   and `generateTexture` calls, has `Zone`, a `ParticleEmitter` that keeps its `config` and `emitting` flag,
@@ -94,7 +95,7 @@ events' `side` / `slot` rather than counting.
 | `storedMon.test.js` | the game contract with data's stored Pokémon (`buildStoredMon`, as character keeps them), Gen 1–3: the party passed in is not changed, `result.party` hands back the same records (`pid`, nickname, OT IDs …) with the battle's changes, a result party is a valid spec for the next battle (HP, PP, EXP, level), replay; PP Ups, stored EVs, shininess from personality / DVs, Pokérus doubling EVs, a held berry used up; the bag as a `{ list, remove }` adapter (one `remove` per item used, empty items gone from the request) and as a plain object. character's end of it is `character/src/battle/battle.integration.test.js` |
 | `testing/determinism.test.js` | same seed + responses → identical log (Gen 1–3); `Battle.replay`, including a raid where trainers drop out and join back (`setController` in the command log) |
 | `raid.test.js` | `player.trainers` (config errors, one trainer for every slot, owners), controllers (1 human + 3 AI, 2 + 2, own bench and bag, dropping out, joining back, replay), raid rules (turn and faint limits, revival, running, the catch) |
-| `formats.test.js` | the M7b field layouts: triple (0, 2, 4 v 1, 3, 5), horde (0 v 1, 3, 5, 7, 9; intro, target picks, spread cut), boss (wild and trainer), raid (0, 2, 4, 6 v 1; no running), sextuple (0, 2 … 10 v 1, 3 … 11; eleven targets, Surf hits six) |
+| `formats.test.js` | the field layouts: triple (0, 2, 4 v 1, 3, 5), horde (0 v 1, 3, 5, 7, 9; intro, target picks, spread cut), boss (wild and trainer), raid (0, 2, 4, 6 v 1; no running), sextuple (0, 2 … 10 v 1, 3 … 11; eleven targets, Surf hits six) |
 | `moves/targeting.test.js` | targeting tables: `choosableTargets` and `resolveTargets` for every `MOVE_TARGET` from a player and an enemy doubles position (no pick, ally picked, foe picked), singles, fainted-pick retargeting |
 | `testing/fuzz.test.js` | 200 seeds × (Gen 1/2/3 trainer and wild singles, Gen 3 trainer/wild doubles (one trainer run with half the Pokémon given Lightning Rod, Pressure or a trapping ability), trainer/wild triples, wild hordes, trainer/wild boss, wild raids (also with one trainer per slot, human or AI, flipping controllers mid-battle, under raid rules with a turn and faint limit, revivals and the catch), a trainer double with two trainers, trainer/wild 6v6), and 100 seeds of every other format × battle type × Gen 1–3 the default ruleset types allow (Gen 1/2 doubles, triples, hordes, bosses, raids and 6v6; a test checks the matrix is complete), movesets drawn from every move of the gen: HP in bounds, stages in ±6, PP ≥ 0, no fainted active battler, battle ends (or is a stalemate: no HP change in 50 turns), nothing after `battle:end`, contiguous `seq` |
 | `testing/fuzz.test.js` "smart vs smart" | 20 seeds × every format × battle type × Gen 1–3 with both sides played by the `smart` AI (player slots as AI trainers) and the enemy trainer carrying 0–4 random usable items (`playRandom(…, { ai: true })`): the same invariants |
@@ -105,40 +106,32 @@ events' `side` / `slot` rather than counting.
 | `testing/golden/*.test.js` | event-log snapshots of scripted battles (`wildSingle`: Gen 1/3 wild, Gen 3 wild catch; `genQuirks`: Gen 1/2 trainer singles through the M4e quirks; `abilities`: a Gen 3 trainer single through the ability hooks; `wildBoss`: a Gen 3 boss-format battle against a 3-bar, 2-action boss; `wildHorde`: a Gen 3 horde under a world ruleset that allows it, Surf down to one foe, then a catch; `trainerTriple`: a Gen 3 trainer triple through edge and centre reach; `trainerLevelUp`: a Gen 3 trainer single through level-up, prize money and Pickup; `trainerDouble`: a Gen 3 trainer double through Helping Hand, Follow Me, Lightning Rod, Magnitude on all others and a two-slot replacement; `raid`: a Gen 3 raid of one human and three AI trainers against a 2-bar Snorlax, with a revival, a win and an AI trainer's catch; `trainerItems`: a Gen 3 gym leader using X Defend on turn 1 and a Super Potion on its last Pokémon). **Update snapshots only on purpose** (`npx jest -u <file>`) and check the diff |
 | `phases/EveryMove.test.js` | one battle test per Gen 1–3 move (ids 1–354) in Gen 3 rules (see below) |
 | `phases/GenDifferences.test.js` | one battle per move behaviour that changes between generations, for each generation in data's `GEN_DIFFERENCES` registry (see below) |
-| `phases/Weather.test.js` | the later weathers: the battle-start weather line, fog and snow at the end of the turn, Safety Goggles, weather rocks, the primal weathers (moves blocked or fizzling, Air Lock, strong winds, ending on switch-out or faint, one replacing another), Gen 9 snow from Hail |
-| `phases/MoveEffects.test.js` | M4a: Reflect/Safeguard/Spikes and Rapid Spin, Ingrain, Curse, Yawn, Perish Song, Destiny Bond, Lock-On, Hi Jump Kick crash, Pay Day money, infatuation |
+| `phases/ModernMoves.test.js` | Gen 4–8 moves (ids 355+) in the generation each came in: field and side conditions, hazards, protection, turn order and called moves, switching, two-turn moves, moves for everyone on the field, blocks, damage, how the AI rates them |
+| `phases/Gen9Moves.test.js` | the Gen 9 and Legends: Arceus moves (ids 827+): types taken from the user, guards, Salt Cure and Syrup Bomb, Shed Tail, Revival Blessing, moves that can't be used twice running |
+| `phases/Weather.test.js` | the later weathers: the battle-start weather line, fog and snow at the end of the turn, Safety Goggles, weather rocks, volcanic ash and the map's strong winds, the primal weathers (moves blocked or fizzling, Air Lock, strong winds, ending on switch-out or faint, one replacing another), Gen 9 snow from Snowscape |
+| `phases/MoveEffects.test.js` | Reflect/Safeguard/Spikes and Rapid Spin, Ingrain, Curse, Yawn, Perish Song, Destiny Bond, Lock-On, Hi Jump Kick crash, Pay Day money, infatuation |
+| `phases/{CalledMoves,CopyMoves,DelayedMoves,InterceptMoves,ItemMoves,MoveRestrictions,ReactiveMoves,Substitute,SwitchMoves,Trapping,Gen1Binding}.test.js` | moves by family: Metronome and Sleep Talk, Mimic / Sketch / Transform, Future Sight / Wish, Follow Me / Magic Coat / Snatch / Lightning Rod, Thief / Knock Off / Trick, Disable / Encore / Taunt, Counter / Bide / Focus Punch, Substitute, Roar / Baton Pass / Pursuit, trapping and running, Gen 1's Wrap |
+| `phases/{ExpPhase,CapturePhase,BattleEndPhase,ResidualPhase,ShiftOfferPhase,TerastallizePhase}.test.js`, `core/Terastallize.test.js` | EXP, level-ups and the learn-move request; catching; prize money, badges, Pickup and Pokérus after the battle; end-of-turn damage; the switch offered when a trainer sends out the next Pokémon; Terastallization |
+| `phases/{SafariPhase,WildFleePhase,ghost}.test.js` | Safari Zone battles, roaming Pokémon that flee, the unidentified ghost |
+| `items/*.test.js` | bag items (medicine, PP, battle items) and held items, by generation |
+| `config.test.js`, `features.test.js` | the battle config's checks; the battle features, per generation and switched on or off |
+| `field/*.test.js`, `core/eventPositions.test.js` | battler indexes and field order, stats, the view, boss segments, who fainted to what (`BattleResult.faints`), trainers' mid-battle lines, events' `side` / `slot` |
+| `swapMoves.test.js`, `triples.test.js`, `ScriptedBattle.test.js` | reordering moves while choosing commands; triple targeting, Shift and auto-centring; the scripted driver for made-up battles |
+| `dev/showdown/showdownLog.test.js` | the Showdown replay page's log reader |
 | `dev/harness/*.test.js` | harness Showdown team text, session (steps, undo, replays) and the page under jsdom (see TestHarness.md) |
 | `dev/gallery/*.test.js` | the UI gallery's fixture teams (levels, shiny, statuses, Pokérus, PP) and the row grouping behind the alignment check (overlap, windows, tolerance) |
-| `scenes/**/*.test.js` | the scene's pure modules: themes, screen fit, cursor maths, input key maps, volume, layouts for every format, viewState over recorded battles, eventSteps (every Events.md event has a step), CommandFlow (valid responses for every format and request kind against real battles), labels, info boxes, sprite feet (`footOrigin`), text styles (`UiText`), asset keys and preload, the evolution sequence and EvolutionScene under the Phaser mock; the widgets (BattleInfo, BattleFieldView, AbilityBar, FightMenu; the shared party widgets MonCard, MonDetailPane, SummaryScreen and PartyScreen in `party/`) and BattleScene under the fake scene systems (every format, wild / trainer / catch / boss / raid / horde playthroughs, back-outs and refusals, the learn-move, PP-item and catch screens, FOV, theme, volume, resize, errors) |
-| `e2e/*.spec.js` (Playwright) | harness page and Phaser dev page in headless Chromium; `scenes.spec.js` also plays a battle with the mouse alone (hover tooltips, menu clicks, right click back, a target picked by clicking its box) and a battle and an evolution on a virtual gamepad (`installGamepad`, `padPress`, `padStick` in `e2e/fixtures.js`: a fake `navigator.getGamepads` whose `timestamp` must be `performance.now()`, or Phaser ignores the pad) |
-| `phases/MovePhase.test.js` | M3 move behaviour translated from PokeRogue's move tests with Gen 3 (and some Gen 1) expectations: status and immunities, sleep/freeze/paralysis/confusion, residuals, stat stages, multi-hit, fixed damage, OHKO, drain/recoil, Explosion, Minimize/Stomp, Recover/Rest, Fly/Gust, Hyper Beam, Thrash, Wrap trapping, Protect, weather |
-
-## Screenshots
-
-`npm run shots` takes the shared party UI's screenshots from the UI gallery (docs/TestHarness.md#ui-gallery) into
-`docs/screenshots/`. It is a separate Playwright config (`playwright.shots.config.js`, specs in `shots/*.shots.js`), so
-`npm run test:e2e` never writes images.
-
-- **Themes are projects.** `light` writes `<name>.png`, `dark` writes `<name>-dark.png`; both run in parallel.
-- **Pick shots by tag or name:** `npm run shots -- --grep @summary`, `--grep @character`, `--grep "party-moves"`,
-  `--project dark`. Tags: `@party`, `@summary`, `@character`.
-- **One page load, many states.** The `gallery` fixture (`shots/fixtures.js`) opens the gallery once and changes
-  what it shows with `gallery.show({...})`; `gallery.shot(name)` screenshots the canvas element alone (1920×1080, device
-  scale 1).
-
-Adding a shot: add a test to `shots/party.shots.js` (or a new `*.shots.js`) with the state and a file name, and link the
-image from the doc it illustrates. A new team goes in `GALLERY_TEAMS` (`src/dev/gallery/fixtures.js`).
-
-The battle scene's screenshots still come from `e2e/zz-shots.spec.js` (`THEME=dark` for the dark ones).
+| `scenes/**/*.test.js` | the scene's pure modules: themes, screen fit, cursor maths, input key maps, volume, layouts for every format, viewState over recorded battles, eventSteps (every Events.md event has a step), CommandFlow (valid responses for every format and request kind against real battles), labels, info boxes, sprite feet (`footOrigin`), text styles (`UiText`), asset keys and preload, the evolution sequence and EvolutionScene under the Phaser mock; the widgets (BattleInfo, BattleFieldView, AbilityBar, FightMenu; the shared party widgets MonCard, MonDetailPane, SummaryScreen, PartyScreen and LearnMoveScreen in `party/`) and BattleScene under the fake scene systems (every format, wild / trainer / catch / boss / raid / horde playthroughs, back-outs and refusals, the learn-move, PP-item and catch screens, FOV, theme, volume, resize, errors) |
+| `e2e/*.spec.js` (Playwright) | harness page and Phaser dev page in headless Chromium; `scenes.spec.js` also plays a battle with the mouse alone (hover tooltips, menu clicks, right click back, a target picked by clicking its box) and a battle and an evolution on a virtual gamepad (`installGamepad`, `padPress`, `padStick` in `e2e/fixtures.js`: a fake `navigator.getGamepads` whose `timestamp` must be `performance.now()`, or Phaser ignores the pad); `moveAnims.spec.js` checks moves play their own animation; `gallery.spec.js` checks the UI gallery and its rows (`@gallery`, `@align`) |
+| `phases/MovePhase.test.js` | move behaviour translated from PokeRogue's move tests with Gen 3 (and some Gen 1) expectations: status and immunities, sleep/freeze/paralysis/confusion, residuals, stat stages, multi-hit, fixed damage, OHKO, drain/recoil, Explosion, Minimize/Stomp, Recover/Rest, Fly/Gust, Hyper Beam, Thrash, Wrap trapping, Protect, weather |
 
 ## Battle assets
 
 `src/scenes/battle/publicAssets.test.js` checks the asset links in `public/` against the `worlds/_base` submodule: each
-link resolves, and every path `scenes/battle/assets.js` builds is present (Pokémon sprites and icons for #1–386, balls,
-type and category icons, backgrounds, sounds, music, trainer sprites). It is skipped until the submodule is checked out (`git submodule update --init`). A missing file
+link resolves, and every path `scenes/battle/assets.js` builds is present (Pokémon sprites, icons and cries for #1–386, balls and their
+throwing art, type and category icons, backgrounds, sounds, music, effects, move animations, trainer sprites, and the pictures of Safari Zone
+battles, the ghost and the party screens). It is skipped until the submodule is checked out (`git submodule update --init`). A missing file
 world-base doesn't ship yet goes in `KNOWN_MISSING`, and a test fails once that file arrives, as a reminder to remove the entry.
-The e2e `scenes.spec.js` checks that a trainer preset loads its sprite and that the harness lists the trainer sprites
-(screenshot: [trainer-sprite.png](screenshots/trainer-sprite.png)).
+The e2e `scenes.spec.js` checks that a trainer preset loads its sprite and that the harness lists the trainer sprites.
 
 ## Every move
 

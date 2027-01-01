@@ -1,4 +1,4 @@
-import { STATS, VOLATILE, NATURES, GROWTH, Mechanics, calcStats, gen12Dvs, getBattleSpecies, getHeldItem, normalizeItemId, hadPokerus, pokerusState, isShiny } from '@spriteworld/data';
+import { STATS, VOLATILE, SIDE_CONDITION, FIELD_CONDITION, NATURES, GROWTH, Mechanics, calcStats, gen12Dvs, getBattleSpecies, getHeldItem, hiddenPowerOf, normalizeItemId, hadPokerus, pokerusState, isShiny } from '@spriteworld/data';
 import BattleError from '../core/BattleError.js';
 import MoveSlot from './MoveSlot.js';
 
@@ -30,6 +30,11 @@ function defaultGender(ratio) {
   return ratio === 100 ? 'FEMALE' : 'MALE';
 }
 
+const clampLevel = level => Math.max(1, Math.min(100, level));
+
+/** HP out of `from` as the same share of `to`: none and full stay so, and anything left is at least 1. */
+const scaleHp = (hp, from, to) => (hp <= 0 ? 0 : hp >= from ? to : Math.max(1, Math.min(to, Math.round(hp * to / from))));
+
 /**
  * A Pokémon in battle. Built from a plain spec; `toSpec()` gives the updated spec back.
  *
@@ -43,6 +48,7 @@ export default class Battler {
   /**
    * @param {object} spec
    * @param {number|string} spec.species - National dex id or species name
+   * @param {string} [spec.forme] - Which of the species' formes it is ('ATTACK'); unset = the plain one
    * @param {number} spec.level
    * @param {Array<number|string|object>} spec.moves
    * @param {object} [spec.ivs] - Gen 1/2: DVs (0–15)
@@ -56,9 +62,13 @@ export default class Battler {
    * @param {string} [spec.gender] - 'MALE' | 'FEMALE' | 'GENDERLESS' (defaults from the species ratio)
    * @param {number} [spec.friendship=70]
    * @param {number} [spec.exp] - Total EXP (defaults to the start of its level; kept within the level)
+   * @param {number} [spec.battleLevel] - The level it fights at, instead of `level`: its stats, max HP and everything a
+   *   move asks a level for go by this one, all battle long. EXP, level-ups, level-up moves and evolutions still follow
+   *   `level`, and so do `hp` here and in the result: it has the same share of its HP at either level
    * @param {boolean} [spec.traded] - Has another trainer's ID: boosted EXP
    * @param {{strain:number, days:number}|boolean|null} [spec.pokerus] - Pokérus (data StoredMon): has or had it
    *   doubles EVs / stat exp (data hadPokerus); a plain `true` still counts
+   * @param {number} [spec.markings] - The marks its trainer put on it in the PC, for the summary (1 ●, 2 ■, 4 ▲, 8 ♥)
    * @param {string} [spec.ball] - Ball it was caught in (Gen 3 Luxury Ball friendship)
    * @param {string} [spec.teraType] - Its Tera type ('Fire', 'STELLAR' …; default: its species' first type), for
    *   Terastallization (the terastallization battle feature)
@@ -67,21 +77,28 @@ export default class Battler {
   constructor(spec, rules) {
     if (!spec || spec.species === undefined) throw new BattleError('Battler spec needs a species');
     const generation = Mechanics.genNumber(rules);
-    let species = getBattleSpecies(spec.species, { generation: rules });
+    const { forme } = spec;
+    let species = getBattleSpecies(spec.species, { generation: rules, forme });
     if (!species) throw new BattleError(`Unknown species "${spec.species}" for generation ${generation}`);
     const gender = spec.gender ?? defaultGender(species.genderRatio);
     // A female of a species whose females are a form of their own (Meowstic) battles as that form (her abilities).
-    if (gender === 'FEMALE') species = getBattleSpecies(spec.species, { generation: rules, gender }) ?? species;
+    if (gender === 'FEMALE') species = getBattleSpecies(spec.species, { generation: rules, gender, forme }) ?? species;
     if (!Array.isArray(spec.moves) || spec.moves.length === 0) throw new BattleError(`${species.species}: spec.moves is required`);
 
     this.spec = spec;
     /** A Pokémon Tower ghost nobody has identified: named GHOST, and `view()` keeps the rest back (Battle.ghost). */
     this.disguised = false;
+    /** A wild Pokémon, not a trainer's (its side sets it). */
+    this.wild = false;
     this.generation = generation;
     /** The generation with its battle features (battle.rules); data lookups take it. */
     this.rules = rules;
     this.species = species;
-    this.level = Math.max(1, Math.min(100, spec.level ?? 5));
+    /** The level its EXP has reached: `level`, unless the spec's `battleLevel` has it fight at another. */
+    this.ownLevel = clampLevel(spec.level ?? 5);
+    /** The spec's `battleLevel`, or null. */
+    this.battleLevel = spec.battleLevel == null ? null : clampLevel(spec.battleLevel);
+    this.level = this.battleLevel ?? this.ownLevel;
     this.nickname = spec.nickname ?? null;
     this.nature = generation >= 3 ? String(spec.nature ?? NATURES.HARDY.name).toUpperCase() : null;
     // The abilities / heldItems battle features decide whether they exist (defaults: Gen 3+ / Gen 2+).
@@ -122,12 +139,15 @@ export default class Battler {
     this.stats = this.computeStats();
     /** Growth rate (data GROWTH value) for EXP and levels. */
     this.growth = species.growth ?? GROWTH.MEDIUM_FAST;
-    const low = Mechanics.expForLevel(this.growth, this.level);
-    const high = this.level >= 100 ? low : Mechanics.expForLevel(this.growth, this.level + 1) - 1;
-    /** Total EXP, always within the current level. */
+    const low = Mechanics.expForLevel(this.growth, this.ownLevel);
+    const high = this.ownLevel >= 100 ? low : Mechanics.expForLevel(this.growth, this.ownLevel + 1) - 1;
+    /** Total EXP, always within its own level. */
     this.exp = Math.max(low, Math.min(high, spec.exp ?? low));
 
-    this.hp = Math.max(0, Math.min(spec.hp ?? this.stats.hp, this.stats.hp));
+    this.hp = Math.max(0, Math.min(this.battleLevel == null || spec.hp == null
+      ? spec.hp ?? this.stats.hp : scaleHp(spec.hp, this.computeStats(this.ivs, this.ownLevel).hp, this.stats.hp), this.stats.hp));
+    /** HP it came in with, at the level it fights at. */
+    this.startHp = this.hp;
     this.status = spec.status ?? null;
     /** Shiny, as the games work it out (data isShiny: personality and OT IDs, Gen 2 DVs); a spec's own
      * `shiny: true/false` (hand-written harness specs) wins. */
@@ -155,16 +175,17 @@ export default class Battler {
    * - leveledUp / expGained: for the result (pending evolutions, EXP totals)
      * - knockedOff: Knock Off took its item (pokeemerald knockedOffMons): it can't steal or Trick
      * - usedItem: the last held item it used up, for Recycle (pokeemerald usedHeldItems)
+     * - faint: how it last went down (field/faintRecord.js), for the result
      */
-    this.battleData = { participated: false, knockedOff: false, usedItem: null, leveledUp: false, expGained: 0 };
+    this.battleData = { participated: false, knockedOff: false, usedItem: null, ateBerry: false, timesHit: 0, leveledUp: false, expGained: 0, faint: null };
     /** Boss segments: `{segments, segmentIndex, actionsPerTurn}` (shields left), or null. Set by the Battle (field/bossSegments.js). */
     this.boss = null;
   }
 
-  /** Its stats at its level, from data's `calcStats` (the same rules as the party screen). */
-  computeStats(ivs = this.ivs) {
+  /** Its stats at a level (the one it fights at), from data's `calcStats` (the same rules as the party screen). */
+  computeStats(ivs = this.ivs, level = this.level) {
     const out = calcStats({
-      species: this.baseSpecies.species, baseStats: this.baseSpecies.baseStats, level: this.level,
+      species: this.baseSpecies.species, baseStats: this.baseSpecies.baseStats, level,
       nature: this.nature ?? NATURES.HARDY.name, ivs, evs: this.evs,
     }, this.generation);
     if (this.generation === 1) out.special = out.spAttack;
@@ -195,6 +216,8 @@ export default class Battler {
       stages: freshStages(), tags: {}, turnsOnField: 0, toxicCounter: 0, lastCommand: null, lastHitMoveType: null,
       lastMoveId: null, lastTakenMoveId: null, saved: null, badgeBoost: null,
       firstTurn: 2, abilityPending: [], synchronize: null, form: null, participants: new Set(), preTeraTypes: null,
+      // Last Resort's move record; whether the last move failed (Stomping Tantrum).
+      usedMoveIds: [], lastMoveFailed: false,
     };
   }
 
@@ -232,11 +255,14 @@ export default class Battler {
      * - hitBy: battlerIndexes that damaged this battler this turn (Revenge)
      * - moveDamage: the last physical / special move hit taken and its dealer (Counter, Mirror
      *   Coat, Focus Punch; pokeemerald gProtectStructs physicalDmg/specialDmg)
+     * - moveDamage.last / lastBy: the last move hit of either kind (Metal Burst, Comeuppance)
      * - cancelled: it lost its turn (Uproar ends at the end of the turn)
+     * - statsRaised / statsLowered: a stat stage changed this turn (Burning Jealousy, Lash Out)
      */
     this.turn = {
       acted: false, damageTaken: 0, lastHitBy: null, hitBy: [], cancelled: false,
-      moveDamage: { physical: 0, physicalBy: null, special: 0, specialBy: null },
+      moveDamage: { physical: 0, physicalBy: null, special: 0, specialBy: null, last: 0, lastBy: null },
+      statsRaised: false, statsLowered: false,
     };
   }
 
@@ -278,18 +304,29 @@ export default class Battler {
   }
 
   /** The held item's battle definition (data getHeldItem), or null; null under Klutz (Gen 4 ability). */
-  get heldItem() { return this.hasAbility('KLUTZ') ? null : getHeldItem(this.item, this.generation); }
+  get heldItem() { return this.itemSuppressed ? null : getHeldItem(this.item, this.generation); }
+
+  /** Klutz, Embargo and Magic Room stop the held item working. */
+  get itemSuppressed() {
+    return this.hasAbility('KLUTZ') || this.hasTag(VOLATILE.EMBARGO)
+      || !!this.side?.field?.conditions[FIELD_CONDITION.MAGIC_ROOM];
+  }
+
+  /** Gastro Acid and Core Enforcer: neither the ability nor the passive works. */
+  get abilitySuppressed() { return this.hasTag(VOLATILE.GASTRO_ACID); }
 
   /** Hold-effect key of the held item ('FLINCH'), null with no item or no effect. */
   get holdEffect() { return this.heldItem?.holdEffect ?? null; }
 
   /** Whether the ability or the passive is `key` (upper-snake). */
   hasAbility(key) {
+    if (this.abilitySuppressed) return false;
     return this.ability === key || (!!this.passive && this.passive === key);
   }
 
   /** The ability for data's calc inputs: the key, or `[ability, passive]` while a passive differs. */
   get abilityKeys() {
+    if (this.abilitySuppressed) return null;
     return this.passive && this.passive !== this.ability ? [this.ability, this.passive] : this.ability;
   }
 
@@ -313,6 +350,8 @@ export default class Battler {
       badgeBoost: this.badgeBoost,
       slowStart: this.hasTag(VOLATILE.SLOW_START),
       unburden: this.hasTag(VOLATILE.UNBURDEN) && !this.item,
+      tailwind: !!this.side?.conditions[SIDE_CONDITION.TAILWIND],
+      swamp: !!this.side?.conditions[SIDE_CONDITION.SWAMP],
     }, this.rules, field);
   }
 
@@ -352,6 +391,25 @@ export default class Battler {
   }
 
   /**
+   * A level its EXP reached (`ownLevel`). One that fights at a `battleLevel` stays there, with the stats and HP it has.
+   * @returns {{oldStats:object, stats:object}} its stats at its own level before and after
+   */
+  growTo(level) {
+    if (this.battleLevel == null) return this.setLevel(level);
+    const oldStats = this.ownStats();
+    this.ownLevel = clampLevel(level);
+    this.battleData.leveledUp = true;
+    return { oldStats, stats: this.ownStats() };
+  }
+
+  /** Its own stats (not a transformed one's) at its own level. */
+  ownStats() {
+    const saved = this.summon?.saved;
+    if (this.battleLevel == null) return { ...(saved?.stats ?? this.stats) };
+    return this.computeStats(saved && 'ivs' in saved ? saved.ivs : this.ivs, this.ownLevel);
+  }
+
+  /**
    * Change level and recompute stats; HP rises by the max HP gained (damage taken is kept).
    * While transformed only its own (saved) stats and max HP change.
    * @returns {{oldStats:object, stats:object}} its own stats before and after
@@ -360,7 +418,8 @@ export default class Battler {
     const saved = this.summon?.saved;
     const own = () => (saved && 'stats' in saved ? saved.stats : this.stats);
     const oldStats = { ...own() };
-    this.level = Math.max(1, Math.min(100, level));
+    this.level = clampLevel(level);
+    this.ownLevel = this.level;
     const fresh = this.computeStats(saved && 'ivs' in saved ? saved.ivs : this.ivs);
     if (saved && 'stats' in saved) {
       saved.stats = fresh;
@@ -454,8 +513,16 @@ export default class Battler {
     };
   }
 
+  /** The forme it looks like: the one it changed into in battle (Castform's 'RAINY'), else its species'; null for the plain one. */
+  get forme() {
+    const forme = this.summon.form ?? this.species.forme;
+    return !forme || forme === 'NORMAL' ? null : forme;
+  }
+
   /** Snapshot for events and getState(). */
   view() {
+    const summary = this.summaryView();
+    const hiddenPower = (id) => { const h = hiddenPowerOf(id, summary.ivs, this.rules); return h ? { hiddenPower: h } : {}; };
     return {
       battlerIndex: this.battlerIndex, side: this.side?.index ?? -1, partyIndex: this.partyIndex,
       name: this.name, species: this.species.id, speciesName: this.species.displayName ?? this.species.species, level: this.level,
@@ -466,8 +533,11 @@ export default class Battler {
       moves: this.moves.map(m => ({
         id: m.id, name: m.name, pp: m.pp, maxPp: m.maxPp, type: m.def.type, target: m.def.target,
         category: m.def.category ?? null, power: m.def.power ?? null, accuracy: m.def.accuracy ?? null,
+        ...hiddenPower(m.id),
       })),
-      ...this.summaryView(),
+      ...summary,
+      ...(this.forme ? { forme: this.forme } : {}),
+      ...(this.wild ? { wild: true } : {}),
       ...(this.boss ? { boss: { ...this.boss } } : {}),
       ...(this.passive ? { passive: this.passive } : {}),
       ...(this.teraType ? { teraType: this.teraType } : {}),
@@ -495,13 +565,14 @@ export default class Battler {
       otId: this.spec.tid ?? this.spec.ot?.tid ?? null, ball: this.spec.ball ?? null,
       evs: this.evSpec(), otName: this.spec.otName ?? null,
       metLevel: this.spec.metLevel ?? null, metLocation: this.spec.metLocation ?? null,
+      markings: this.spec.markings ?? 0,
     };
   }
 
   /** The EXP bar: `exp` (total), `expLevel` (total at the current level), `expNext` (at the next; = expLevel at the level cap). */
   expView() {
-    const expLevel = Mechanics.expForLevel(this.growth, this.level);
-    const expNext = this.level >= this.levelCap ? expLevel : Mechanics.expForLevel(this.growth, this.level + 1);
+    const expLevel = Mechanics.expForLevel(this.growth, this.ownLevel);
+    const expNext = this.ownLevel >= this.levelCap ? expLevel : Mechanics.expForLevel(this.growth, this.ownLevel + 1);
     return { exp: this.exp, expLevel, expNext };
   }
 
@@ -521,9 +592,15 @@ export default class Battler {
   toSpec() {
     const own = this.summon?.saved?.stats ?? this.stats;
     const spec = {
-      ...this.spec, level: this.level, exp: this.exp, hp: Math.min(this.hp, own.hp), status: this.status,
+      ...this.spec, level: this.ownLevel, exp: this.exp, hp: Math.min(this.hp, own.hp), status: this.status,
       friendship: this.friendship, moves: this.baseMoves.map(m => m.toSpec()),
     };
+    if (this.battleLevel != null) {
+      // The share of its HP it has left, at its own level; exactly what it came in with if nothing changed.
+      const untouched = this.hp === this.startHp && this.ownLevel === clampLevel(this.spec.level ?? 5) && this.spec.hp != null;
+      spec.hp = untouched ? this.spec.hp : scaleHp(spec.hp, own.hp, this.ownStats().hp);
+      delete spec.battleLevel;
+    }
     if (this.battleData.evsChanged) spec.evs = this.evSpec();
     if (this.partyItem || 'item' in spec) spec.item = this.partyItem;
     if (this.status === 'SLEEP') spec.statusTurns = this.statusTurns;

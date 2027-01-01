@@ -1,7 +1,7 @@
 import BattleHarness, { mon } from '../testing/BattleHarness.js';
 
 /**
- * M3 move behaviour, translated from PokeRogue's test/tests/moves suites with Gen 3
+ * Move behaviour, translated from PokeRogue's test/tests/moves suites with Gen 3
  * (pokeemerald) expectations unless a test says otherwise. The player is set up to move
  * first; the enemy uses Splash unless a test needs it to act.
  */
@@ -13,6 +13,14 @@ const duel = (playerMoves, enemy = {}, extra = {}) => new BattleHarness({
 }).start();
 
 const texts = h => h.messages();
+
+describe('MovePhase: two-turn moves', () => {
+  test('the charging turn names its move (the scene plays its charging animation)', () => {
+    const h = duel(['solar beam']);
+    h.fight(0);
+    expect(h.events('volatile:add').find(e => e.tag === 'CHARGING')).toMatchObject({ battlerIndex: 0, moveId: 76 });
+  });
+});
 
 // ─── Status ─────────────────────────────────────────────────────────────────
 
@@ -383,7 +391,9 @@ describe('MovePhase: multi-turn moves', () => {
     expect(texts(h)).toContain('BULBASAUR was wrapped by Wild SNORLAX!');
     expect(texts(h)).toContain('BULBASAUR is hurt by WRAP!');
     expect(h.request.slots[0]).toMatchObject({ switchOptions: [], canRun: false });
-    h.battle.rng.force('aiMove', 1);
+    h.battle.rng.force('aiMove', 1, 1);
+    h.fight(0);
+    expect(h.request.slots[0].canRun).toBe(false);
     h.fight(0);
     expect(texts(h)).toContain('BULBASAUR was freed from WRAP!');
     expect(h.request.slots[0].canRun).toBe(true);
@@ -418,5 +428,64 @@ describe('MovePhase: Protect and weather', () => {
     expect(max - h.enemy().hp).toBe(Math.floor(max / 16));
     expect(h.player().hp).toBe(h.player().maxHp);
     expect(texts(h)).toContain('Wild RATTATA is buffeted by the sandstorm!');
+  });
+});
+
+// ─── Frostbite and drowsy ───────────────────────────────────────────────────
+
+describe('MovePhase: the legendsStatus feature', () => {
+  const legends = (playerMoves, enemy, { generation = 3, on = true } = {}) => new BattleHarness({
+    generation, features: { legendsStatus: on },
+    player: [mon('charmander', 50, playerMoves)],
+    enemy: [mon('snorlax', 60, enemy.moves ?? ['splash'], enemy.spec ?? {})],
+    seed: 1,
+  }).start();
+  const enemyActed = h => h.events('move:use').some(e => e.battlerIndex === 1);
+
+  test.each([1, 2, 3, 4])('gen %s: a Pokémon with frostbite acts, loses 1/16 of its HP and stays frostbitten', (generation) => {
+    const h = legends(['splash'], { spec: { status: 'FROZEN' } }, { generation });
+    const { hp, maxHp } = h.enemy();
+    h.fight(0);
+    expect(enemyActed(h)).toBe(true);
+    expect(texts(h)).toContain('Wild SNORLAX is hurt by its frostbite!');
+    expect(hp - h.enemy().hp).toBe(Math.floor(maxHp / 16));
+    expect(h.enemy().status).toBe('FROZEN');
+  });
+
+  test('a Fire hit heals frostbite; Powder Snow gives it', () => {
+    const h = legends(['ember', 'powder snow'], { spec: { status: 'FROZEN' } });
+    h.forceHit().forceEffect(false).fight(0);
+    expect(texts(h)).toContain("Wild SNORLAX's frostbite was healed!");
+    h.forceHit().forceEffect(true).fight(1);
+    expect(h.enemy().status).toBe('FROZEN');
+    expect(texts(h)).toContain('Wild SNORLAX got frostbite!');
+  });
+
+  test('a drowsy Pokémon acts two times in three, and loses no turn as it wears off', () => {
+    const h = legends(['splash'], { spec: { status: 'SLEEP', statusTurns: 3 } });
+    h.force('drowsy', 0).fight(0);
+    expect(enemyActed(h)).toBe(false);
+    expect(texts(h)).toContain('Wild SNORLAX is too drowsy to move!');
+    h.force('drowsy', 1).fight(0);
+    expect(enemyActed(h)).toBe(true);
+    expect(h.enemy().status).toBe('SLEEP');
+    h.fight(0);
+    expect(h.enemy().status).toBeNull();
+    expect(texts(h)).toContain('Wild SNORLAX is no longer drowsy!');
+    expect(h.events('move:use').filter(e => e.battlerIndex === 1)).toHaveLength(2);
+  });
+
+  test('Rest makes the user drowsy', () => {
+    const h = legends(['tackle'], { moves: ['rest'] });
+    h.forceHit().fight(0);
+    expect(h.enemy().status).toBe('SLEEP');
+    expect(texts(h).join(' ')).toMatch(/SNORLAX rested, but became drowsy!/);
+  });
+
+  test('without the feature nothing changes', () => {
+    const h = legends(['splash'], { spec: { status: 'FROZEN' } }, { on: false });
+    h.forceThaw(false).fight(0);
+    expect(texts(h)).toContain('Wild SNORLAX is frozen solid!');
+    expect(h.battle.getState().legendsStatus).toBeUndefined();
   });
 });

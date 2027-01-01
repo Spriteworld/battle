@@ -17,6 +17,9 @@ resolve: { dedupe: ['phaser'], alias: { phaser: resolve(__dirname, 'node_modules
 For gamepad support, the game's Phaser config needs `input: { gamepad: true }`. Without it the scenes have no
 `scene.input.gamepad` and only take keys and `UI_ACTION_EVENT` ([UI.md](UI.md) "Input").
 
+Leave `input.touch.capture` on (Phaser's default). With it off the browser follows each tap with a mouse press at
+the same spot, so a tap on FIGHT also picks the move that opens there.
+
 ## Engine API
 
 ```js
@@ -74,7 +77,7 @@ this.scene.start(SCENE_KEY, { battle: driver, onComplete: () => {} });
   move's id or name, case and punctuation ignored); a slot without it throws `BattleError`.
 - `{ say: 'text' }` (or a list of lines) is narration, not an answer: it is shown as a `message` event (`key:
   'scripted'`) before the next request is answered, e.g. the Old Man's "First, you need to weaken it…" before his
-  Tackle.
+  Tackle. One left over when the battle is won is shown just before it ends.
 - `then: 'player'` returns the request to the scene when the script runs out; the player's answers go through
   `submit`, which carries on with whatever script is left.
 - A script entry the battle refuses throws `BattleError`.
@@ -94,23 +97,24 @@ this.scene.start(SCENE_KEY, { battle: driver, onComplete: () => {} });
 | `safari` | off | `{ balls = 30, fleeRate, noRoom = false }`: a Safari Zone battle (wild singles; `player.party` may be empty). `player.sprite` (scene only) is then the player's back sprite, `playerSpritePath('red')`. See [BattleTypes.md](BattleTypes.md#safari-zone) |
 | `ghost` | off | `{ unveiled = false }`: a Pokémon Tower ghost (wild singles), unidentified or shown by the SILPH SCOPE. See [BattleTypes.md](BattleTypes.md#ghosts). A Pokédex should count it as seen at `ghost:unveil`, not at a `switch:in` with `ghost: true` |
 | `roamer` | off | `true`: a roaming Pokémon (wild singles) that flees each turn unless held; see [BattleTypes.md](BattleTypes.md#roaming-pokémon). Keep `result.roamer` for the next meeting |
-| `enemy` | — | `{ name, party: MonSpec[], ai = 'random', aiFlags = [], items = [], prizeMoney = 0, trainerClass, sprite, text }`; `name` is used for trainer text. `trainerClass` (scene only): picks the battle music (`musicFor`: gym leader, Elite Four, champion …); character passes its AI type. `ai`: an AI preset (the trainer's `use-ai`: `wild`, `trainer`, `gym_leader`, `elite_four`, `champions`, `gen_1` … `gen_8`, or `random`, `smartRandom`, `smart`); `aiFlags` adds flags or, with a leading `-`, removes them; `items` (trainer battles): up to 4 items the trainer uses by pokeemerald's rules. See [AI.md](AI.md). `prizeMoney` (trainer battles): the prize as the game works it out (character: highest level × 50 × `gameDef.prizeMoneyMultiplier`); the engine doubles it for an Amulet Coin and prints it on a win. `sprite` (trainer battles): the trainer's front sprite for the scene, a path under `basePath` or a URL (`/…`, `http:…`, `data:…`); it stands on the enemy base until the first send-out and comes back at the end. `text` (trainer battles): the trainer's own lines, each a string or an array of strings, each said at most once. Each string is cut into messages of at most two lines (`\n` breaks a line; a blank line ends a message early, as FRLG's `\p`). At the end: `defeat` follows "Player defeated X!", `victory` comes before the white-out (event `trainer:return` brings the trainer back first). Mid-battle, the trainer slides in to say them (pokeemerald-expansion's trainer slides): `start` before the first turn, `firstDown` when one of their Pokémon first faints (not their last), `lastSwitchIn` as they send out their last Pokémon, `lastLowHp` when their last Pokémon falls to ¼ HP or less. See `src/engine/field/trainerLines.js` |
-| `field` | `{}` | `{ weather, terrain, fishing, timeOfDay }`: `weather` (`RAIN`, `SUN`, `SANDSTORM`, `HAIL`; later gens also `FOG`, `SNOW`, `HARSH_SUN`, `HEAVY_RAIN`, `STRONG_WINDS`) is the weather the battle starts in, for good (character passes none yet: overworld weather doesn't reach battles); once the leads are out the battle says so ("It is raining."), before any switch-in ability. `terrain` is a data `BATTLE_TERRAIN` key (`UNDERWATER` powers the Dive Ball); `fishing: true` for a fishing encounter (Gen 2 Lure Ball); `timeOfDay`: `'morning'`, `'day'` or `'night'` for day/night friendship evolutions in `result.pendingEvolutions` (unset: they never come up) |
+| `enemy` | — | `{ name, party: MonSpec[], ai = 'random', aiFlags = [], items = [], prizeMoney = 0, trainerClass, sprite, text, wildPartner }`; `name` is used for trainer text. `trainerClass` (scene only): picks the battle music (`musicFor`: gym leader, Elite Four, champion …); character passes its AI type. `ai`: an AI preset (the trainer's `use-ai`: `wild`, `trainer`, `gym_leader`, `elite_four`, `champions`, `gen_1` … `gen_8`, or `random`, `smartRandom`, `smart`); `aiFlags` adds flags or, with a leading `-`, removes them; `items` (trainer battles): up to 4 items the trainer uses by pokeemerald's rules. See [AI.md](AI.md). `prizeMoney` (trainer battles): the prize as the game works it out (character: highest level × 50 × `gameDef.prizeMoneyMultiplier`); the engine doubles it for an Amulet Coin and prints it on a win. `sprite` (trainer battles): the trainer's front sprite for the scene, a path under `basePath` or a URL (`/…`, `http:…`, `data:…`); it stands on the enemy base until the first send-out and comes back at the end. `text` (trainer battles): the trainer's own lines, each a string or an array of strings, each said at most once. Each string is cut into messages of at most two lines (`\n` breaks a line; a blank line ends a message early, as FRLG's `\p`). At the end: `defeat` follows "Player defeated X!", `victory` comes before the white-out (event `trainer:return` brings the trainer back first). Mid-battle, the trainer slides in to say them (pokeemerald-expansion's trainer slides): `start` before the first turn, `firstDown` when one of their Pokémon first faints (not their last), `lastSwitchIn` as they send out their last Pokémon, `lastLowHp` when their last Pokémon falls to ¼ HP or less. See `src/engine/field/trainerLines.js`. `wildPartner` (trainer doubles only): a MonSpec for a wild Pokémon that fights beside the trainer's, in slot 1. The trainer sends their own one at a time into slot 0, and both must be beaten |
+| `field` | `{}` | `{ weather, terrain, fishing, timeOfDay, place }`: `weather` (`RAIN`, `SUN`, `SANDSTORM`, `HAIL`, `FOG`, `SNOW`, `HARSH_SUN`, `HEAVY_RAIN`, `STRONG_WINDS`, `LIGHT_FOG`, `WIND`, `ASH`; any of them in any generation) is the weather the battle starts in, for good (character passes the map's); once the leads are out the battle says so ("It is raining."), before any switch-in ability. `terrain` is a data `BATTLE_TERRAIN` key (`UNDERWATER` powers the Dive Ball); `fishing: true` for a fishing encounter (Gen 2 Lure Ball); `timeOfDay`: `'morning'`, `'day'` or `'night'` for day/night friendship evolutions in `result.pendingEvolutions` (unset: they never come up); `place`: where the battle is, named as the party's `metLocation` is, for the friendship bonus below |
 | `options.*` | | Each option's default comes from the ruleset's `options` when it sets one, else the default below |
 | `options.canRun` | `type === 'wild'`, except boss battles | Boss battles (the boss format, or a boss Pokémon) are never escapable, like trainer battles. A raid follows `ruleset.raid.canRun` (default `false`), which this overrides |
-| `options.canCatch` | `true` | `false`: wild Pokémon dodge every ball |
+| `options.canCatch` | `true` | `false`: wild Pokémon dodge every ball. Always `false` in a `ghost` battle |
 | `options.alwaysCatch` | `false` | `true`: every ball thrown at a wild Pokémon catches, with no roll and three wobbles (pokefirered's Old Man tutorial, `BATTLE_TYPE_OLD_MAN_TUTORIAL`). Trainers still block balls |
 | `options.exp` | `true` | `false`: no EXP, EVs or level-ups when a foe faints (link / Battle Frontier style battles) |
 | `options.pokerus` | `true` | `false`: no Pokérus infection or spread after the battle (Gen 2+; pokeemerald RandomlyGivePartyPokerus / PartySpreadPokerus) |
+| `options.whiteOut` | `true` | `false`: a loss leaves out the "whited out" text (a battle the story goes on from, such as FRLG's first rival battle) |
 | `options.battleStyle` | `'set'` | The games' SHIFT / SET option. `'shift'`: in a single trainer battle, when the foe's Pokémon faints and the trainer has another, the engine says "{trainer} is about to use {pokemon}." and asks a `switch` request with `reason: 'shift'` before sending it out (ShiftOfferPhase). Not offered when the player's Pokémon fainted too or there is no one to switch to |
 | `options.maxTurns` | `1000` | Battle ends in a draw when reached |
 | `features` | `{}` | Battle features: single rules changed without changing the generation (`physicalSpecialSplit`, `useModernCritMultiplier`, `typeChart`, `criticalCapture` …). Unset ones follow the generation. See [BattleFeatures.md](BattleFeatures.md) |
 | `dex` | none | The world's dex: a data DexSpec (data/docs/Dex.md) giving the world's species set and its changes to species data, evolutions and level-up learnsets. The engine builds it with data's `createDex` and carries it on `rules` (`{gen, features, dex}`). Battle species, moves learned on level-up and `result.pendingEvolutions` then follow the world. It is plain data, so a serialized battle keeps it |
 | `options.extras` | off | `{ passives, bossSegments }`. `passives: true` gives every Pokémon its PokeRogue passive (bosses always have theirs; see [BattleTypes.md](BattleTypes.md#passives)). `bossSegments` turns on boss HP segments in any format (they are always on in `boss` and `raid`) |
 
-**MonSpec:** `{ species, level, moves: (name | id | { id, pp, ppUps })[], nature?, ability?, item?, ivs?, evs?, hp?, status?, statusTurns?, nickname?, boss?, passive?, exp?, friendship?, traded?, pokerus?, ball?, personality?, tid?, sid?, shiny?, beauty? }`.
+**MonSpec:** `{ species, forme?, level, battleLevel?, moves: (name | id | { id, pp, ppUps })[], nature?, ability?, abilitySlot?, gender?, item?, teraType?, ivs?, evs?, hp?, status?, statusTurns?, nickname?, boss?, passive?, exp?, friendship?, traded?, pokerus?, ball?, personality?, tid?, sid?, shiny?, beauty? }`.
 A stored Pokémon (data's `StoredMon`, data/docs/StoredMon.md) is a valid MonSpec as it is. Fields the engine doesn't
-read (`pid`, `nickname`, `gender` …) pass through unchanged: `result.party[i]` is the spec back with `level`, `exp`,
+read (`pid` …) pass through unchanged: `result.party[i]` is the spec back with `level`, `exp`,
 `hp`, `status` / `statusTurns`, `friendship`, `moves`, `evs` (when they changed), `item` and `pokerus` updated, so a
 game can match it to its own record by its own id (`pid`).
 Shininess is worked out as the games do (data `isShiny`: `personality` with `tid` / `sid` in Gen 3, the DVs in Gen 2,
@@ -118,11 +122,17 @@ never in Gen 1); a hand-written spec may set `shiny: true` / `false` instead, wh
 EXP fields (player party): `exp` is the total EXP (default: the start of `level`; kept within the level); `friendship`
 (default 70) rises on level-up; `traded: true` (another trainer's ID) boosts EXP ×1.5 with "a boosted"; `pokerus`
 (`{ strain, days }`; a plain `true` still works) doubles EVs / stat exp when the Pokémon has or had it. After the
-battle Pokérus may infect a party member and spread (Gen 2+, `options.pokerus`, event `pokemon:pokerus`); `ball` (`luxury_ball`: +1 friendship per level-up, Gen 3); `personality` (Wurmple, Tyrogue
+battle Pokérus may infect a party member and spread (Gen 2+, `options.pokerus`, event `pokemon:pokerus`); `ball` (`luxury_ball`: +1 friendship per level-up, Gen 3+) and `metLocation` (+1 too when it is `field.place`); `personality` (Wurmple, Tyrogue
 ... Gen 3) and `beauty` (Feebas) feed the pending-evolution check.
+`battleLevel` is a level to fight at instead of `level` (level-matched battles): its stats and max HP, and all that asks
+for a level in a move, go by it for the whole battle. EXP, level-ups, new moves and evolutions still follow `level`. `hp`
+is at its own `level` both ways: it has the same share of its HP in the battle, and the result scales what is left back.
 `boss: N` or `{ segments: N, actionsPerTurn? }` (N ≥ 2) makes the Pokémon a boss with N HP segments where segments
 are on; an AI-controlled boss with `actionsPerTurn` (default: the ruleset's `boss.actionsPerTurn`, 1) acts that many times a turn. See
 [BattleTypes.md](BattleTypes.md#boss-segments).
+`ability` unset is the species' ability in `abilitySlot` (default `0`, the first); `gender` unset comes from the species' ratio: `GENDERLESS`, `FEMALE` for an
+all-female species, else `MALE`. `teraType` is the type it Terastallizes into (default: its species' first type).
+`forme`: one of the species' formes by name (`'ATTACK'`; data/docs/Dex.md "Formes"): its stats, types and pictures. Unset, or one the generation doesn't have, is the plain one.
 `passive`: the PokeRogue passive where passives are on (an ability key or name; `false` = none); unset, the species'
 own from PokeRogue's table. See [BattleTypes.md](BattleTypes.md#passives).
 `ivs`/`evs` take `STATS` keys or camelCase (`attack`, `spAttack` …). Gen 1/2 specs may give `special` for both special
@@ -136,12 +146,16 @@ stats; IVs there are DVs (0–15) and the HP DV is derived. Abilities apply from
 { kind: 'commands', turn, bag: [{ item, count, use, ppOne? }], ballTargets?: [battlerIndex], slots: [{
   slot, battlerIndex, side, name, struggle, canRun, canShift?, canTerastallize?, trappedBy?, continuing?, switchOptions: [partyIndex],
   moves: [{ moveIndex, id, name, type, category, pp, maxPp, target, disabled, reason,
-    targets: [battlerIndex], targetPositions: [{ side, slot }] }],
+    targets: [battlerIndex], targetPositions: [{ side, slot }], hiddenPower?: { type, power, category } }],
 }] }
 ```
 
+`hiddenPower` is on Hidden Power only: the type, power and category it has for this Pokémon (its `type` stays `NORMAL`, as the games show it). The category is by that type in Gen 2 and 3, and special from Gen 4 or with `physicalSpecialSplit`. The moves of `Battler.view()` carry it too.
+
+A move's `type` is the one its user gives it now: Tera Blast shows the Tera type once its user has Terastallized, Raging Bull the Tauros's breed, Ivy Cudgel the mask's. A Stellar Tera Blast or Tera Starstorm shows its own type.
+
 A trapped battler gets `switchOptions: []` and/or `canRun: false`; when a trapping ability does it, `trappedBy: { battlerIndex, ability }` names the holder (show pokeemerald's "X prevents escape with SHADOW TAG!"; a refused run or switch throws that text). `disabled` is true when the move can't be chosen; `reason` says why (`pp`, `disabled`, `torment`, `taunt`,
-`imprison`, `encore`, `choice` (a Choice Band lock), or `null`). `canShift: true` marks a triple's edge slots, which may send `shift`. `canTerastallize` (the `terastallization` [battle feature](BattleFeatures.md), Gen 9) is the type the slot's Pokémon would Terastallize into (`'FIRE'`, `'STELLAR'` …: the spec's `teraType`, else its species' first type), while its trainer hasn't Terastallized one this battle; wild Pokémon never do. `struggle` is true when every move is disabled. `continuing: { moveIndex }` (Gen 1 partial trapping) means FIGHT continues the Wrap / Bind / Clamp / Fire Spin attack: any fight command is accepted and its `moveIndex` / `target` are ignored; switching and running are still offered. `targets` lists the choosable targets. Empty means no choice (self, spread, singles). `targetPositions[i]` is
+`belch` (no Berry eaten yet), `healBlock`, `gravity`, `throatChop`, `twice` (Gigaton Hammer or Blood Moon, used last turn), `imprison`, `encore`, `choice` (a Choice Band lock), or `null`). `canShift: true` marks a triple's edge slots, which may send `shift`. `canTerastallize` (the `terastallization` [battle feature](BattleFeatures.md), Gen 9) is the type the slot's Pokémon would Terastallize into (`'FIRE'`, `'STELLAR'` …: the spec's `teraType`, else its species' first type), while its trainer hasn't Terastallized one this battle; wild Pokémon never do. `struggle` is true when every move is disabled. `continuing: { moveIndex }` (Gen 1 partial trapping) means FIGHT continues the Wrap / Bind / Clamp / Fire Spin attack: any fight command is accepted and its `moveIndex` / `target` are ignored; switching and running are still offered. `targets` lists the choosable targets. Empty means no choice (self, spread, singles). `targetPositions[i]` is
 the side and slot of `targets[i]`, for drawing the target picker; the command still sends `target: targets[i]`. With `player.trainers`, only `human` slots are listed (AI slots get their commands when the response comes in), each
 entry carries `owner` (its trainer id), `switchOptions` lists that trainer's bench only, and with several trainers
 each entry has its trainer's own `bag` instead of the top-level `bag`. Respond with
@@ -186,7 +200,10 @@ const bag = {
   comes back in `result.party`.
 
 **`switch`**: a replacement after a faint: `{ kind: 'switch', reason: 'faint', slots: [{ slot, options: [partyIndex] }] }`,
-or for Baton Pass (`reason: 'batonPass'`, one slot; the newcomer keeps the passer's stat stages and some volatiles).
+or for Baton Pass (`reason: 'batonPass'`, one slot; the newcomer keeps the passer's stat stages and some volatiles),
+or for a move that switches its user out, such as U-turn (`reason: 'pivot'`, one slot; nothing is passed on, except Shed Tail's substitute),
+or for Revival Blessing (`reason: 'revive'`, one slot: `options` are the fainted party members, and the pick comes
+back with half its HP and stays on the bench).
 Answer with `{ switches: [{ slot, partyIndex }] }`. `result.outcome` can also be `fled` (the wild Pokémon left).
 With `player.trainers` each slot carries `owner` and offers its trainer's bench only; AI slots aren't asked.
 
@@ -199,9 +216,11 @@ trainer sends `incoming` out), or `{ switches: [] }` to keep the Pokémon in. Th
 **`learnMove`**: a party Pokémon reached a level-up move with four moves known (ExpPhase, after a foe faints).
 
 ```js
-{ kind: 'learnMove', partyIndex, battlerIndex /* -1 on the bench */, pokemon, moveId, moveName, moveType, movePp,
-  moves: [{ index, id, name, type, pp, maxPp, forgettable }] }
+{ kind: 'learnMove', partyIndex, battlerIndex /* -1 on the bench */, pokemon, moveId, moveName, moveType, moveCategory, movePp,
+  moves: [{ index, id, name, type, category, pp, maxPp, forgettable }] }
 ```
+
+The categories are the battle's own (`physicalSpecialSplit`), not the generation's.
 
 Answer `{ forget: index }` to replace that move (the new move takes its slot with full PP), or `{ forget: null }` to
 give the new move up. `forgettable: false` marks an HM (data `isHmMove`); forgetting it throws
@@ -240,16 +259,21 @@ Answer `{ type }` with one of the commands.
   payDayMoney: 0,            // win: Pay Day coins × prizeMultiplier
   prizeMultiplier: 1,        // 2 with an Amulet Coin on the player's side
   expGained: number[],       // EXP each party member gained, by party index
+  faints: [{ partyIndex, cause, foe }],   // the party Pokémon that fainted in it and are still down (below)
   pendingEvolutions: [{ partyIndex, species, into, method, alsoCreates? }],
   catches: [{ spec, ball, metLevel, owner? }],
   safariBalls?: number,      // a Safari Zone battle: SAFARI BALLs left
   roamer?: { hp, status, statusTurns? },   // config.roamer: how the wild Pokémon left
-  trainers?: [{ id, name, controller, party, expGained, pendingEvolutions, caught }] }
+  trainers?: [{ id, name, controller, party, expGained, faints, pendingEvolutions, caught }] }
 ```
 
 **Several trainers:** with `player.trainers`, `result.trainers` holds each trainer's own party, EXP, evolutions
 (party indexes within that trainer's party) and catches; the top-level `party`, `expGained` and `pendingEvolutions`
 are the first human trainer's (or the first trainer's).
+
+**Faints:** `cause` is the `damage` event's cause (Events.md). `foe` is `{ species, level, wild, ghost? }`: the foe
+whose damage it was, else (poison, recoil, an ally's move) the first one it was facing. `wild` is false for a trainer's;
+`ghost: true` means nobody had identified it.
 
 **EXP:** `result.party` carries each Pokémon's new `level`, `exp`, `friendship`, `moves`, and `evs` once they changed
 (Gen 1/2 stat exp is in `evs`, with `special` for both special stats). The engine never changes a species:
@@ -289,7 +313,7 @@ this.scene.launch('EvolutionScene', {
   shiny: false,                          // loads pokemon/front/shiny/<id>.png
   gender: null,                          // 'FEMALE': pokemon/front/female/<id>.png where there is one
   canCancel: true,                       // X / Esc / Backspace / pad B stops the morph
-  music: true,                           // bgm/evolution.ogg, looped during the morph
+  music: true,                           // bgm/evolution-intro.ogg, evolution.ogg (looped during the morph), evolved.ogg
   skipAnimation: false,                  // true: no morph (character's "Skip animations" option)
   assets: { basePath: '/' },             // or legacy tilesetBaseUrl; '' = default
   onComplete: didEvolve => { … },        // once, after the fade-out
@@ -299,16 +323,22 @@ this.scene.launch('EvolutionScene', {
 - **Asset root:** `assets.basePath`, else `tilesetBaseUrl`, else the consumer's `VITE_ASSETS_URL` (battle is compiled from
   source by the consumer's Vite, so this is the consumer's value; a `dist-lib` build bakes in battle's own env), else `/`.
   A missing sprite falls back to `pokemon/front/0.png`.
-- **Flow:** "What? X is evolving!" (continues after 1.6 s or on confirm) → white silhouettes swap faster and faster with
-  sparkles for 4.8 s → flash → "Congratulations! Your X evolved into Y!" → confirm → fade out. Cancelling gives
-  "Huh? X stopped evolving!". With `skipAnimation` the morph (and its music) is left out: the intro goes straight to
+- **Flow:** "What? X is evolving!" (continues after 1.6 s or on confirm) → the jingle, 1.6 s → FireRed's animation, 16 s (the backdrop
+  goes black, the Pokémon turns white over a burst of light, sparkles pour down, the old and new shapes grow and shrink
+  in turns faster and faster, sparkles close in, a white flash) → "Congratulations! Your X evolved into Y!" → confirm → fade out. Cancelling (until the new shape has won) gives
+  "Huh? X stopped evolving!". With `skipAnimation` the morph (with its music and sounds) is left out: the intro goes straight to
   the flash and "Congratulations!", and cancel works during the intro instead.
 - **Events:** `game.events` emits `evolution-complete` with `{ didEvolve, fromSpecies, toSpecies }` just before `onComplete`.
 - **Input:** Z / Enter / Space / click / pad A continue, and X / Escape / Backspace / pad B cancel. On-screen
   controls emit `UI_ACTION_EVENT` (`'confirm'` / `'cancel'`) on `game.events`, as they do for BattleScene (docs/UI.md).
   The scene brings itself to the top but does not block other scenes' input (character turns off `player_input` itself).
 - **Dev harness:** `npm run dev`, then open `/?evolve=1,2` (flags: `shiny`, `locked` = no cancel, `quiet` = no music).
-- The timeline and data handling are pure functions in `src/scenes/evolution/sequence.js` (unit-tested).
+- **Sounds:** `se/mega_kick.ogg`, `bubble_beam.ogg`, `shiny.ogg` and `petal_dance.ogg`, one as each part of the animation
+  starts, and `bgm/evolved.ogg` after the new form's cry. Any of them can be missing.
+- **Pictures:** `battlescene/evolution/burst.png` and `sparkle.png` (from pokefirered, by character's
+  `scripts/build-evolution-sprites.py`); without them the scene plays with the shapes alone.
+- The animation is worked out frame by frame in `src/scenes/evolution/frames.js` and the data handling is in
+  `sequence.js`, both without Phaser (unit-tested).
 
 ## BattleScene
 
@@ -320,10 +350,18 @@ this.scene.start(SCENE_KEY, {          // 'BattleScene'
   assets: { basePath: '/', background: 'field' },
   theme: 'auto',                       // per generation; or a key / theme object / { extends, windowSkin }
   speed: 1, textDelay: 900,
+  effectiveness: false,                // the FIGHT menu and the target screen rate moves against the foe: true, or (species) => boolean
+  ballButton: null,                    // {last, onThrow}: the quick ball button in wild battles (UI.md)
+  moveInfo: false,                     // more about moves (priority, contact, crits…) in the FIGHT menu and the summaries
+  moveAnimations: true,                // each move's own animation (Scene.md); false = the user only lunges
   damageNumbers: true,                 // the HP lost and gained, splashed on the Pokémon (Scene.md); false = off
   music: undefined,                    // by battle type; an object or false overrides
+  bgm: undefined,                      // the battle track, already playing (startBattleMusic), to carry on with
   volume: undefined,                   // undefined = game.registry VOLUME_KEY, live
   fov: store.state.game.fov,           // character's FOV option (0–10): spreads the field on a big canvas
+  formatText: text => text,            // applied to every message and the trainer's name (the game's placeholders)
+  playerName: null,                    // a name to lead the player's ball tray (the replay viewer's); null = none
+  onCatch: async (entry, ui) => { … }, // after a catch, before the end, with the scene still up (not for `scripted`)
   onComplete: result => { … },         // the BattleResult
 });
 this.game.events.once('battle-complete', result => { … }); // same result
@@ -336,8 +374,8 @@ this.scene.get(SCENE_KEY).setFov(store.state.game.fov);     // an options change
   font (`font/gen3.woff2` as `Gen3`). See [Scene.md](Scene.md#assets-under-basepath).
 - **Reuse:** `Window`, `Menu`, `MessageBox`, `addText`, `InputController` and the theme registry are exported, so the
   consumer's own menus can share the battle's look ([UI.md](UI.md)). So are the party and summary screens
-  (`PartyScreen`, `SummaryScreen`, `MonCard`, `MonDetailPane`), which character's pause menu uses
-  ([SharedPartyUI.md](SharedPartyUI.md)).
+  (`PartyScreen`, `SummaryScreen`, `LearnMoveScreen`, `MonCard`, `MonDetailPane`), which character's pause menu uses
+  ([SharedPartyUI.md](SharedPartyUI.md)), and the battle's own `BagScreen` and `FightMenu`. `src/scenes/index.js` has the full list.
 
 ## The character side
 

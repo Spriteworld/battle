@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import Window from './Window.js';
+import { hoverWash, onHover } from './tapZone.js';
 import { addText, setTextStyle, capsInk, capsCentreY } from './UiText.js';
 
 /**
@@ -10,6 +11,7 @@ import { addText, setTextStyle, capsInk, capsCentreY } from './UiText.js';
  * ```js
  * const back = new BackButton(scene, { x: 4, y: 153, width: 36, height: 14 }, { theme, input });
  * back.setVisible(true);  // while the fight menu waits
+ * new Menu(scene, rect, { theme, input, above: back }); // Up from the top row goes to it
  * ```
  */
 export default class BackButton extends Phaser.GameObjects.Container {
@@ -25,14 +27,15 @@ export default class BackButton extends Phaser.GameObjects.Container {
     this._input = input;
     this._textSize = textSize;
     this._hover = false;
+    this._focus = false;
     this._window = new Window(scene, 0, 0, rect.width, rect.height, { theme, role: 'menu', add: false });
     this._text = addText(scene, 0, 0, label, theme, 'window', { size: textSize, add: false }).setOrigin(0.5, 0);
+    this._wash = hoverWash(scene, { x: 0, y: 0, width: rect.width, height: rect.height }).setVisible(false);
     this._hit = new Phaser.GameObjects.Zone(scene, 0, 0, rect.width, rect.height).setOrigin(0, 0);
     this._hit.setInteractive({ useHandCursor: true });
-    this._hit.on('pointerover', () => this._setHover(true));
-    this._hit.on('pointerout', () => this._setHover(false));
+    onHover(scene, this._hit, on => this._setHover(on));
     this._hit.on('pointerdown', () => this.press());
-    this.add([this._window, this._text, this._hit]);
+    this.add([this._window, this._text, this._wash, this._hit]);
     this._rect = { ...rect };
     this._place();
     this.setDepth(depth).setVisible(false);
@@ -54,6 +57,9 @@ export default class BackButton extends Phaser.GameObjects.Container {
     this.setPosition(rect.x, rect.y);
     this._window.resize(rect.width, rect.height);
     this._hit.setSize(rect.width, rect.height);
+    this._wash.destroy();
+    this._wash = hoverWash(this.scene, { x: 0, y: 0, width: rect.width, height: rect.height }).setVisible(this.lit);
+    this.addAt(this._wash, this.getIndex(this._hit));
     this._place();
     return this;
   }
@@ -67,9 +73,19 @@ export default class BackButton extends Phaser.GameObjects.Container {
   }
 
   setVisible(visible) {
-    if (!visible) this._hover = false;
+    if (!visible) this._hover = this._focus = false;
     super.setVisible(visible);
     if (this._text) this._styleText();
+    return this;
+  }
+
+  /** Whether it is lit up: under the mouse, or picked with the keys or a pad. */
+  get lit() { return this._hover || this._focus; }
+
+  /** Light it up as the one the keys or a pad are on; the screen that has the input decides when. */
+  setFocus(on) {
+    this._focus = on && this.visible;
+    this._styleText();
     return this;
   }
 
@@ -79,7 +95,8 @@ export default class BackButton extends Phaser.GameObjects.Container {
   }
 
   _styleText() {
-    setTextStyle(this._text, this._theme, this._hover ? 'windowSelected' : 'window');
+    this._wash?.setVisible(this.lit); // the light theme's selected ink is its plain one
+    setTextStyle(this._text, this._theme, this.lit ? 'windowSelected' : 'window');
   }
 
   /** Centre the label in the box. */

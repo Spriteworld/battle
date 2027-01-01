@@ -34,6 +34,8 @@
  * @property {number} rightWidth
  * @property {number} topHeight
  * @property {number} bottomHeight
+ * @property {boolean} [tiled] repeat the edges and middle instead of stretching them (ui/tiledTexture.js)
+ * @property {number} [tint] multiplied over the picture (ui/darkPictures.js)
  * @property {number} [scale=1] texture pixels → logical pixels
  * @property {{x: number, y: number}} [margin] the texture's transparent rim (texture px) round the visible frame: the
  *   frame is drawn that far outside the window, so the window's rect is the visible frame
@@ -58,10 +60,10 @@
  *   (default 1.2); `pixelsPerEm` is a pixel font's em in font pixels, so the text shadow is one font pixel at every
  *   size (without it the shadow is one logical pixel)
  * @property {Record<string, TextStyle>} text `message`, `window`, `windowDim`, `windowSelected`, `info`,
- *   `infoDim`, `title`, `pill` (pills and chips), `tooltip`
+ *   `infoDim`, `levelCap` (a level at the level cap), `title`, `pill` (pills and chips), `tooltip`
  * @property {Record<string, FrameStyle|SkinStyle>} windows `default`, plus optional `message`, `menu`,
  *   `info`, `infoPlayer`, `infoEnemy`, `tray` (the party ball trays; falls back to `info` like the info roles),
- *   `tooltip`
+ *   `tooltip`. FireRed's party screen and summary add their own (party/partyArt.js)
  * @property {Record<string, number>} colors `hpHigh`, `hpMid`, `hpLow`, `hpBack`, `exp`, `expBack`,
  *   `bar` (bar outline), `segment` (boss bar dividers), `highlight` (selected row fill), `infoSelected` (the fill
  *   of the info box whose Pokémon is choosing or being targeted; `highlight` when absent), `shade` (dim overlay)
@@ -114,6 +116,7 @@ const DARK = {
     windowSelected: { color: '#f8d030', shadow: '#7a5a20' },
     info: { color: '#f8f8f8', shadow: '#6b5a73' },
     infoDim: { color: '#c8c8d8', shadow: '#4a4a5a' },
+    levelCap: { color: '#f8d030', shadow: '#6a5020' },
     title: { color: '#f8f8f8', shadow: '#6b5a73' },
     pill: { color: '#f8f8f8', shadow: '#202028' },
     tooltip: { color: '#f8f8f8', shadow: '#202028' },
@@ -150,6 +153,7 @@ const LIGHT = {
     windowSelected: { color: '#484848', shadow: '#d0d0c8' },
     info: { color: '#404040', shadow: '#d8d0b0' },
     infoDim: { color: '#706850', shadow: '#d8d0b0' },
+    levelCap: { color: '#c04000', shadow: '#d8d0b0' },
     title: { color: '#484848', shadow: '#d0d0c8' },
     pill: { color: '#f8f8f8', shadow: '#303030' },
     tooltip: { color: '#404040', shadow: '#d8d0b0' },

@@ -1,5 +1,5 @@
 import {
-  fitScreen, applyScreen, screenSize, clampFov, SCREEN_WIDTH, SCREEN_HEIGHT, FOV_MAX, MIN_FOV_ZOOM, MAX_FOV_GROWTH,
+  fitScreen, applyScreen, clipToScreen, screenSize, clampFov, SCREEN_WIDTH, SCREEN_HEIGHT, FOV_MAX, MIN_FOV_ZOOM, MAX_FOV_GROWTH,
 } from './screen.js';
 
 describe('fitScreen', () => {
@@ -77,5 +77,25 @@ describe('screenSize', () => {
     applyScreen(camera, 1920, 1080, { screen });
     expect(camera.setZoom).toHaveBeenCalledWith(Math.min(1920 / 614, 1080 / 346));
     expect(camera.centerOn).toHaveBeenCalledWith(307, 173);
+  });
+});
+
+describe('clipToScreen', () => {
+  const clip = (...args) => {
+    const camera = { setViewport: jest.fn(), setZoom: jest.fn(), centerOn: jest.fn() };
+    clipToScreen(camera, ...args);
+    return [...camera.setViewport.mock.calls[0], camera.setZoom.mock.calls[0][0]];
+  };
+
+  test('a canvas of the screen\'s shape is used whole', () => {
+    expect(clip(960, 540)).toEqual([0, 0, 960, 540, 2.5]);
+  });
+
+  test('a wider or taller one keeps bars, the same on both sides', () => {
+    expect(clip(1200, 540)).toEqual([120, 0, 960, 540, 2.5]);
+    expect(clip(384, 700)).toEqual([0, 242, 384, 216, 1]);
+    const [x, , width] = clip(1001, 217);
+    expect(2 * x + width).toBe(1001);
+    expect(width).toBeGreaterThanOrEqual(384 * 217 / 216);
   });
 });

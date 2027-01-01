@@ -68,6 +68,7 @@ describe('switch-in abilities', () => {
     const h = duel(['splash'], 'FORECAST', { ability: 'DRIZZLE' }, { species: 'castform' });
     expect(h.player().types).toEqual(['WATER']);
     expect(h.events('form:change')).toEqual([expect.objectContaining({ battlerIndex: 0, form: expect.anything() })]);
+    expect(h.player().view().forme).toBe('RAINY');
     expect(has(h, 'transformed')).toBe(true);
   });
 });
@@ -127,6 +128,24 @@ describe('contact and status abilities', () => {
     hit(h);
     expect(h.player().status).toBe('PARALYZED');
     expect(has(h, "Wild KANGASKHAN's STATIC paralyzed MEW!")).toBe(true);
+    const types = h.events().map(e => e.type);
+    expect(h.events().filter(e => e.type === 'ability:show' && e.battlerIndex === 1)).toEqual([expect.objectContaining({ ability: 'STATIC' })]);
+    expect(types.indexOf('ability:show')).toBe(types.indexOf('status:set') - 1);
+  });
+
+  test.each(['STATIC', 'FLAME_BODY', 'POISON_POINT', 'EFFECT_SPORE'])('%s shows no popup when the attacker already has a status', (ability) => {
+    const h = duel(['tackle'], null, { ability }, { spec: { status: 'POISONED' } });
+    h.force('contactAbility', 0);
+    hit(h);
+    expect(h.events().some(e => e.type === 'ability:show')).toBe(false);
+  });
+
+  test.each(['FLAME_BODY', 'POISON_POINT', 'EFFECT_SPORE'])('%s shows its popup when it gives a status', (ability) => {
+    const h = duel(['tackle'], null, { ability });
+    h.force('contactAbility', 0);
+    hit(h);
+    expect(h.player().status).toBeTruthy();
+    expect(h.events().filter(e => e.type === 'ability:show' && e.battlerIndex === 1)).toEqual([expect.objectContaining({ ability })]);
   });
 
   test('Poison Point can poison a Pokémon that makes contact, not one that doesn\'t', () => {

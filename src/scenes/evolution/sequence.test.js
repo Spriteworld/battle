@@ -1,5 +1,5 @@
 import {
-  normalizeEvolutionData, frontSprite, buildSwapSchedule, formAt, EVOLUTION_TEXT,
+  normalizeEvolutionData, frontSprite, EVOLUTION_TEXT,
 } from './sequence.js';
 
 describe('normalizeEvolutionData', () => {
@@ -34,33 +34,6 @@ describe('frontSprite', () => {
   test('normal and shiny paths', () => {
     expect(frontSprite(25, { basePath: '/' })).toEqual({ key: 'pokemon-front-25', url: '/pokemon/front/25.png' });
     expect(frontSprite(25, { shiny: true, basePath: './' })).toEqual({ key: 'pokemon-front-shiny-25', url: './pokemon/front/shiny/25.png' });
-  });
-});
-
-describe('buildSwapSchedule', () => {
-  test('swaps speed up, stay inside the duration and come in pairs', () => {
-    const s = buildSwapSchedule();
-    expect(s.length).toBeGreaterThan(8);
-    expect(s.length % 2).toBe(0);
-    expect(s[s.length - 1]).toBeLessThan(4800);
-    const gaps = s.slice(1).map((t, i) => t - s[i]);
-    expect(gaps[0]).toBeGreaterThan(gaps[gaps.length - 1] * 3);
-    for (let i = 1; i < s.length; i++) expect(s[i]).toBeGreaterThan(s[i - 1]);
-  });
-
-  test('rejects bad intervals', () => {
-    expect(() => buildSwapSchedule({ firstInterval: 10, lastInterval: 50 })).toThrow(RangeError);
-  });
-});
-
-describe('formAt', () => {
-  test('alternates at each swap and ends on the old form', () => {
-    const s = [100, 200, 300, 400];
-    expect(formAt(0, s)).toBe('from');
-    expect(formAt(100, s)).toBe('to');
-    expect(formAt(250, s)).toBe('from');
-    expect(formAt(350, s)).toBe('to');
-    expect(formAt(9999, s)).toBe('from');
   });
 });
 

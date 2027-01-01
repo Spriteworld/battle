@@ -1,6 +1,6 @@
 /**
  * Where the party screen and the summary put everything inside a rect (logical px): the battle passes its
- * 384×216 screen (or a wider FOV screen's centred panel), character a 400×300 rect drawn at scale 2. Pure.
+ * 384×216 screen (or a wider FOV screen's centred panel), character a 392×292 rect drawn at scale 2. Pure.
  */
 
 /** The prompt window's height and the gaps around the cards. */
@@ -11,6 +11,22 @@ export const PARTY_METRICS = Object.freeze({ messageHeight: 26, pad: 4, gap: 2, 
  */
 
 /**
+ * Six cards down the whole of a rect.
+ *
+ * @param {Rect} rect
+ * @returns {Rect[]}
+ */
+export function cardColumn({ x, y, width, height }) {
+  const { gap } = PARTY_METRICS;
+  const cardHeight = Math.floor((height - gap * 5) / 6);
+  // The column is as tall as the rect: the pixels whole card heights leave over widen the first gaps by 1 each.
+  const spare = height - gap * 5 - cardHeight * 6;
+  return Array.from({ length: 6 }, (_, i) => ({
+    x, y: y + i * (cardHeight + gap) + Math.min(i, spare), width, height: cardHeight,
+  }));
+}
+
+/**
  * The party screen's parts.
  *
  * @param {Rect} rect
@@ -18,22 +34,17 @@ export const PARTY_METRICS = Object.freeze({ messageHeight: 26, pad: 4, gap: 2, 
  * @returns {{rect: Rect, cards: Rect[], pane: Rect, message: Rect, menu: Rect, cardSize: {width: number, height: number}}}
  */
 export function partyLayout(rect, { menuItems = 3, menuWidth = PARTY_METRICS.menuWidth } = {}) {
-  const { messageHeight, pad, gap, menuRow } = PARTY_METRICS;
+  const { messageHeight, pad, menuRow } = PARTY_METRICS;
   const listWidth = Math.round(Math.max(132, Math.min(200, rect.width * 0.4)));
   const top = rect.y + pad;
   const bottom = rect.y + rect.height - messageHeight - pad;
-  const cardHeight = Math.floor((bottom - top - gap * 5) / 6);
-  // The column is as tall as the pane: the pixels whole card heights leave over widen the first gaps by 1 each.
-  const spare = bottom - top - gap * 5 - cardHeight * 6;
-  const cards = Array.from({ length: 6 }, (_, i) => ({
-    x: rect.x + pad, y: top + i * (cardHeight + gap) + Math.min(i, spare), width: listWidth, height: cardHeight,
-  }));
+  const cards = cardColumn({ x: rect.x + pad, y: top, width: listWidth, height: bottom - top });
   const paneX = rect.x + pad + listWidth + pad;
   const pane = { x: paneX, y: top, width: rect.x + rect.width - pad - paneX, height: bottom - top };
   const message = { x: rect.x, y: rect.y + rect.height - messageHeight, width: rect.width, height: messageHeight };
   const menuHeight = menuItems * menuRow + 10;
   const menu = { x: rect.x + rect.width - menuWidth - 2, y: rect.y + rect.height - menuHeight - 2, width: menuWidth, height: menuHeight };
-  return { rect, cards, pane, message, menu, cardSize: { width: listWidth, height: cardHeight } };
+  return { rect, cards, pane, message, menu, cardSize: { width: listWidth, height: cards[0].height } };
 }
 
 /** How much larger than its box a card's icon art aims to be (MonCard's `iconScale` rounds it to whole canvas pixels per icon pixel). */
@@ -79,6 +90,8 @@ export function cardLayout(width, height) {
     hpText: tall ? { x: width - 6, y: barY + 5 } : null,
     // drawStatusBadge draws the badge at y + 1, BADGE.height (8) tall.
     status: { x: left, y: barRow - 5 },
+    // The mark's badge, under the status badge and beside the HP numbers.
+    mark: tall ? { x: left, y: barRow + 5 } : null,
     types: { size: typeSize, gap: 1, y: typeY },
   };
 }

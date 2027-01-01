@@ -1,7 +1,7 @@
 import BattleHarness, { mon } from '../BattleHarness.js';
 
 /**
- * Golden: a fixed-seed Gen 3 trainer triple (M7b). Pikachu Shifts to the centre (ordered like a
+ * Golden: a fixed-seed Gen 3 trainer triple. Pikachu Shifts to the centre (ordered like a
  * priority-0 move, so after the faster Surf), Surf hits only the foes its user faces (3 and 5 from the
  * left edge, then 1 and 3 from the right once Marshtomp has moved there), and the left edge's Surf
  * finds no target once only the far foe is left. Auto-centring is in triples.test.js.

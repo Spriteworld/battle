@@ -7,8 +7,8 @@ import { aiReplacement } from '../ai/EnemyAI.js';
  * Response: `{ switches: [{ slot, partyIndex }] }`, or `{ partyIndex }` for one slot.
  *
  * Several trainers on the player's side: each slot is refilled from its own trainer's Pokémon (its `options`;
- * `owner` on the entry when trainers were given). Only human-played slots are asked; an AI-played slot sends its
- * trainer's first benched Pokémon, like an enemy trainer. With no human slot the phase doesn't ask.
+ * `owner` on the entry when trainers were given). Only human-played slots are asked; an AI-played slot's
+ * is picked by the AI (`aiReplacement`), like an enemy trainer's. With no human slot the phase doesn't ask.
  */
 export default class FaintSwitchPhase extends Phase {
   static key = 'FaintSwitch';

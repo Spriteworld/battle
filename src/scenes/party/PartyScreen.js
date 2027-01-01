@@ -7,8 +7,11 @@ import { isCancelPress } from '../input/pointer.js';
 import { SCREEN_WIDTH, SCREEN_HEIGHT } from '../ui/screen.js';
 import MonCard from './MonCard.js';
 import MonDetailPane from './MonDetailPane.js';
+import MovesPane from './MovesPane.js';
 import SummaryScreen from './SummaryScreen.js';
-import { partyLayout, PARTY_METRICS } from './partyLayout.js';
+import { cardTheme, loadPartyArt } from './partyArt.js';
+import { groundArea, groundWindow } from './ground.js';
+import { partyLayout, cardColumn, PARTY_METRICS } from './partyLayout.js';
 
 /** The prompt's text size (nominal px): one line of it fits the prompt box. */
 const PROMPT_SIZE = PARTY_METRICS.promptSize;
@@ -27,11 +30,14 @@ export const FIELD_PARTY_MENU = Object.freeze([
   { label: 'SWITCH', value: 'switch' }, { label: 'SUMMARY', value: 'summary' }, { label: 'CANCEL', value: 'cancel' },
 ]);
 
+/** How long two cards that swap take to slide off the list, and to slide back (FireRed: 8 px a frame). */
+const SLIDE_MS = 260;
+
 /**
  * The party screen shared by the battle and character's pause menu (docs/SharedPartyUI.md): a column of six
  * cards (`MonCard`, the player's unit frame), a detail pane for the cursor card (`MonDetailPane`), a prompt
  * window along the bottom and an action sub-menu. SUMMARY opens the `SummaryScreen`; a `swap` value starts a
- * swap (the next card confirmed is the other end). Everything is laid out from a rect.
+ * swap (the next card confirmed is the other end; the two slide off the list and back in each other's place). Everything is laid out from a rect.
  *
  * Input comes as UI actions through `handle(action)` (character's InputManager calls it); `select()` wraps
  * `open()` in a Promise and takes the battle's InputController. With an InputController the sub-menu runs as a
@@ -48,12 +54,15 @@ export default class PartyScreen extends Phaser.GameObjects.Container {
    * @param {{x: number, y: number, width: number, height: number}|null} [opts.rect] lay out in this rect instead
    * @param {number} [opts.generation]
    * @param {string} [opts.basePath] asset root for icons and sprites not loaded yet
-   * @param {boolean} [opts.shade] dim what is under the screen (the battle)
+   * @param {boolean} [opts.shade] cover the whole screen (the battle)
+   * @param {number} [opts.bleed] without `shade`, how far the ground goes past `rect` (a host panel's own margin)
    * @param {(mon: import('./monView.js').MonView) => void} [opts.onShowMon] the summary turns to this Pokémon (its cry)
+   * @param {boolean} [opts.cardsOnly] only the cards, filling `rect`: no detail pane or prompt (a host's own screen
+   *   shows them beside it, as character's bag does); for picking, so open it with `menu: null`
    * @param {boolean} [opts.add] add to the scene (false: the caller adds it to a container)
    */
-  constructor(scene, { theme, input = null, screen = null, rect = null, generation = 3, basePath = '/', shade = true,
-    add = true, onShowMon = null }) {
+  constructor(scene, { theme, input = null, screen = null, rect = null, generation = 3, basePath = '/', shade = true, bleed = 0,
+    add = true, onShowMon = null, cardsOnly = false }) {
     super(scene, 0, 0);
     this._theme = theme;
     this._input = input;
@@ -61,17 +70,23 @@ export default class PartyScreen extends Phaser.GameObjects.Container {
     this._basePath = basePath;
     this._onShowMon = onShowMon;
     this._shadeOn = shade;
+    this._bleed = bleed;
     this._fixedRect = rect;
+    this._cardsOnly = cardsOnly;
     this._party = [];
     this._index = 0;
-    /** 'list' (cards) | 'menu' (action sub-menu) | 'swap' (picking the other end) | 'summary'. */
+    /** 'list' (cards) | 'menu' (action sub-menu) | 'swap' (picking the other end) | 'summary' | 'moves' (`openMoves`). */
     this.mode = 'list';
     this._swapFrom = null;
+    /** The two cards sliding off and back as they swap, or null. */
+    this._slide = null;
     this._opts = {};
     this._remove = null;
     this._handler = null;
     this._menuRemove = null;
     this._built = false;
+    // FireRed's pictures, where the scene hasn't loaded them: the screen takes its look when they arrive.
+    loadPartyArt(scene, { basePath, done: () => { if (this.scene && this._built) this._build(); } });
     this.setScreen(screen);
     this.setDepth(200);
     this.setVisible(false);
@@ -84,6 +99,8 @@ export default class PartyScreen extends Phaser.GameObjects.Container {
   get party() { return this._party; }
   /** The summary (open while `mode` is 'summary'). */
   get summary() { return this._summary; }
+  /** The moves pane (open while `mode` is 'moves'). */
+  get movesPane() { return this._movesPane; }
   /** The action sub-menu. */
   get menu() { return this._menu; }
   /** The prompt text shown. */
@@ -133,6 +150,7 @@ export default class PartyScreen extends Phaser.GameObjects.Container {
    * @param {number} [opts.index] the card to start on (default: the cursor's, else the first selectable)
    * @param {(index: number, value: string|null) => void} [opts.onPick]
    * @param {(a: number, b: number) => void} [opts.onSwap]
+   * @param {number} [opts.slideMs] how long the two cards of a swap take to slide off, and back; 0: they just change
    * @param {(index: number, a: number, b: number) => (boolean|void)} [opts.onSwapMoves] lets the summary's MOVES page
    *   reorder a Pokémon's moves (its index in `party`, the two move slots; false refuses); SummaryScreen.open
    * @param {() => void} [opts.onClose]
@@ -188,9 +206,11 @@ export default class PartyScreen extends Phaser.GameObjects.Container {
   }
 
   hide() {
+    this._endSlide();
     this._release();
     this._closeMenu();
     if (this.mode === 'summary') this._summary.setVisible(false);
+    this._movesPane?.setVisible(false);
     this.mode = 'list';
     this.setVisible(false);
     return this;
@@ -212,7 +232,12 @@ export default class PartyScreen extends Phaser.GameObjects.Container {
    */
   handle(action) {
     if (!this.visible) return false;
+    if (this._slide) return true;
     if (this.mode === 'summary') return this._summary.handle(action);
+    if (this.mode === 'moves') {
+      this._movesPane.handle(action);
+      return true;
+    }
     // With an InputController the kit Menu has the input; its pick lands a tick later, so ignore keys till then.
     if (this.mode === 'menu') return this._input ? true : this._menuAction(action);
     const count = this._party.length;
@@ -251,7 +276,7 @@ export default class PartyScreen extends Phaser.GameObjects.Container {
     if (this.mode === 'swap') {
       const a = this._swapFrom;
       this._endSwap();
-      if (a !== this._index) this._opts.onSwap?.(a, this._index);
+      if (a !== this._index) this._swap(a, this._index);
       return;
     }
     if (!this._opts.menu) {
@@ -259,6 +284,46 @@ export default class PartyScreen extends Phaser.GameObjects.Container {
       return;
     }
     this._openMenu();
+  }
+
+  /** Swap two cards: the party changes at once, the cards show it once they have slid off the list. */
+  _swap(a, b) {
+    const { tweens } = this.scene;
+    const ms = this._opts.slideMs ?? SLIDE_MS;
+    if (ms > 0 && tweens) {
+      const cards = [this._cards[a], this._cards[b]];
+      const { shape, mask } = this._screenMask();
+      for (const card of cards) card.setMask(mask);
+      const slide = this._slide = { cards, x: cards[0].x, shape, mask, off: false, tween: null };
+      const to = (x, onComplete) => { slide.tween = tweens.add({ targets: cards, x, duration: ms, onComplete }); };
+      to(this._rect.x - this._bleed - this._layout.cardSize.width, () => {
+        slide.off = true;
+        this._refresh();
+        to(slide.x, () => this._endSlide());
+      });
+    }
+    this._opts.onSwap?.(a, b);
+  }
+
+  /** The cards of a swap are back in the list, or have to be: the screen is closing or being laid out again. */
+  _endSlide() {
+    const slide = this._slide;
+    if (!slide) return;
+    this._slide = null;
+    slide.tween.remove();
+    for (const card of slide.cards) card.clearMask().setX(slide.x);
+    slide.mask.destroy();
+    slide.shape.destroy();
+    if (!slide.off) this._refresh();
+  }
+
+  /** Covers the screen's own area, so cards leave at its edge and not over what is beside it. */
+  _screenMask() {
+    const area = groundArea({ shade: this._shadeOn, screen: this._screen, rect: this._rect, bleed: this._bleed });
+    const at = this.getWorldTransformMatrix();
+    const shape = this.scene.make.graphics({}, false);
+    shape.fillStyle(0xffffff, 1).fillRect(at.tx + area.x * at.scaleX, at.ty + area.y * at.scaleY, area.width * at.scaleX, area.height * at.scaleY);
+    return { shape, mask: shape.createGeometryMask() };
   }
 
   _endSwap() {
@@ -363,6 +428,40 @@ export default class PartyScreen extends Phaser.GameObjects.Container {
     });
   }
 
+  // ─── Moves ────────────────────────────────────────────────────────────────
+
+  /**
+   * Change a Pokémon's moves beside its card, in the place of the detail pane; `onClose` runs once the cards are back.
+   *
+   * @param {number} index
+   * @param {{views: Function, onChange: Function, onClose?: () => void}} opts see MovesPane.open
+   */
+  openMoves(index, opts) {
+    this._index = index;
+    this.mode = 'moves';
+    this._movesOpts = opts;
+    this._refresh();
+    this._showMoves();
+    return this;
+  }
+
+  _showMoves(state) {
+    const { views, onChange, onClose } = this._movesOpts;
+    this._pane.setVisible(false);
+    this._movesPane.open({
+      name: this._party[this._index]?.name ?? 'this POKéMON',
+      views,
+      onChange,
+      onClose: () => {
+        this.mode = 'list';
+        this._movesPane.setVisible(false);
+        this._pane.setVisible(true);
+        this._refresh();
+        onClose?.();
+      },
+    }, state);
+  }
+
   /** Show or hide the cards, detail pane and prompt (hidden under the summary, so none of it shows through). */
   _showList(on) {
     for (const card of this._cards ?? []) card.setVisible(on);
@@ -376,7 +475,12 @@ export default class PartyScreen extends Phaser.GameObjects.Container {
 
   /** Whether pointer input counts: the screen is up, on the cards, and has the input. */
   get _listening() {
-    if (!this.visible || (this.mode !== 'list' && this.mode !== 'swap')) return false;
+    if (!this.visible || this._slide || (this.mode !== 'list' && this.mode !== 'swap')) return false;
+    return this._hasInput;
+  }
+
+  /** Whether the keys come to this screen now. */
+  get _hasInput() {
     return this._input ? !!this._handler && this._input.isActive(this._handler) : true;
   }
 
@@ -387,6 +491,10 @@ export default class PartyScreen extends Phaser.GameObjects.Container {
   }
 
   _pointerDown(i, pointer) {
+    if (this.mode === 'moves' && this.visible && this._hasInput && isCancelPress(pointer)) {
+      this.handle('cancel');
+      return;
+    }
     if (!this._listening) return;
     if (isCancelPress(pointer)) {
       this.handle('cancel');
@@ -404,8 +512,10 @@ export default class PartyScreen extends Phaser.GameObjects.Container {
 
   /** (Re)build every part for the rect and theme. */
   _build() {
+    this._endSlide();
     this._menuRemove?.();
     const menuIndex = this._menu?.index ?? 0;
+    const movesState = this.mode === 'moves' ? this._movesPane.snapshot : null;
     this.removeAll(true);
     this._built = true;
     const scene = this.scene;
@@ -419,8 +529,12 @@ export default class PartyScreen extends Phaser.GameObjects.Container {
       shade.on('pointerdown', pointer => this._pointerDown(null, pointer));
       this.add(shade);
     }
-    this._cards = L.cards.map((rect, i) => {
-      const card = new MonCard(scene, rect, { theme, basePath: this._basePath });
+    const area = groundArea({ shade: this._shadeOn, screen: this._screen, rect: this._rect, bleed: this._bleed });
+    const ground = this._cardsOnly ? null : groundWindow(scene, theme, area);
+    if (ground) this.add(ground);
+    const cardLook = cardTheme(scene, theme);
+    this._cards = (this._cardsOnly ? cardColumn(this._rect) : L.cards).map((rect, i) => {
+      const card = new MonCard(scene, rect, { theme: cardLook, basePath: this._basePath });
       const zone = new Phaser.GameObjects.Zone(scene, rect.x, rect.y, rect.width, rect.height).setOrigin(0, 0);
       zone.setInteractive({ useHandCursor: true });
       zone.on('pointerover', () => this._pointerOver(i));
@@ -429,8 +543,29 @@ export default class PartyScreen extends Phaser.GameObjects.Container {
       this.add([card, zone]);
       return card;
     });
+    if (!this._cardsOnly) this._buildDetails(L);
+    this._menu = new Menu(scene, L.menu, { theme, input: this._input, items: [...BATTLE_PARTY_MENU],
+      rowHeight: 14, textSize: 11 });
+    scene.children?.remove?.(this._menu);
+    this._menu.setVisible(false);
+    this.add(this._menu);
+    this._summary = new SummaryScreen(scene, this._rect, { theme, generation: this.generation, basePath: this._basePath,
+      onShowMon: this._onShowMon, area, listening: () => this._hasInput });
+    this.add(this._summary);
+    this._refresh();
+    if (this.mode === 'menu') this._showMenu(menuIndex);
+    if (this.mode === 'summary') this._openSummary();
+    if (movesState) this._showMoves(movesState);
+  }
+
+  /** The detail pane and the prompt's window. */
+  _buildDetails(L) {
+    const { scene } = this;
+    const theme = this._theme;
     this._pane = new MonDetailPane(scene, L.pane, { theme, generation: this.generation });
     this.add(this._pane);
+    this._movesPane = new MovesPane(scene, L.pane, { theme, basePath: this._basePath,
+      listening: () => this.mode === 'moves' && this._hasInput, onPrompt: text => this._setPrompt(text) });
     const m = L.message;
     this._message = new Window(scene, m.x, m.y, m.width, m.height, { theme, role: 'message', add: false });
     this.add(this._message);
@@ -440,29 +575,19 @@ export default class PartyScreen extends Phaser.GameObjects.Container {
     const promptY = Math.round(capsCentreY(ink, m.height, inner.y));
     this._promptText = addText(scene, m.x + inner.x + 2, m.y + promptY, '', theme, 'message',
       { size: PROMPT_SIZE, wrap: m.width - L.menu.width - 16, add: false });
-    this.add(this._promptText);
-    this._menu = new Menu(scene, L.menu, { theme, input: this._input, items: [...BATTLE_PARTY_MENU],
-      rowHeight: 14, textSize: 11 });
-    scene.children?.remove?.(this._menu);
-    this._menu.setVisible(false);
-    this.add(this._menu);
-    this._summary = new SummaryScreen(scene, this._rect, { theme, generation: this.generation, basePath: this._basePath,
-      onShowMon: this._onShowMon });
-    this.add(this._summary);
-    this._refresh();
-    if (this.mode === 'menu') this._showMenu(menuIndex);
-    if (this.mode === 'summary') this._openSummary();
+    this.add([this._promptText, this._movesPane]);
   }
 
   /** Redraw the cards, pane and prompt for the cursor and mode. */
   _refresh() {
     if (!this._cards) return;
     this._cards.forEach((card, i) => {
+      if (this._slide && !this._slide.off && this._slide.cards.includes(card)) return; // still what it was
       const mon = this._party[i] ?? null;
       card.setMon(mon, { selected: i === this._index, swapFrom: i === this._swapFrom });
       card.hit.setVisible(!!mon && this.mode !== 'summary');
     });
-    this._pane.setMon(this._party[this._index] ?? null);
+    this._pane?.setMon(this._party[this._index] ?? null);
     if (this.mode === 'swap') this._setPrompt('Move to where?');
     else if (this.mode === 'list') this._setPrompt(this._opts.prompt ?? '');
   }
@@ -472,6 +597,7 @@ export default class PartyScreen extends Phaser.GameObjects.Container {
   }
 
   destroy(fromScene) {
+    this._endSlide();
     this._release();
     super.destroy(fromScene);
   }

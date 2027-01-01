@@ -35,6 +35,32 @@ describe('BattleInfo', () => {
     expect(info.spot).toBe(PLAYER);
   });
 
+  test('the caught ball shows for a caught species, and gives way to a status badge', () => {
+    const { info } = makeInfo(ENEMY, { caught: b => b.species === 16 });
+    info.setBattler(mon({ species: 19 }));
+    expect(info._caughtMark).toBeNull();
+    info.setBattler(mon({ species: 16 }));
+    expect(info._caughtMark.visible).toBe(true);
+    info.refresh(mon({ species: 16, status: 'BURNED' }));
+    expect(info._caughtMark.visible).toBe(false);
+    info.refresh(mon({ species: 16 }));
+    expect(info._caughtMark.visible).toBe(true);
+  });
+
+  test('the level changes colour at the level cap, on the player\'s side only', () => {
+    const capped = i => i.list.find(o => /^Lv/.test(o.text)).style.color === theme.text.levelCap.color;
+    const { info } = makeInfo();
+    info.setBattler(mon());
+    expect(capped(info)).toBe(false);
+    info.refresh(mon({ level: 6, exp: 179, expLevel: 179, expNext: 179 }));
+    expect(capped(info)).toBe(true);
+    info.refresh(mon());
+    expect(capped(info)).toBe(false);
+    const foe = makeInfo(ENEMY).info;
+    foe.setBattler(mon({ expNext: 135 }));
+    expect(capped(foe)).toBe(false);
+  });
+
   test('an enemy full box has no HP numbers or EXP bar; genderless shows no mark', () => {
     const { info, texts } = makeInfo(ENEMY);
     info.setBattler(mon({ name: 'ZIGZAGOON', gender: null, exp: undefined }));

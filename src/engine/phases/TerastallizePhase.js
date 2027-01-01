@@ -15,7 +15,7 @@ const teraKey = b => b.owner ?? '';
  * @returns {string|null}
  */
 export function teraOption(battle, b) {
-  if (!battle.features.terastallization || b.teraType || !b.ownTeraType || b.side.wild) return null;
+  if (!battle.features.terastallization || b.teraType || !b.ownTeraType || b.wild) return null;
   return b.side.teraUsed.has(teraKey(b)) ? null : b.ownTeraType;
 }
 

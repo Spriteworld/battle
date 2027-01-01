@@ -1,12 +1,15 @@
 import fs from 'fs';
 import path from 'path';
-import { ballIds } from '@spriteworld/data';
+import { ballIds, getAllMoveDefs } from '@spriteworld/data';
 import {
-  pokemonSprite, pokemonIcon, ballSprite, typeIcon, categoryIcon, arenaTextures, trainerSpritePath,
-  TYPES, SOUND_FILES, MUSIC, BACKGROUNDS, TRAINER_SPRITE_DIR, EFFECTS,
-  playerSpritePath, SAFARI_ITEMS, GHOST_SPRITE,
+  pokemonSprite, pokemonIcon, ballSprite, ballArt, THROWN_BALLS, CAUGHT_FANFARE, typeIcon, categoryIcon, arenaTextures, trainerSpritePath,
+  TYPES, SOUND_FILES, ANIM_SOUNDS, substituteSprite, MUSIC, BACKGROUNDS, TRAINER_SPRITE_DIR, EFFECTS,
+  playerSpritePath, SAFARI_ITEMS, GHOST_SPRITE, MOVE_ANIM_INDEX,
 } from './assets.js';
+import { PARTY_ART } from '../party/partyArt.js';
 import { cryAsset, LAST_CRY } from '../audio/cry.js';
+import { animFiles, STAND_IN_ANIMS } from './MoveAnimLoader.js';
+import { animAssets, moveAnimName } from './moveAnimFormat.js';
 import { PRESETS } from '../../dev/harness/presets.js';
 import { spriteFromSetup } from '../../dev/harness/HarnessApp.js';
 
@@ -61,18 +64,40 @@ run('public/ battle assets', () => {
     expect(missing(balls.map(b => ballSprite(b).path))).toEqual([]);
   });
 
+  test('every ball with throwing art has it', () => {
+    expect(missing(THROWN_BALLS.map(b => ballArt(`${b}_ball`).path))).toEqual([]);
+  });
+
   test('type and category icons, backgrounds, sound effects and music are there', () => {
     expect(missing([
       ...TYPES.map(t => typeIcon(t).path),
       ...['physical', 'special', 'status'].map(c => categoryIcon(c).path),
       ...BACKGROUNDS.flatMap(b => [arenaTextures(b).bg.path, arenaTextures(b).base.path]),
       ...Object.values(SOUND_FILES).map(f => `se/${f}`),
-      ...Object.values(MUSIC).flatMap(m => [m.battle, m.won]).map(k => `bgm/${k}.ogg`),
+      ...Object.values(ANIM_SOUNDS).map(decodeURIComponent),
+      ...[true, false].map(back => substituteSprite(back).path),
+      ...Object.values(MUSIC).flatMap(m => [m.battle, m.won, m.caught]).filter(Boolean).concat(CAUGHT_FANFARE).map(k => `bgm/${k}.ogg`),
     ])).toEqual([]);
   });
 
-  test('the PokeRogue effects (stat change, Terastallize) are there', () => {
+  test('the effects (stat change, Terastallize, Poké Balls) are there', () => {
     expect(missing(Object.values(EFFECTS).flatMap(fx => [fx.path, ...(fx.atlas ? [fx.atlas] : [])]))).toEqual([]);
+  });
+
+  test('every move but the Z-Moves and Max Moves has its animation, with every file it uses', () => {
+    const read = rel => JSON.parse(fs.readFileSync(path.join(PUBLIC, rel), 'utf8'));
+    const names = read(MOVE_ANIM_INDEX.path);
+    const without = getAllMoveDefs(9).filter(m => !names.includes(moveAnimName(m.name)) && !names.includes(STAND_IN_ANIMS[moveAnimName(m.name)]));
+    expect(without.map(m => m.name).filter(n => !n.startsWith('max '))).toEqual([]);
+    const files = new Set();
+    for (const name of names) {
+      const { graphics, backgrounds, sounds } = animAssets(read(animFiles.data(name).path));
+      for (const f of [...graphics.map(animFiles.graphic), ...backgrounds.map(animFiles.background), ...sounds.map(animFiles.sound)]) {
+        files.add(decodeURIComponent(f.path));
+      }
+    }
+    expect(files.size).toBeGreaterThan(1000);
+    expect(missing([...files])).toEqual([]);
   });
 
   test('trainer battle sprites are there, including every harness preset\'s', () => {
@@ -87,6 +112,10 @@ run('public/ battle assets', () => {
     const files = [...['red', 'leaf', 'brendan', 'may'].map(playerSpritePath), ballSprite('safari_ball').path,
       ...Object.values(SAFARI_ITEMS).map(s => s.path)];
     expect(missing(files)).toEqual([]);
+  });
+
+  test('the party screen and the summary have FireRed\'s pictures', () => {
+    expect(missing(PARTY_ART.map(t => t.path))).toEqual([]);
   });
 
   test('a ghost battle has the ghost', () => {

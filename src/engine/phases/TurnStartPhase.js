@@ -1,4 +1,4 @@
-import { Mechanics, getMoveDef, Abilities, STATUS, VOLATILE } from '@spriteworld/data';
+import { Mechanics, getMoveDef, Abilities, STATUS, VOLATILE, FIELD_CONDITION } from '@spriteworld/data';
 import { viewOf } from '../field/BattlerView.js';
 import Phase from '../core/Phase.js';
 import MovePhase from './MovePhase.js';
@@ -18,6 +18,13 @@ const STRUGGLE_ID = 165;
 const RAGE_ID = 99;
 /** Running, items, balls and switching all act before any move (pokeemerald: before priority). */
 const NON_MOVE_PRIORITY = 100;
+
+const GRASSY_GLIDE_ID = 803;
+/** Move id → the tag it puts on its user before anyone moves. */
+const TURN_TRAPS = {
+  690: { tag: VOLATILE.BEAK_BLAST, text: 'heatedBeak' },
+  704: { tag: VOLATILE.SHELL_TRAP, text: 'setShellTrap' },
+};
 
 /**
  * Orders the turn's commands and queues their phases.
@@ -64,6 +71,9 @@ export default class TurnStartPhase extends Phase {
         const def = command.moveIndex < 0 ? getMoveDef(STRUGGLE_ID, battle.rules) : battler.moves[command.moveIndex].def;
         // Prankster (Gen 5): +1 for status moves.
         priority = (def.priority ?? 0) + (battle.features.abilities ? Mechanics.abilityPriority(battler.abilityKeys, def) : 0);
+        // Grassy Glide: +1 for a user on the ground in Grassy Terrain.
+        if (def.id === GRASSY_GLIDE_ID && battle.ctx.fieldTerrain === FIELD_CONDITION.GRASSY_TERRAIN
+          && battle.ctx.isGrounded(viewOf(battler))) priority += 1;
       } else if (command.type === 'shift') {
         // Showdown orders a shift among the moves, at priority 0 (battle-queue.ts `shift: 200`).
         priority = 0;
@@ -73,7 +83,9 @@ export default class TurnStartPhase extends Phase {
       }
       // Stall (Gen 4): moves after the rest of its priority bracket.
       const last = command.type === 'fight' && battle.features.abilities && battler.hasAbility('STALL');
-      actions.push({ battler, command, priority, speed: battler.effectiveSpeed(field), last });
+      // Trick Room: the slowest goes first within a priority bracket.
+      const speed = battler.effectiveSpeed(field) * (battle.field.conditions[FIELD_CONDITION.TRICK_ROOM] ? -1 : 1);
+      actions.push({ battler, command, priority, speed, last });
     }
     this.rollQuickClaws(battle, actions);
 
@@ -89,6 +101,7 @@ export default class TurnStartPhase extends Phase {
     }
     const firstActions = actions.filter(a => !a.command.extra);
     this.focusPunch(battle, firstActions);
+    this.setTraps(battle, firstActions);
     if (battle.generation >= 2) this.clearRage(battle, firstActions);
     const tera = actions.filter(a => a.command.type === 'fight' && a.command.terastallize && !a.command.extra)
       .sort((a, b) => b.speed - a.speed || byFieldOrder(a.battler, b.battler));
@@ -121,10 +134,22 @@ export default class TurnStartPhase extends Phase {
 
   focusPunch(battle, actions) {
     const setUp = actions
-      .filter(({ battler, command }) => battler.status !== STATUS.SLEEP && !Abilities.isLoafing(viewOf(battler))
+      .filter(({ battler, command }) => (battler.status !== STATUS.SLEEP || battle.features.legendsStatus) && !Abilities.isLoafing(viewOf(battler))
         && getMoveDef(TurnStartPhase.chosenMove(battler, command) ?? STRUGGLE_ID, battle.rules).effect === 'FOCUS_PUNCH')
       .sort((a, b) => byFieldOrder(a.battler, b.battler));
     for (const { battler } of setUp) battle.ctx.message('tighteningFocus', { pokemon: viewOf(battler) });
+  }
+
+  /** Beak Blast heats up and Shell Trap is set before anyone moves; both last until the turn ends. */
+  setTraps(battle, actions) {
+    const setUp = actions
+      .map(({ battler, command }) => ({ battler, trap: TURN_TRAPS[TurnStartPhase.chosenMove(battler, command)] }))
+      .filter(({ battler, trap }) => trap && battler.status !== STATUS.SLEEP)
+      .sort((a, b) => byFieldOrder(a.battler, b.battler));
+    for (const { battler, trap } of setUp) {
+      battle.ctx.addTag(viewOf(battler), trap.tag, {}, { silent: true });
+      battle.ctx.message(trap.text, { pokemon: viewOf(battler) });
+    }
   }
 
   clearRage(battle, actions) {

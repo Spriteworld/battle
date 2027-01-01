@@ -1,7 +1,7 @@
 import { Mechanics, STATUS, VOLATILE } from '@spriteworld/data';
 import Phase from '../core/Phase.js';
 import { viewOf } from '../field/BattlerView.js';
-import { statusDamage, drainLeechSeed } from './residuals.js';
+import { statusDamage, hasFrostbite, drainLeechSeed } from './residuals.js';
 
 /**
  * Gen 1/2 residual damage after each action (TurnStartPhase queues one after every move,
@@ -42,6 +42,11 @@ export default class ResidualPhase extends Phase {
       const dmg = statusDamage(battle, b);
       ctx.message(burn ? 'hurtByBurn' : 'hurtByPoison', { pokemon: v });
       ctx.damage(v, dmg, { cause: burn ? 'burn' : 'poison' });
+    }
+
+    if (hasFrostbite(battle, b)) {
+      ctx.message('hurtByFrostbite', { pokemon: v });
+      ctx.damage(v, statusDamage(battle, b), { cause: 'frostbite' });
     }
 
     if (alive() && b.hasTag(VOLATILE.SEEDED)) {

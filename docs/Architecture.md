@@ -17,7 +17,8 @@ src/scenes/                           Phaser BattleScene: replays events with an
   ui/                                 UI kit: Window, Menu, MessageBox, Tooltip, themes (UI.md)
   input/, audio/, assets/             InputController and pointer, volume, preload
   evolution/, EvolutionScene.js       the evolution sequence
-src/dev/                              harness page (harness/), UI gallery (gallery/), Phaser dev page (main.js)
+src/dev/                              harness page (harness/), UI gallery (gallery/), Showdown replay page (showdown/),
+                                      Phaser dev page (main.js)
                                       (TestHarness.md)
 ```
 
@@ -25,7 +26,8 @@ src/dev/                              harness page (harness/), UI gallery (galle
 
 | File | Role |
 |---|---|
-| `Battle.js` | Facade: `start()`, `submit(response)`, `getState()`, `serialize()`, `setController()` (hand a player trainer to the AI or back; `trainer:controller`), `Battle.replay()`. Owns rng, log, queue, field; runs the phase loop |
+| `Battle.js` | Facade: `start()`, `submit(response)`, `getState()`, `serialize()`, `setController()` (hand a player trainer to the AI or back; `trainer:controller`), `swapMoves()`, `Battle.replay()`. Owns rng, log, queue, field; runs the phase loop |
+| `ScriptedBattle.js` | A Battle that answers its own requests from a script ([Integration.md](Integration.md)) |
 | `config.js` | `normalizeConfig`: validates a BattleConfig and fills defaults |
 | `core/PhaseQueue.js` | Phase tree (below) |
 | `core/Phase.js` | `start(battle)` / `resume(battle, response)`; returning `{ request }` suspends |
@@ -36,18 +38,21 @@ src/dev/                              harness page (harness/), UI gallery (galle
 | `field/Battler.js` | Runtime Pokémon built from a spec; stats via data `calcStat(…, generation)` |
 | `field/BattleSide.js`, `BattleField.js` | Party + active slots, sized per side from data's `FORMAT_LAYOUT` (`config.layout`); battlerIndex = slot·2 + side, decoded only by `sideOfIndex` / `slotOfIndex` / `positionOf` (defined in data's `battleEnums.js`, re-exported here). Field order (slot by slot, player first: pokeemerald's battler-id loops) is `byFieldOrder` / `compareFieldIndex`; Gen 2's player-first order is `byPlayerFirst`. Every "each battler in turn" loop and position tie-break uses them |
 | `core/eventPositions.js` | `withPositions(payload)`, called by `Battle.emit`: adds `side` / `slot` (and `targetSide` …, `targetPositions`) for each battler an event names |
+| `core/turnControl.js` | Moves that change the turn: After You, Quash, Round and Shell Trap reorder queued moves, Instruct, Ally Switch |
 | `moves/restrictions.js` | Why a move can't be chosen (pokeemerald CheckMoveLimitations): command menu, AI, Struggle check |
 | `moves/targeting.js` | Choosable targets (request) and target resolution at execution, Gen 3 retargeting |
+| `moves/guards.js` | What shields a target: Protect and its kin, Wide Guard and the other side guards, Psychic Terrain |
 | `moves/damage.js` | Builds data's `DamageInput`, rolls crit and the random factor, calls `calcMoveDamage` |
 | `abilities/abilities.js` | Ability dispatch (Gen 3+): `runAbility(battle, hook, battler, params)` over data's `applyAbAttrs`, plus the switch-in / switch-out / pending (Intimidate, Trace) / form (Forecast) / cure checks and `weatherSuppressed` (Cloud Nine). Hook timing table in Generations.md |
 | Weather | `BattleContext.setWeather` (a primal weather blocks any other: data `weatherChangeBlocked`; emits `weather:set`); `EncounterPhase` prints the starting weather's line; `EndTurnPhase.weather` (countdown, `weather:tick` / `weather:end`, sandstorm / hail damage, Safety Goggles); `MovePhase` (data `primalWeatherBlocksMove`); `abilities.js` `tryClearPrimalWeather` (after a switch-out or faint) and `weatherSuppressed`. Rules and families are in data's `weather.js` |
 | `field/passives.js` | PokeRogue passives: `initPassives(battle)` gives each party Pokémon its passive (`options.extras.passives`, bosses always); `runAbility` then runs a hook for the ability and the passive ([BattleTypes.md](BattleTypes.md#passives)) |
 | `phases/AbilityCheckPhase.js` | Queued after each Gen 3+ action: pending Intimidate / Trace, battler 0's held item, then Forecast |
-| `ai/` | AI on the `ai` stream ([AI.md](AI.md)): `presets.js` (presets and flags), `EnemyAI.js` (switch → item → move, move and target picks), `moveScoring.js`, `switching.js` (matchup switching and replacements), `trainerItems.js` (pokeemerald ShouldUseItem) |
+| `ai/` | AI on the `ai` stream ([AI.md](AI.md)): `presets.js` (presets and flags), `EnemyAI.js` (switch → item → move, move and target picks), `moveScoring.js`, `modernMoves.js` (scores for Gen 4+ moves), `switching.js` (matchup switching and replacements), `trainerItems.js` (pokeemerald ShouldUseItem) |
 | `text/messages.js` | English message templates (Gen 3, with Gen 1/2 wording keys) and battler naming ("Wild X" / "Foe X") |
-| `phases/` | Encounter, TurnInit, Command, EnemyCommand, TurnStart, Terastallize, Move, Item, Capture, Shift, Switch, BatonPass, AttemptRun, Residual (Gen 1/2), AbilityCheck (Gen 3+), Faint, Exp, BossBoost, EndTurn, ReplaceFainted, FaintSwitch, ShiftOffer, RaidCatch, Safari (a whole Safari Zone turn), BattleEnd |
-| `items/` | `heldItems.js` (held-item hooks over data's attrs), `bagItems.js` (bag items used in battle), `bag.js` (the player's bag counts) |
+| `phases/` | Encounter, TurnInit, Command, EnemyCommand, TurnStart, Terastallize, Move, Item, Capture, Shift, Switch, BatonPass (and pivot moves), AttemptRun, WildFlee (roamers), Residual (Gen 1/2), AbilityCheck (Gen 3+), Faint, Exp, BossBoost, EndTurn, ReplaceFainted, FaintSwitch, ShiftOffer, RaidCatch, Safari (a whole Safari Zone turn), BattleEnd |
+| `items/` | `heldItems.js` (held-item hooks over data's attrs), `bagItems.js` (bag items used in battle), `bag.js` (the player's bag counts), `eatBerry.js` (a berry eaten out of turn) |
 | `field/bossSegments.js`, `field/raid.js` | Boss HP segments and raid rules ([BattleTypes.md](BattleTypes.md)) |
+| `field/entryHazards.js`, `fieldConditionText.js`, `faintRecord.js`, `trainerLines.js` | Entry hazards on a switch-in; the field conditions' texts; the result's `faints`; the enemy trainer's own lines |
 | `field/MoveSlot.js`, `moves/substitute.js`, `core/BattleError.js` | A move with its PP; Substitute's damage soak; the error thrown on a bad config or response |
 | `testing/` | BattleHarness, fuzz helpers, golden tests |
 
@@ -69,35 +74,39 @@ as a `draw` once `options.maxTurns` is reached.
 ## Turn flow
 
 ```
-TurnInit (turn++, reset turn data)
+TurnInit (triples auto-centre; turn++, reset turn data; a Safari battle queues Safari instead of the rest)
   → Command (suspends: request 'commands')
   → EnemyCommand (AI)
   → TurnStart (orders every action with Mechanics.orderActions: run / switch / item / ball get NON_MOVE_PRIORITY,
-               a shift priority 0, moves their own; Quick Claw; "tightening its focus" for Focus Punch users;
-               Gen 2+ clears Rage unless Rage was chosen; queues AttemptRun / Item / Capture / Switch / Shift / Move,
+               a shift or a roamer's flight priority 0, moves their own; Quick Claw; Trick Room; Stall; "tightening its focus" for Focus Punch users;
+               Gen 2+ clears Rage unless Rage was chosen; queues AttemptRun / Item / Capture / Switch / Shift / WildFlee / Move,
                each followed by Residual (Gen 1/2) or AbilityCheck (Gen 3+), then EndTurn; fight commands with
                `terastallize` queue Terastallize phases, fastest first, after the switches and items and before
                the first move)
       Move → (Faint)…
-  → EndTurn (side conditions, Wish; weather; per battler: Ingrain, abilities, items, Leech Seed, poison/toxic, burn,
-             Nightmare, Curse, binding, Uproar, Disable, Encore, Lock-On/Charge, Taunt, Yawn, items again, Gen 2 thaw;
-             Future Sight, Perish Song; clear turn tags. Gen 1/2 do poison, burn, Leech Seed, Nightmare and Curse
+  → EndTurn (side conditions, Wish; weather; per battler: Sea of Fire, Grassy Terrain, Aqua Ring, Ingrain, abilities, items, Leech Seed,
+             poison/toxic, burn, frostbite, Nightmare, Curse, Salt Cure, binding, Uproar, Disable, Encore, Lock-On/Charge, Taunt, Yawn, items again, Gen 2 thaw;
+             Future Sight (Gen 2: first of all), Perish Song, Octolock, Syrup Bomb; rooms, Gravity and terrains count down;
+             Gen 2 items; clear turn tags. Gen 1/2 do poison, burn, Leech Seed, Nightmare and Curse
              in Residual after each action instead)
   → ReplaceFainted (turn:end; refill empty slots: FaintSwitch for the player, AI send-out for trainers (after ShiftOffer with battle style SHIFT); repeats, without `turn:end`, until no fillable slot is empty, since a replacement can faint to Spikes)
 ```
 
-Locked battlers (CHARGING, RAMPAGE, ROLLOUT, RECHARGING, UPROAR, BIDE; Gen 1 RAGE) get no slot in the command request; `lockedCommand` repeats
+Locked battlers (CHARGING, RAMPAGE, ROLLOUT, RECHARGING, UPROAR, BIDE; Gen 1 RAGE; held by SKY_DROPPED) get no slot in the command request; `lockedCommand` repeats
 their last command. A trapped (BOUND/TRAPPED) battler gets no switch options and `canRun: false`.
 
 ## MovePhase
 
 ```
-canAct: sleep (Early Bird) → freeze (thaw roll / thawing move) → Truant → recharge → flinch → confusion (self-hit) → paralysis
+canAct: sleep (Early Bird) → freeze (thaw roll / thawing move) → Truant → (Gen 1: held by Wrap) → recharge → flinch → Disable →
+        Taunt → Heal Block / Gravity / Throat Chop → Imprison → confusion (self-hit; Gen 1 checks Disable here) →
+        paralysis → unidentified ghost → infatuation
 Bide's later turns ("storing energy" / "unleashed energy!" + 2× stored damage) end the phase here
+resolve targets (Pressure reads them)
 Focus Punch after being hit: PP, "lost its focus", end
-"X used Y!" → PP (not on locked turns) → charge attrs (stop if charging) → resolve targets → move:use
-Damp (Self-Destruct / Explosion) → charge attrs …
-per target: Magic Coat → Soundproof / early status-move ability blocks → Substitute → Protect →
+"X used Y!" → PP (not on locked turns) → Snatch → call attrs (Metronome …: run the called move instead) →
+  Powder → primal weather → Damp (Self-Destruct / Explosion) → charge attrs (stop if charging) → move:use
+per target: use attrs (Future Sight …) → Magic Coat / Magic Bounce → Soundproof / early status-move ability blocks → Substitute → guards (Protect …) →
   semi-invulnerable → accuracy attrs → hit roll →
   status move: absorb abilities → Attract block → hit attrs ("But it failed!" if none applied) → move-end abilities
   damaging:   hits attrs → per hit: power attrs (first hit: absorb abilities) → damage attrs or formula →
@@ -124,7 +133,7 @@ drained events. `submit(response)` calls that phase's `resume`, which validates 
 ## RNG
 
 All randomness goes through `BattleRng`. Each roll has a label (`accuracy`, `crit`, `damageRoll`,
-`turnOrder`, `escape`, `target`, `aiMove`, `aiTarget`). data/ mechanics receive `rng.port(label)`, an
+`turnOrder`, `escape`, `target`, `aiMove`, `aiTarget` …). data/ mechanics receive `rng.port(label)`, an
 `{ int, chance }` object. AI uses the `ai` stream, so changing AI never shifts battle rolls. Forced
 values (tests) do not advance the stream.
 
@@ -133,7 +142,7 @@ values (tests) do not advance the stream.
 - persistent: hp, status, PP (returned in `BattleResult.party`)
 - `summon`: stat stages, volatile tags, form, `firstTurn`, pending ability (reset on switch-in/out)
 - `turn`: per-turn flags and damage records (reset by TurnInit): `acted`, `cancelled`, `hitBy`, `moveDamage`
-- `battleData`: per-battle: `participated` (EXP), `knockedOff`, `usedItem` (Recycle), `leveledUp`, `expGained`
+- `battleData`: per-battle: `participated` (EXP), `knockedOff`, `usedItem` (Recycle), `ateBerry` (Belch), `timesHit` (Rage Fist), `leveledUp`, `expGained`, `faint` (the result's `faints`)
 
 ## Scene pipeline
 

@@ -1,9 +1,9 @@
 import { pokemonSprite } from '../battle/assets.js';
 
 /**
- * Pure helpers behind EvolutionScene: input normalisation, asset paths, the
- * silhouette swap timeline and the message text. No Phaser here, so all of it
- * is unit-tested directly.
+ * Pure helpers behind EvolutionScene: input normalisation, asset paths and
+ * the message text (its frames: frames.js). No Phaser here, so all of it is
+ * unit-tested directly.
  */
 
 // ─── Data ───────────────────────────────────────────────────────────────────
@@ -65,58 +65,6 @@ export function normalizeEvolutionData(data = {}, defaultBasePath = null) {
 export function frontSprite(species, { shiny = false, gender = null, basePath = '/' } = {}) {
   const { key, path } = pokemonSprite(species, { shiny, gender });
   return { key, url: `${basePath}${path}` };
-}
-
-// ─── Timeline ───────────────────────────────────────────────────────────────
-
-/**
- * Times (ms from the start of the morph) at which the silhouette swaps between
- * the old and new form. Intervals shrink geometrically from `firstInterval` to
- * `lastInterval`, so the swaps speed up like the Gen 3 sequence. The count is
- * always even, so the morph ends on the old form and the reveal swaps to the new one.
- *
- * @param {object} [opts]
- * @param {number} [opts.duration=4800] total morph length
- * @param {number} [opts.firstInterval=520]
- * @param {number} [opts.lastInterval=60]
- * @returns {number[]} ascending swap times, all < duration
- */
-export function buildSwapSchedule({ duration = 4800, firstInterval = 520, lastInterval = 60 } = {}) {
-  if (!(firstInterval >= lastInterval && lastInterval > 0)) {
-    throw new RangeError('buildSwapSchedule: need firstInterval >= lastInterval > 0');
-  }
-  // Pick n with sum of a geometric run from first to last ≈ duration.
-  let best = null;
-  for (let n = 2; n <= 200; n++) {
-    const ratio = n === 1 ? 1 : (lastInterval / firstInterval) ** (1 / (n - 1));
-    let total = 0;
-    for (let i = 0; i < n; i++) total += firstInterval * ratio ** i;
-    if (!best || Math.abs(total - duration) < Math.abs(best.total - duration)) best = { n, ratio, total };
-    if (total > duration) break;
-  }
-  const scale = duration / best.total;
-  const times = [];
-  let t = 0;
-  for (let i = 0; i < best.n; i++) {
-    t += firstInterval * best.ratio ** i * scale;
-    const at = Math.round(t);
-    if (at < duration) times.push(at);
-  }
-  if (times.length % 2 === 1) times.pop();
-  return times;
-}
-
-/**
- * Which silhouette is showing `elapsed` ms into the morph.
- *
- * @param {number} elapsed
- * @param {number[]} schedule from buildSwapSchedule
- * @returns {'from'|'to'}
- */
-export function formAt(elapsed, schedule) {
-  let swaps = 0;
-  while (swaps < schedule.length && schedule[swaps] <= elapsed) swaps++;
-  return swaps % 2 === 0 ? 'from' : 'to';
 }
 
 // ─── Text ───────────────────────────────────────────────────────────────────

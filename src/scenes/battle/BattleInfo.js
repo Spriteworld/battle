@@ -3,9 +3,9 @@ import Window from '../ui/Window.js';
 import { addText, setTextStyle, capsInk, capsCentreY } from '../ui/UiText.js';
 import { infoSelectedFill } from '../ui/themes.js';
 import { drawHpBar, drawExpBar, drawStatusBadge } from './unitFrame.js';
-import { infoLayout, BADGE, genderMark, hpTooltip, hpTweenMs, expTweenMs, expRatio, typeIconSpots } from './infoBox.js';
+import { infoLayout, BADGE, genderMark, hpTooltip, hpTweenMs, expTweenMs, expRatio, atLevelCap, typeIconSpots } from './infoBox.js';
 import { infoPills, flowPills, pillFill } from './indicators.js';
-import { typeIcon } from './assets.js';
+import { EFFECTS, typeIcon } from './assets.js';
 import { outlinedTexture } from '../ui/outlineTexture.js';
 import { PILL } from './layout.js';
 import Pill from './Pill.js';
@@ -27,15 +27,17 @@ export default class BattleInfo extends Phaser.GameObjects.Container {
    * @param {Phaser.Scene} scene
    * @param {import('./layout.js').InfoSpot} spot
    * @param {{theme: object, speed?: number, generation?: number,
-   *   tooltip?: import('../ui/Tooltip.js').default|null}} opts
+   *   tooltip?: import('../ui/Tooltip.js').default|null, caught?: ((battler: object) => boolean)|null}} opts
+   *   `caught`: whether to mark this battler as an already caught species
    */
-  constructor(scene, spot, { theme, speed = 1, generation = 3, tooltip = null }) {
+  constructor(scene, spot, { theme, speed = 1, generation = 3, tooltip = null, caught = null }) {
     super(scene, spot.x, spot.y);
     this._spot = spot;
     this._theme = theme;
     this.speed = speed;
     this.generation = generation;
     this._tooltip = tooltip;
+    this._isCaught = caught;
     this._lay = infoLayout(spot.variant, spot.side, spot.width, spot.height);
     this._battler = null;
     this._hp = 0;
@@ -69,6 +71,8 @@ export default class BattleInfo extends Phaser.GameObjects.Container {
     this._genderHit = new Phaser.GameObjects.Zone(scene, 0, L.name.y, 1, 1).setOrigin(0, 0).setVisible(false);
     tooltip?.bind(this._genderHit, () => genderMark(this._battler?.gender, this._battler?.name)?.label ?? null);
     this.add([this._hpHit, this._genderHit]);
+    /** The ball of an already caught species, where the status badge goes (made as needed). */
+    this._caughtMark = null;
     /** Type icons, by position (made as needed). */
     this._typeIcons = [];
     this._types = [];
@@ -99,6 +103,7 @@ export default class BattleInfo extends Phaser.GameObjects.Container {
     this._window.setTheme(theme);
     this._drawSelected();
     for (const t of [this._name, this._level, this._hpText, this._badgeText]) if (t) setTextStyle(t, theme, 'info');
+    if (this._battler) this._setLevel(this._battler);
     this._placeBadgeText();
     if (this._hpLabel) setTextStyle(this._hpLabel, theme, 'infoDim');
     for (const p of this._pillObjs) p.setTheme(theme);
@@ -123,7 +128,7 @@ export default class BattleInfo extends Phaser.GameObjects.Container {
     this._genderHit.setPosition(this._gender.x, this._gender.y)
       .setSize(Math.max(1, Math.ceil(this._gender.displayWidth)), Math.max(1, Math.ceil(this._gender.displayHeight)))
       .setVisible(!!g);
-    this._level.setText(`Lv${b.level}`);
+    this._setLevel(b);
     this._hp = b.hp;
     this._maxHp = Math.max(1, b.maxHp);
     this._exp.ratio = expRatio(b.exp, b.expLevel, b.expNext);
@@ -132,11 +137,16 @@ export default class BattleInfo extends Phaser.GameObjects.Container {
     return this;
   }
 
+  /** The level, in the `levelCap` colour for the player's side at the level cap. */
+  _setLevel(b) {
+    setTextStyle(this._level, this._theme, this._spot.side === 0 && atLevelCap(b) ? 'levelCap' : 'info').setText(`Lv${b.level}`);
+  }
+
   /** Redraw from the battler's current fields (status, level, types, stages, tags …) without tweening. */
   refresh(b = this._battler) {
     if (!b) return this;
     this._battler = b;
-    this._level.setText(`Lv${b.level}`);
+    this._setLevel(b);
     this._draw();
     this.setIndicators(b);
     return this;
@@ -389,6 +399,19 @@ export default class BattleInfo extends Phaser.GameObjects.Container {
     if (L.exp) drawExpBar(g, L.exp, this._exp.ratio, this._theme);
     if (this._badgeText) drawStatusBadge(this._badge, this._badgeText, L.status, b.status);
     else this._badge.clear();
+    this._drawCaught(b);
+  }
+
+  /** The caught ball: as in the games it shares the status badge's spot, and the badge has the spot first. */
+  _drawCaught(b) {
+    const on = !!this._lay.status && !b.status && !!this._isCaught?.(b) && this.scene.textures.exists(EFFECTS.caught.key);
+    if (on && !this._caughtMark) {
+      const { x, y } = this._lay.status;
+      this._caughtMark = new Phaser.GameObjects.Image(this.scene, x, y + 1, EFFECTS.caught.key).setOrigin(0, 0);
+      this._tooltip?.bind(this._caughtMark, () => 'Already caught');
+      this.add(this._caughtMark);
+    }
+    this._caughtMark?.setVisible(on);
   }
 
   /** Centre the status badge's capitals in the badge (it is drawn 1px below `status.y`). */

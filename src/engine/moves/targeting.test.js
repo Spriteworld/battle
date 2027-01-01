@@ -3,7 +3,7 @@ import BattleHarness, { mon } from '../testing/BattleHarness.js';
 import { resolveTargets, choosableTargets } from './targeting.js';
 
 /**
- * Targeting tables (M7): what the player may pick and what each MOVE_TARGET hits in a double,
+ * Targeting tables: what the player may pick and what each MOVE_TARGET hits in a double,
  * from a player position (0) and an enemy position (3). Battler indexes: 0 / 2 player, 1 / 3 enemy.
  * The rng stub picks the last foe, so "random" targets are fixed.
  */

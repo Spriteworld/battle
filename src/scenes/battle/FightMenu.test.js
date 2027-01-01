@@ -45,6 +45,60 @@ describe('FightMenu', () => {
     await expect(picked).resolves.toBe(2);
   });
 
+  test('the moveInfo pills start clear of the BACK button', () => {
+    const f = fakeScene({});
+    const fight = new FightMenu(f.scene, layout, { theme, input: new InputController(), generation: 3, moveInfo: true });
+    expect(fight.extras.x).toBeGreaterThan(layout.back.x + layout.back.width);
+  });
+
+  test('with moveInfo, pills say more about the highlighted move', () => {
+    expect(makeFight().fight.extras).toBeNull();
+    const f = fakeScene({});
+    const input = new InputController();
+    const fight = new FightMenu(f.scene, layout, { theme, input, generation: 3, moveInfo: true });
+    expect(fight.extras.visible).toBe(false);
+    fight.select(MOVES);
+    expect(fight.extras.visible).toBe(true);
+    const shown = () => fight._pills.filter(p => p.visible);
+    expect(shown().map(p => p.desc.label)).toEqual(['PRIORITY 0', 'CONTACT']);
+    expect(shown()[1].x).toBeGreaterThanOrEqual(shown()[0].pillWidth); // side by side
+    input.dispatch('right'); // Growl touches nobody
+    expect(shown().map(p => p.desc.label)).toEqual(['PRIORITY 0', 'HITS ALL FOES']);
+    fight.hide();
+    expect(fight.extras.visible).toBe(false);
+  });
+
+  test('Hidden Power shows as Normal, with its own type and power in a pill', () => {
+    const f = fakeScene({});
+    const fight = new FightMenu(f.scene, layout, { theme, input: new InputController(), generation: 3, moveInfo: true });
+    fight.select([{ id: 'hidden_power', type: 'NORMAL', pp: 15, maxPp: 15, hiddenPower: { type: 'ICE', power: 64 } }]);
+    expect(fight._type.texture.key).toBe('type-normal-outline-8');
+    expect(fight._pills[0].desc.label).toBe('ICE 64');
+  });
+
+  test('Hidden Power\'s category icon is its own type\'s with moveInfo, and the move\'s without', () => {
+    const move = { id: 'hidden_power', type: 'NORMAL', category: 'PHYSICAL', pp: 15, maxPp: 15, hiddenPower: { type: 'ICE', power: 64, category: 'SPECIAL' } };
+    const icon = (moveInfo) => {
+      const fight = new FightMenu(fakeScene({}).scene, layout, { theme, input: new InputController(), generation: 3, moveInfo });
+      fight.select([move]);
+      return fight._details[0].category;
+    };
+    expect(icon(true)).toBe('special');
+    expect(icon(false)).toBe('physical');
+  });
+
+  test('says beside each move how it does against the foes', () => {
+    const { fight } = makeFight();
+    fight.select(MOVES, [{ types: ['WATER', 'GROUND'] }]);
+    expect(textsIn(fight.menu)).toContain('Super');
+    fight.menu.hide();
+    fight.select(MOVES, [{ types: ['GHOST'] }]);
+    expect(textsIn(fight.menu)).toContain('No effect');
+    expect(fight.menu.items.map(i => i.detail)).toEqual(['No effect', undefined, undefined]); // not the status move
+    fight.select(MOVES);
+    expect(fight.menu.items.every(i => !i.detail)).toBe(true);
+  });
+
   test('a status move shows --- for power; cancel resolves null', async () => {
     const { fight, input } = makeFight();
     const picked = fight.select(MOVES);

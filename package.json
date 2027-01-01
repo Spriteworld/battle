@@ -21,7 +21,6 @@
     "preview": "vite preview",
     "test": "jest",
     "test:e2e": "playwright test",
-    "shots": "playwright test -c playwright.shots.config.js",
     "test:all": "jest && playwright test",
     "docs:gen": "UPDATE_GEN_DOCS=1 jest src/engine/testing/genDocs",
     "docs:check": "jest src/engine/testing/genDocs src/engine/phases/EveryMove src/engine/phases/GenDifferences src/engine/abilities && cd ../data && npx jest --watchAll=false src/moves src/abilities src/mechanics"

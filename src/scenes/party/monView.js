@@ -1,5 +1,6 @@
-import { NATURES, STATS, Abilities } from '@spriteworld/data';
-import { moveDetails } from '../battle/labels.js';
+import { NATURES, STATS, Abilities, hiddenPowerOf } from '@spriteworld/data';
+import { moveDetails, moveExtras } from '../battle/labels.js';
+import { shownStatus } from '../battle/infoBox.js';
 import { itemName, abilityName } from '../../engine/text/messages.js';
 
 /**
@@ -30,9 +31,12 @@ import { itemName, abilityName } from '../../engine/text/messages.js';
  * @property {MonMove[]} moves
  * @property {boolean} [selectable] battle only: false dims the card
  * @property {string|null} [note] a word shown on the card in place of the HP bar, HP and status (the bag's TM
- *   check: 'ABLE', 'NOT ABLE', 'LEARNED')
+ *   and evolution stone check: 'ABLE', 'NOT ABLE', 'LEARNED')
+ * @property {string|null} [mark] a word in a small green badge under the status badge, beside the HP (character's
+ *   'EVOLVE': ready to evolve from the party); tall cards only
  * @property {'infected'|'cured'|null} [pokerus]
  * @property {string|null} [otId] the OT's trainer ID, five digits ('00042'): the INFO page's ID No.
+ * @property {number} [markings] the marks put on it in the PC, a bit each in the order of `MARKS`
  * @property {string|null} [ball] the ball it was caught in, its item id ('great_ball'): the icon in the left column
  * @property {object} [evs] hp … speed (Gen 1/2: stat exp, Special in `special`): the STATS page's EV view
  * @property {string|null} [otName] the original trainer's name: the INFO page's OT/
@@ -182,26 +186,34 @@ export function statRows(mon, generation = 3) {
   });
 }
 
+/** A move's description under its extras line. */
+export function describeMove(description, extras) {
+  return [extras, description].filter(Boolean).join('\n');
+}
+
 /**
  * A mon view from an engine battler view (a `Battle.getState()` party entry, or a commandFlow party card).
  *
  * @param {object} v `Battler.view()` (plus `selectable` from the flow)
  * @param {number} [generation]
+ * @param {{moveInfo?: boolean, legendsStatus?: boolean}} [opts] - moveInfo: the moves' descriptions start with
+ *   `moveExtras`; legendsStatus: sleep and freeze show as drowsy and frostbite
  * @returns {MonView}
  */
-export function battlerToMonView(v, generation = 3) {
+export function battlerToMonView(v, generation = 3, { moveInfo = false, legendsStatus = false } = {}) {
   const gender = String(v.gender ?? '').toUpperCase();
   return {
     partyIndex: v.partyIndex,
     name: v.name ?? '',
     species: v.species,
+    forme: v.forme ?? null,
     speciesName: v.speciesName ?? null,
     level: v.level,
     gender: gender === 'MALE' || gender === 'FEMALE' ? gender : null,
     shiny: !!v.shiny,
     hp: Math.max(0, v.hp ?? 0),
     maxHp: v.maxHp ?? 0,
-    status: v.hp <= 0 ? 'FAINT' : (v.status ?? null),
+    status: v.hp <= 0 ? 'FAINT' : shownStatus(v.status, legendsStatus),
     types: [...(v.types ?? [])],
     exp: v.exp, expLevel: v.expLevel, expNext: v.expNext,
     stats: v.stats ?? null,
@@ -212,10 +224,12 @@ export function battlerToMonView(v, generation = 3) {
     item: v.item ? itemName(v.item, generation) : null,
     moves: (v.moves ?? []).map((m) => {
       const d = moveDetails(m, generation);
+      // The view's own takes the battle's features (physicalSpecialSplit); a view without it goes by the generation.
+      const hidden = moveInfo ? m.hiddenPower ?? hiddenPowerOf(m.id, v.ivs, generation) : null;
       return {
-        name: d.name, type: d.type, category: m.category ? String(m.category).toLowerCase() : d.category,
+        name: d.name, type: d.type, category: String(hidden?.category ?? m.category ?? d.category).toLowerCase(),
         power: m.power ?? d.power, accuracy: m.accuracy ?? d.accuracy, pp: m.pp, maxPp: m.maxPp,
-        description: d.description,
+        description: moveInfo ? describeMove(d.description, moveExtras(m.id, generation, hidden)) : d.description,
       };
     }),
     selectable: v.selectable !== false,
@@ -226,5 +240,15 @@ export function battlerToMonView(v, generation = 3) {
     otName: v.otName ?? null,
     metLevel: v.metLevel ?? null,
     metLocation: v.metLocation ?? null,
+    markings: v.markings ?? 0,
   };
 }
+
+/** The marks a Pokémon can be given in the PC, in the games' order: the first is bit 1 of `markings`. */
+export const MARKS = Object.freeze(['●', '■', '▲', '♥']);
+
+/**
+ * @param {number} [markings] a bit for each of `MARKS`
+ * @returns {string} the marks that are set, '' for none
+ */
+export const marksText = (markings = 0) => MARKS.filter((_, i) => markings & (1 << i)).join('');

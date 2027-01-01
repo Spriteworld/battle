@@ -50,7 +50,6 @@ exports[`golden: trainer level-up Grovyle (Amulet Coin) and Zigzagoon vs Poochye
   "3 level:up {"partyIndex":0,"battlerIndex":0,"side":0,"slot":0,"oldLevel":16,"level":17,"oldStats":{"hp":42,"attack":25,"defense":19,"spAttack":32,"spDefense":25,"speed":35},"stats":{"hp":44,"attack":27,"defense":20,"spAttack":33,"spDefense":27,"speed":37},"hp":44,"maxHp":44,"exp":3284,"expLevel":3120,"expNext":3798}",
   "3 GROVYLE is trying to learn PURSUIT.",
   "3 But, GROVYLE can't learn more than four moves.",
-  "3 Delete a move to make room for PURSUIT?",
   "3 request {"kind":"learnMove"}",
   "3 1, 2, and… … … Poof!",
   "3 GROVYLE forgot LEER.",

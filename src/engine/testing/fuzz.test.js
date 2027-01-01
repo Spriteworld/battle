@@ -15,9 +15,9 @@ const CASES = [
   ...[1, 2, 3].map(generation => ({ generation, format: 'single', type: 'wild' })),
   { generation: 3, format: 'double', type: 'trainer' },
   { generation: 3, format: 'double', type: 'wild' },
-  // M7: the abilities that change who a move hits or what it costs.
+  // The abilities that change who a move hits or what it costs.
   { generation: 3, format: 'double', type: 'trainer', abilities: DOUBLES_ABILITIES },
-  // M7b formats: the field layouts (adjacency, Shift, boss segments and raid controllers come with M7b).
+  // Every format's field layout.
   { generation: 3, format: 'triple', type: 'trainer' },
   { generation: 3, format: 'triple', type: 'wild' },
   { generation: 3, format: 'horde', type: 'wild' },
@@ -26,10 +26,10 @@ const CASES = [
   { generation: 3, format: 'raid', type: 'wild' },
   { generation: 3, format: 'sextuple', type: 'trainer' },
   { generation: 3, format: 'sextuple', type: 'wild' },
-  // M7b-6: one trainer per slot, human or AI, dropping out and joining back; raid rules on.
+  // One trainer per slot, human or AI, dropping out and joining back; raid rules on.
   { generation: 3, format: 'raid', type: 'wild', trainers: true, ruleset: RAID_RULES },
   { generation: 3, format: 'double', type: 'trainer', trainers: true },
-  // M10: PokeRogue passives, a random Gen 3 ability on every Pokémon next to its own.
+  // PokeRogue passives, a random Gen 3 ability on every Pokémon next to its own.
   { generation: 3, format: 'single', type: 'trainer', passives: true },
   { generation: 3, format: 'double', type: 'trainer', passives: true },
   { generation: 3, format: 'triple', type: 'wild', passives: true },
@@ -37,7 +37,7 @@ const CASES = [
 ];
 const SEEDS = 200;
 
-// M7b-7: every format in every generation, under TEST_RULESET (which allows them all), with fewer seeds; the
+// Every format in every generation, under TEST_RULESET (which allows them all), with fewer seeds; the
 // combinations CASES already plays get the full count there. Gens 1–2 rules were written for singles, so this is
 // how their multi-slot battles are covered.
 const MATRIX_SEEDS = 100;
@@ -68,7 +68,7 @@ function checkInvariants(battle, request) {
 
 /**
  * A battle that can't end: no HP has changed for the last 50 turns (e.g. Gen 1 Gastly vs Gastly
- * with no PP left: Normal-type Struggle can't touch a Ghost, as in the real games).
+ * with no PP left: Gen 1's Normal-type Struggle can't touch a Ghost, as in the real games).
  */
 function stalemate(battle) {
   const since = battle.turn - 50;
@@ -105,7 +105,7 @@ describe('Battle fuzz: every format in every generation', () => {
   });
 });
 
-// M8: smart vs smart in every format of every generation: AI move scoring, switching and trainer items.
+// Smart vs smart in every format of every generation: AI move scoring, switching and trainer items.
 const AI_SEEDS = 20;
 const AI_MATRIX = [1, 2, 3].flatMap(generation => ALL_FORMATS.flatMap(format =>
   typesOf(generation, format).map(type => ({ generation, format, type }))));

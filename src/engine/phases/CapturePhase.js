@@ -102,7 +102,10 @@ export default class CapturePhase extends Phase {
     // Gen 1/2 bug: the species byte of a transformed Pokémon reads as Ditto (pokered / pokecrystal),
     // with the faithfulBugsGen1 or faithfulBugsGen2 battle feature.
     const dittoBug = Mechanics.feature(battle.rules, 'faithfulBugsGen1') || Mechanics.feature(battle.rules, 'faithfulBugsGen2');
-    if (dittoBug && target.summon.saved?.species) spec.species = DITTO;
+    if (dittoBug && target.summon.saved?.species) {
+      spec.species = DITTO;
+      delete spec.forme;
+    }
     battle.caught = { spec, ball: ball.id, metLevel: target.level, ...this.battler.side.ownerTag(this.battler) };
     battle.catches.push(battle.caught);
     const others = standing.filter(b => b !== target).length;

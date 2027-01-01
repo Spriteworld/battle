@@ -1,5 +1,5 @@
 import EvolutionScene, { EVOLUTION_SCENE_KEY } from './EvolutionScene.js';
-import { UI_ACTION_EVENT } from './input/InputController.js';
+import { L_IS_A_KEY, UI_ACTION_EVENT } from './input/InputController.js';
 
 // ─── Fake Phaser systems ────────────────────────────────────────────────────
 
@@ -30,10 +30,11 @@ function emitter() {
   };
 }
 
-function launch(data, { volume, cached = true } = {}) {
+function launch(data, { volume, cached = true, under = [], durations = {} } = {}) {
   const scene = new EvolutionScene();
   if (volume) scene.registry.set('volume', volume);
   const tracks = [];
+  const timers = [];
   const keyboard = emitter();
   const camera = { ...emitter(), fadeIn() {}, flash() {}, fadeOut() { this.emit('camerafadeoutcomplete'); } };
   const gameEvents = emitter();
@@ -43,7 +44,7 @@ function launch(data, { volume, cached = true } = {}) {
   const gamepad = emitter();
   const load = { ...emitter(), image(key) { loaded.push(key); }, audio(key) { loaded.push(key); } };
   Object.assign(scene, {
-    textures: { exists: key => key !== 'pokemon-front-2' },
+    textures: { exists: key => !['pokemon-front-2', 'evolution-burst'].includes(key) },
     cache: { audio: { exists: () => cached } },
     load,
     add: new Proxy({}, { get: (_t, kind) => (...args) => {
@@ -52,26 +53,26 @@ function launch(data, { volume, cached = true } = {}) {
       return o;
     } }),
     tweens: { add(config) { tweens.push(config); } },
-    time: { delayedCall: () => ({ remove() {} }) },
+    time: { delayedCall: (ms, fn) => { timers.push({ ms, fn }); return { remove() {} }; } },
     scale: { width: 960, height: 640, ...emitter() },
     input: { keyboard, ...emitter(), gamepad },
     cameras: { main: camera },
-    sound: { add: (key, config) => {
-      const track = { key, volume: config?.volume, play: () => played.push(key), stop() {}, destroy() {},
+    sound: { play: key => played.push(key), add: (key, config) => {
+      const track = { key, volume: config?.volume, duration: durations[key], play: () => played.push(key), stop() {}, destroy() {},
         setVolume(v) { track.volume = v; } };
       tracks.push(track);
       return track;
     } },
     scene: { bringToTop() {}, stop: () => { scene.stopped = true; } },
-    game: { events: gameEvents },
+    game: { events: gameEvents, scene: { getScenes: () => [...under, scene] } },
   });
   scene.init(data);
   scene.preload();
   scene.create();
   const press = key => keyboard.emit(`keydown-${key}`);
   const run = ms => { for (let t = 0; t < ms; t += 50) scene.update(t, 50); };
-  const musicTrack = () => tracks.find(t => t.key.startsWith('bgm-'));
-  return { scene, press, run, played, musicTrack, gameEvents, tracks, loaded, load, tweens, gamepad };
+  const musicTrack = () => tracks.find(t => t.key === 'bgm-evolution');
+  return { scene, press, run, played, timers, musicTrack, gameEvents, tracks, loaded, load, tweens, gamepad };
 }
 
 // ─── Tests ──────────────────────────────────────────────────────────────────
@@ -90,8 +91,8 @@ describe('EvolutionScene', () => {
     expect(scene.text.text).toBe('What? BULBASAUR is evolving!');
     press('Z');
     expect(scene.state).toBe('morph');
-    expect(played).toEqual(['cry-1', 'bgm-evolution']);
-    run(5000);
+    expect(played).toEqual(['cry-1', 'bgm-evolution-intro', 'bgm-evolution']);
+    run(17_000);
     expect(scene.state).toBe('reveal');
     expect(played.at(-1)).toBe('cry-2');
     expect(scene.toImage.visible).toBe(true);
@@ -103,6 +104,22 @@ describe('EvolutionScene', () => {
     expect(onComplete).toHaveBeenCalledWith(true);
     expect(done).toHaveBeenCalledWith({ didEvolve: true, fromSpecies: 1, toSpecies: 2 });
     expect(scene.stopped).toBe(true);
+  });
+
+  test('a jingle, a sound for each part, and a fanfare after the new form\'s cry', () => {
+    const { scene, press, run, played, timers } = launch({ fromSpecies: 1, toSpecies: 2 }, { durations: { 'bgm-evolution-intro': 1.6 } });
+    press('Z');
+    run(1500);
+    expect(played).toEqual(['cry-1', 'bgm-evolution-intro']);
+    expect(scene.frames.partFrame).toBe(0);
+    run(17_500);
+    expect(played.slice(2)).toEqual(['bgm-evolution', 'evolution-mega_kick', 'evolution-bubble_beam', 'evolution-shiny',
+      'evolution-petal_dance', 'cry-2']);
+    timers.at(-1).fn();
+    expect(played.at(-1)).toBe('bgm-evolved');
+    press('Z');
+    timers.at(-1).fn();
+    expect(played.filter(k => k === 'bgm-evolved')).toHaveLength(1);
   });
 
   test('music plays at the registry volume and follows a change to it', () => {
@@ -154,7 +171,7 @@ describe('EvolutionScene', () => {
     press('Z');
     press('X');
     expect(scene.state).toBe('morph');
-    run(5000);
+    run(17_000);
     press('X');
     expect(onComplete).toHaveBeenCalledWith(true);
   });
@@ -217,13 +234,23 @@ describe('EvolutionScene', () => {
     expect(onComplete).toHaveBeenCalledWith(false);
   });
 
-  test('sparkles fly out during the morph and are removed when their tween ends', () => {
-    const { scene, press, run, tweens } = launch({ fromSpecies: 1, toSpecies: 2 });
+  test('the pad\'s L confirms with L=A on, and only then', () => {
+    const { scene, gamepad } = launch({ fromSpecies: 1, toSpecies: 2 });
+    scene.game.registry = new Map();
+    const before = scene.state;
+    gamepad.emit('down', null, { index: 4 });
+    expect(scene.state).toBe(before);
+    scene.game.registry.set(L_IS_A_KEY, true);
+    gamepad.emit('down', null, { index: 4 });
+    expect(scene.state).toBe('morph');
+  });
+
+  test('cancel is too late once the new form has won', () => {
+    const { scene, press, run } = launch({ fromSpecies: 1, toSpecies: 2 });
     press('Z');
-    run(300);
-    const sparkle = tweens.find(t => t.ease === 'Quad.easeOut');
-    expect(sparkle).toBeTruthy();
-    expect(() => sparkle.onComplete()).not.toThrow();
+    run(12_500);
+    expect(scene.frames.part).toBe('closeIn');
+    press('X');
     expect(scene.state).toBe('morph');
   });
 
@@ -237,5 +264,17 @@ describe('EvolutionScene', () => {
     scene.events.emit('shutdown');
     expect(stop).toHaveBeenCalled();
     expect(scene.music).toBeNull();
+  });
+
+  test('what is under it is not drawn until it ends; a scene already hidden stays so', () => {
+    const under = [true, false].map((shown) => {
+      const sys = { shown, isVisible: () => sys.shown, setVisible(v) { sys.shown = v; } };
+      return { sys };
+    });
+    const drawn = () => under.map(s => s.sys.shown);
+    const { scene } = launch({ fromSpecies: 1, toSpecies: 2 }, { under });
+    expect(drawn()).toEqual([false, false]);
+    scene.events.emit('shutdown');
+    expect(drawn()).toEqual([true, false]);
   });
 });

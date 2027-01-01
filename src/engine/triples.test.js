@@ -3,7 +3,7 @@ import BattleHarness, { mon } from './testing/BattleHarness.js';
 import { resolveTargets, choosableTargets, lightningRodTarget } from './moves/targeting.js';
 
 /**
- * Triple battles (M7b): adjacency, the Shift command and auto-centring, after Showdown (sim/battle.ts
+ * Triple battles: adjacency, the Shift command and auto-centring, after Showdown (sim/battle.ts
  * isAdjacent / getRandomTarget, side.ts chooseShift, battle.ts endTurn). Battler indexes: player 0 / 2 / 4,
  * enemy 1 / 3 / 5; each edge faces the far edge, so 0 reaches 2, 3 and 5 but not 1 or 4.
  */

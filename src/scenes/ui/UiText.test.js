@@ -127,6 +127,36 @@ describe('capsInk', () => {
     expect(capsInk(scene, t, 'pill', 8)).toBeNull();
     expect(capsInk(scene, t, 'pill', 8)).toBeNull();
   });
+
+  test('measured in a fallback font, it is measured again once the font is there', () => {
+    const t = { ...getTheme('dark'), font: { family: 'LateFont' } };
+    let row = 1;
+    const make = () => {
+      const { scene } = fakeScene();
+      const text = scene.make.text;
+      scene.make.text = (...args) => {
+        const made = text(...args);
+        const data = new Uint8ClampedArray(4 * 40 * 4);
+        data[row * 4 * 4 + 3] = 255;
+        return Object.assign(made, { canvas: { width: 4, height: 40 }, context: { getImageData: () => ({ data }) }, scaleY: 1 });
+      };
+      return scene;
+    };
+    let loaded = false;
+    global.document = { fonts: { check: () => loaded } };
+    try {
+      const top = () => Math.round(capsInk(make(), t, 'pill', 8)?.top * R);
+      expect(top()).toBe(1);
+      row = 5;
+      expect(top()).toBe(5);
+      loaded = true;
+      expect(top()).toBe(5);
+      row = 9; // now it is kept
+      expect(top()).toBe(5);
+    } finally {
+      delete global.document;
+    }
+  });
 });
 
 describe('capsCentreY', () => {

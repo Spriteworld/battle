@@ -21,7 +21,8 @@ import BattleError from './core/BattleError.js';
  * command is wrapped as `{ commands: [command] }` for a commands request) or a function `(request, state) =>
  * response`. A fight command may name its move (`{ type: 'fight', move: 'TACKLE' }`, matched on the move's id or name)
  * in place of `moveIndex`. A `{ say: text }` entry is a line of narration shown before the next answer (the scene
- * plays it as a `message` event; a list is one message per entry): it answers nothing. When the script runs out,
+ * plays it as a `message` event; a list is one message per entry): it answers nothing. One left over is shown as the
+ * battle ends. When the script runs out,
  * `then` decides: `'player'` hands the rest to the player (the scene shows its
  * menus), `'first'` keeps answering with the first usable move (or the first choice offered). A refused entry
  * throws: a script must be valid for the battle it drives.
@@ -86,7 +87,12 @@ export default class ScriptedBattle {
       events.push(...(step.events ?? []));
       request = step.request;
     }
-    if (request?.kind === 'end') request = { ...request, result: this.result };
+    if (request?.kind === 'end') {
+      // What's still to be said comes before the battle ends.
+      const at = events.findIndex(e => e.type === 'battle:end');
+      events.splice(at < 0 ? events.length : at, 0, ...this._say());
+      request = { ...request, result: this.result };
+    }
     return { events, request };
   }
 

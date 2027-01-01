@@ -630,7 +630,7 @@ Level: 36
     description: 'Gen 9 Tera rules (the terastallization battle feature). Once a battle, turn on Terastallize on the FIGHT screen: '
       + 'Charizard (Tera Fire) gets ×2 STAB on Flamethrower and loses its Flying weakness to Rock; Gengar (Tera Stellar) keeps its types and '
       + 'boosts the first move of each type. The trainer Terastallizes its ace, Gyarados, into Ground (Electric no longer hurts it). '
-      + 'Tera Blast is not in the move data yet.',
+      + 'Tera Blast takes the Tera type.',
     player: `Charizard
 Ability: Blaze
 Level: 50
@@ -638,7 +638,7 @@ Tera Type: Fire
 - Flamethrower
 - Air Slash
 - Dragon Pulse
-- Scratch
+- Tera Blast
 
 Gengar
 Ability: Cursed Body
@@ -647,7 +647,7 @@ Tera Type: Stellar
 - Shadow Ball
 - Sludge Bomb
 - Thunderbolt
-- Lick`,
+- Tera Blast`,
     enemy: `Pidgeot
 Ability: Keen Eye
 Level: 48
@@ -818,9 +818,39 @@ Level: 50
     enemyName: 'DRAGON TAMER',
   },
   {
+    id: 'weather-wind', category: 'weather', name: 'Wind', generation: 3, format: 'single', type: 'trainer', seed: 29,
+    weather: 'WIND',
+    description: 'Wind (the map\'s): Snorlax, on the ground, does 35% less damage; Pidgeot does as much as ever.',
+    player: `Pidgeot
+Ability: Keen Eye
+Level: 50
+- Wing Attack
+- Quick Attack`,
+    enemy: `Snorlax
+Ability: Immunity
+Level: 50
+- Body Slam`,
+    enemyName: 'HIKER',
+  },
+  {
+    id: 'weather-ash', category: 'weather', name: 'Volcanic ash', generation: 3, format: 'single', type: 'trainer', seed: 30,
+    weather: 'ASH',
+    description: 'Volcanic ash (the map\'s): 1/16 of max HP a turn and a 10% chance of a burn, except for Fire types; Fire moves do 10% more.',
+    player: `Magmar
+Ability: Flame Body
+Level: 50
+- Flamethrower
+- Smokescreen`,
+    enemy: `Snorlax
+Ability: Immunity
+Level: 50
+- Body Slam`,
+    enemyName: 'HIKER',
+  },
+  {
     id: 'weather-fog', category: 'weather', name: 'Fog', generation: 4, format: 'single', type: 'trainer', seed: 28,
     weather: 'FOG',
-    description: 'Fog (Gen 4): every move\'s accuracy ×3/5; Weather Ball stays Normal-type at power 100; no damage.',
+    description: 'Fog: every move\'s accuracy ×7/10; Weather Ball stays Normal-type at power 100; no damage.',
     player: `Alakazam
 Ability: Synchronize
 Level: 50
@@ -837,13 +867,13 @@ Level: 50
   {
     id: 'weather-snow', category: 'weather', name: 'Snow', generation: 9, format: 'single', type: 'trainer', seed: 29,
     weather: 'SNOW',
-    description: 'Snow (Gen 9): no damage; Ice types\' DEFENSE ×1.5; Blizzard never misses; Hail sets snow.',
-    player: `Walrein
+    description: 'Snow (Gen 9): no damage; Ice types\' DEFENSE ×1.5; Blizzard never misses; Snowscape sets snow.',
+    player: `Glaceon
 Ability: Ice Body
 Level: 50
 - Blizzard
 - Body Slam
-- Hail`,
+- Snowscape`,
     enemy: `Machamp
 Ability: Guts
 Level: 50

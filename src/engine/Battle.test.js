@@ -124,6 +124,27 @@ describe('Battle.submit', () => {
     expect(h.events('move:use')[0].moveName).toBe('struggle');
   });
 
+  test.each([1, 2, 3])('gen %s: with struggleNeverMisses Struggle hits through lowered accuracy; without it can miss', (generation) => {
+    const play = (struggleNeverMisses) => {
+      const h = new BattleHarness({
+        generation, features: { struggleNeverMisses },
+        player: [mon('bulbasaur', 10, [{ id: 'tackle', pp: 0 }])], enemy: [mon('snorlax', 60, ['splash'])],
+      }).start();
+      h.player().stages.accuracy = -6;
+      h.forceMiss().fight(0);
+      return h.events('move:miss').filter(e => e.battlerIndex === 0).length;
+    };
+    expect([play(true), play(false)]).toEqual([0, 1]);
+  });
+
+  test('Mud-Slap has 10 PP and each use takes one', () => {
+    const h = new BattleHarness({ player: [mon('sandshrew', 10, ['mud-slap'])], enemy: [mon('snorlax', 60, ['splash'])] }).start();
+    const [slot] = h.player().moves;
+    expect([slot.pp, slot.maxPp]).toEqual([10, 10]);
+    h.fight(0);
+    expect(h.player().moves[0].pp).toBe(9);
+  });
+
   test('submitting after the end throws', () => {
     const h = wild({ player: [mon('mewtwo', 70, ['psychic'])] }).start();
     h.forceHit().fight(0);
@@ -207,6 +228,20 @@ describe('Battle doubles', () => {
     player: [mon('pikachu', 60, ['thunderbolt', 'surf']), mon('geodude', 60, ['tackle', 'earthquake'])],
     enemy: [mon('snorlax', 55, ['tackle']), mon('snorlax', 55, ['tackle'])],
   }).start();
+
+  test('Hidden Power\'s request carries the type and power it has in battle, and only its own does', () => {
+    const start = (extra = {}) => new BattleHarness({
+      player: [mon('pikachu', 60, ['hidden power', 'tackle'], { ivs: { hp: 31, attack: 30, defense: 31, speed: 30, spAttack: 30, spDefense: 31 }, ...extra })],
+      enemy: [mon('snorlax', 55, ['tackle'])],
+    }).start();
+    const ask = extra => start(extra).request.slots[0].moves;
+    expect(ask()[0]).toMatchObject({ type: 'NORMAL', hiddenPower: { type: 'FIRE', power: 70, category: 'SPECIAL' } });
+    expect(ask()[1].hiddenPower).toBeUndefined();
+    expect(ask({ ability: 'NORMALIZE' })[0].hiddenPower).toMatchObject({ type: 'NORMAL', category: 'PHYSICAL' });
+    const { moves } = start().battle.field.player.active(0).view();
+    expect(moves[0].hiddenPower).toEqual({ type: 'FIRE', power: 70, category: 'SPECIAL' });
+    expect(moves[1].hiddenPower).toBeUndefined();
+  });
 
   test('asks for one command per slot with target choices', () => {
     const h = doubles();

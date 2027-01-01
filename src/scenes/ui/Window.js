@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { windowStyle, windowPadding } from './themes.js';
+import { tiledTexture } from './tiledTexture.js';
 
 /**
  * A bordered UI window: the building block of every battle menu and box. Its look comes from the theme
@@ -57,6 +58,14 @@ export default class Window extends Phaser.GameObjects.Container {
     return this;
   }
 
+  /** Take another role's look (a card that is picked). */
+  setRole(role) {
+    if (role === this._role) return this;
+    this._role = role;
+    this.redraw();
+    return this;
+  }
+
   /** Change the window's size and redraw its frame. */
   resize(width, height) {
     this._w = Math.max(1, Math.round(width));
@@ -86,9 +95,12 @@ export default class Window extends Phaser.GameObjects.Container {
     const m = style.margin ?? { x: 0, y: 0 };
     const w = Math.max(this._w / s + m.x * 2, style.leftWidth + style.rightWidth);
     const h = Math.max(this._h / s + m.y * 2, style.topHeight + style.bottomHeight);
+    const tint = picture => (style.tint === undefined ? picture : picture.setTint(style.tint));
+    const tiled = style.tiled ? tiledTexture(this.scene, style, w, h) : null;
+    if (tiled) return tint(new Phaser.GameObjects.Image(this.scene, -m.x * s, -m.y * s, tiled).setOrigin(0, 0).setScale(s));
     const slice = new Phaser.GameObjects.NineSlice(this.scene, -m.x * s, -m.y * s, style.key, undefined, w, h,
       style.leftWidth, style.rightWidth, style.topHeight, style.bottomHeight);
-    return slice.setOrigin(0, 0).setScale(s);
+    return tint(slice.setOrigin(0, 0).setScale(s));
   }
 
   _frame(style) {

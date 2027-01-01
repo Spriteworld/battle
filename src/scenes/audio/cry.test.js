@@ -91,4 +91,17 @@ describe('playCry', () => {
     tween.onComplete();
     expect(scene.sounds[3].stop).toHaveBeenCalled();
   });
+
+  test('a cut cry that ends before its fade ends the fade too', () => {
+    const scene = makeScene({ loaded: ['cry-25'] });
+    const add = scene.sound.add;
+    let complete;
+    scene.sound.add = key => Object.assign(add(key), { once: (event, fn) => { complete = fn; } });
+    const fade = { remove: jest.fn() };
+    scene.tweens.add.mockReturnValue(fade);
+    playCry(scene, 25, { mode: 'doubles' });
+    complete();
+    expect(fade.remove).toHaveBeenCalled();
+    expect(scene.sounds[0].destroy).toHaveBeenCalled();
+  });
 });

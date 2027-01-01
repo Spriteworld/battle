@@ -47,22 +47,22 @@ The Phaser scenes' own `game.events` (`evolution-complete`, `battle-complete`) a
 | `battle:start` | `generation, format` (`single`, `double`, `triple`, `horde`, `boss`, `raid`, `sextuple`), `battleType` (`wild`, `trainer`), `layout: { player, enemy }` (slots per side), `sides: [{ index, name, wild, partySize, trainers? }]` (`trainers: [{ id, name, controller }]` on the player's side when `player.trainers` was given), `safari: { balls }` in a Safari Zone battle, `ghost: { unveiled }` in a ghost battle; always the first event |
 | `turn:start` | — (empty payload) |
 | `turn:end` | — (emitted after residual damage and the faints it caused, before the end-of-turn replacements: their `switch:in` events follow it; not emitted again after a refill) |
-| `request` | `kind` (`commands`, `switch`, `learnMove`, `catch` (a won raid) or `safari` (a Safari Zone turn)). The engine is waiting for input; the full request is what `start` / `submit` return. A `switch` request carries `reason` `faint`, `batonPass` or `shift` (battle style SHIFT's optional offer, Integration.md) |
-| `message` | `key` (a MESSAGES key in `text/messages.js`), `text` (the formatted English line) |
+| `request` | `kind` (`commands`, `switch`, `learnMove`, `catch` (a won raid) or `safari` (a Safari Zone turn)). The engine is waiting for input; the full request is what `start` / `submit` return. A `switch` request carries `reason` `faint`, `batonPass`, `pivot` (U-turn, Volt Switch and the like), `revive` (Revival Blessing: `options` are the fainted party members, and the pick stays on the bench) or `shift` (battle style SHIFT's optional offer, Integration.md) |
+| `message` | `key` (a MESSAGES key in `text/messages.js`, or `scripted` for a `{ say }` line of a ScriptedBattle), `text` (the formatted English line) |
 | `trainer:controller` | `trainer` (a player-side trainer id), `controller` (`human` or `ai`): `battle.setController` handed the trainer to a person or the AI (someone dropped out of a raid, or joined back). No text |
-| `trainer:return` | `side` (1), `mid?`, `lines?`: the enemy trainer comes back on screen (the scene slides in `enemy.sprite`). At the end of a won or lost trainer battle, before "Player defeated X!" and their `enemy.text.defeat` line, or their `enemy.text.victory` line and the white-out. With `mid: true`, mid-battle to say the `enemy.text` lines named in `lines` (`start`, `firstDown`, `lastSwitchIn`, `lastLowHp`); the scene fades the enemy's Pokémon out meanwhile, and `trainer:leave` follows the lines. No text of its own |
+| `trainer:return` | `side` (1), `mid?`, `lines?`: the enemy trainer comes back on screen (the scene slides in `enemy.sprite`). At the end of a won, lost or drawn trainer battle, before "Player defeated X!" and their `enemy.text.defeat` line, or their `enemy.text.victory` line and the white-out. With `mid: true`, mid-battle to say the `enemy.text` lines named in `lines` (`start`, `firstDown`, `lastSwitchIn`, `lastLowHp`); the scene fades the enemy's Pokémon out meanwhile, and `trainer:leave` follows the lines. No text of its own |
 | `trainer:leave` | `side` (1): after a mid-battle trainer line; the trainer slides off again and the enemy's Pokémon and boxes come back. No text of its own |
-| `battle:end` | `outcome` (`win`, `lose`, `run` (the player ran, used a Poké Doll, Teleported, or the player's Pokémon was Roared away), `fled` (the wild Pokémon Teleported, was Roared away, or fled in the Safari Zone), `caught`, `draw`, `noSafariBalls` (the last SAFARI BALL missed)), `turns`; always the last event |
+| `battle:end` | `outcome` (`win`, `lose`, `run` (the player ran, used a Poké Doll, Teleported, or the player's Pokémon was Roared away), `fled` (the wild Pokémon Teleported, was Roared away, or fled as a roaming Pokémon or in the Safari Zone), `caught`, `draw`, `noSafariBalls` (the last SAFARI BALL missed)), `turns`; always the last event |
 
 ## Switching and fainting
 
 | Type | Payload |
 |---|---|
-| `switch:in` | The battler view (`battlerIndex, side, partyIndex, name, species, speciesName, level, gender, shiny, exp, expLevel, expNext, hp, maxHp, status, types, stages, tags, moves: [{ id, name, pp, maxPp, type, target }]`) plus `slot`. `gender` is `MALE`, `FEMALE` or `GENDERLESS`; `exp` is the total EXP, `expLevel` / `expNext` the totals at the current and next level (equal at 100), for the EXP bar. `boss` and `passive` (the PokeRogue passive's key) only when it has one. Also emitted for Roar / Whirlwind replacements |
-| `switch:shift` | `battlerIndex` (the new position), `from` (the old one), `side`, `slot`, `partyIndex`; `otherPartyIndex`: the ally it swapped with, or `null` for an empty centre. A triple's Shift command and auto-centring; preceded by "X moved to the center!" |
-| `switch:out` | `battlerIndex, side, partyIndex`; `forced: true` (Roar / Whirlwind) or `batonPass: true` |
+| `switch:in` | The battler view (`battlerIndex, side, partyIndex, name, species, speciesName, level, gender, shiny, exp, expLevel, expNext, hp, maxHp, status, types, stages, tags, moves: [{ id, name, pp, maxPp, type, target }]`) plus `slot`. `gender` is `MALE`, `FEMALE` or `GENDERLESS`; `forme` (`ATTACK`, Castform's `RAINY`) is there only for a Pokémon in one of its species' other formes; `exp` is the total EXP, `expLevel` / `expNext` the totals at the current and next level (equal at the level cap, 100 by default), for the EXP bar. Each move also has `category`, `power`, `accuracy` and, for Hidden Power, `hiddenPower`. For the summary screens it has `stats, ivs, evs, nature, ability, item, pokerus, otId, otName, ball, metLevel, metLocation, markings`. `boss`, `passive` (the PokeRogue passive's key), `teraType` (once Terastallized) and `wild: true` only when it has one or is one. Also emitted for Roar / Whirlwind replacements |
+| `switch:shift` | `battlerIndex` (the new position), `from` (the old one), `side`, `slot`, `partyIndex`; `otherPartyIndex`: the ally it swapped with, or `null` for an empty centre. A triple's Shift command and auto-centring, preceded by "X moved to the center!", and Ally Switch |
+| `switch:out` | `battlerIndex, side, partyIndex`; `forced: true` (Roar / Whirlwind) or `batonPass: true`; neither for a plain switch, a SHIFT offer or a pivot (U-turn, Volt Switch …) |
 | `faint` | `battlerIndex, side, partyIndex` |
-| `run:success` | `battlerIndex`; `item` when a Poké Doll or Fluffy Tail ended the battle |
+| `run:success` | `battlerIndex` (the player's battler, or the wild Pokémon when a roaming or Safari Zone one flees); `item` when a Poké Doll or Fluffy Tail ended the battle |
 | `run:fail` | `battlerIndex, attempts` (the side's run attempts so far) |
 
 ## Moves
@@ -70,14 +70,14 @@ The Phaser scenes' own `game.events` (`evolution-complete`, `battle-complete`) a
 | Type | Payload |
 |---|---|
 | `move:use` | `battlerIndex, moveId, moveName, moveType, targets: battlerIndex[]`; `continued: true` on a Gen 1 Wrap / Bind repeat turn (no PP spent, no accuracy roll) |
-| `move:pp-change` | `battlerIndex, moveIndex, pp` (using a move, Spite, Grudge, Leppa Berry / Mysteryberry). From a bag item it also carries `side, partyIndex` |
+| `move:pp-change` | `battlerIndex, moveIndex, pp` (using a move, Spite, Eerie Spell, Grudge (0), Leppa Berry / Mysteryberry, Lunar Dance). From a bag item it also carries `side, partyIndex` |
 | `move:hit` | `battlerIndex, target, moveId, moveType` (after `power` attrs: Hidden Power, Weather Ball …), `crit, effectiveness`. One per hit, also for Future Sight landing and hits on a Substitute |
 | `move:miss` | `battlerIndex, target, moveId` (also Future Sight missing) |
 | `move:no-effect` | `battlerIndex, target, moveId, reason` (`TYPE`, `LEVITATE`, `WONDER_GUARD`) |
-| `move:fail` | `battlerIndex, moveId, reason`; per-target failures also carry `target`. `reason`: `noTarget`, `notImplemented` (the move has no attr list yet), `noEffect`, `substitute`, `ability` (Damp, Soundproof, Volt Absorb …), `attr` (an attr refused the move), `weather` (a damaging Fire move in heavy rain, a Water move in extremely harsh sunlight), or the `failMessage` key an attr set |
-| `move:protected` | `battlerIndex, target, moveId` (Protect / Detect stopped it) |
-| `move:call` | `battlerIndex, moveId` (Metronome, Mirror Move, Sleep Talk, Assist, Nature Power), `calledId`; the called move's "used" text and events follow |
-| `move:bounce` | `battlerIndex` (the Magic Coat user, now using the move), `target` (the original user), `moveId`; the bounced move's events follow |
+| `move:fail` | `battlerIndex, moveId, reason`; per-target failures also carry `target`. `reason`: `noTarget`, `notImplemented` (the move has no attr list yet), `noEffect`, `substitute`, `ability` (Damp, Soundproof, Volt Absorb …), `attr` (an attr refused the move), `weather` (a damaging Fire move in heavy rain, a Water move in extremely harsh sunlight), `powder` (a Fire move by a battler covered in Powder), or the `failMessage` key an attr set |
+| `move:protected` | `battlerIndex, target, moveId` (Protect / Detect and their kin, a side guard (Wide Guard, Quick Guard, Crafty Shield, Mat Block) or Psychic Terrain stopped it) |
+| `move:call` | `battlerIndex, moveId` (Metronome, Mirror Move, Sleep Talk, Assist, Nature Power, Copycat, Me First), `calledId`; the called move's "used" text and events follow |
+| `move:bounce` | `battlerIndex` (the Magic Coat user or Magic Bounce holder, now using the move), `target` (the original user), `moveId`; the bounced move's events follow |
 | `move:snatch` | `battlerIndex` (the snatcher, now using the move), `from` (the original user, who paid the PP), `moveId` |
 | `move:slot` | `battlerIndex, moveIndex, moveId, pp, maxPp, permanent` (Mimic lasts until switch-out; Sketch is `permanent`) |
 
@@ -93,12 +93,12 @@ effectiveness messages → (`faint` and its message after the move finishes).
 | `substitute:damage` | `battlerIndex, amount, hp` (the Substitute's HP left; at 0 it fades and `volatile:remove` follows) |
 
 `damage` causes:
-- **Moves:** `move` (default), `recoil`, `crash` (Jump Kick), `explosion`, `memento`, `bellyDrum`, `substitute` (its HP cost), `curse` (Ghost Curse's cost), `painSplit`, `destinyBond`, `futureSight`.
-- **Residual:** `poison`, `burn`, `leechSeed`, `liquidOoze`, `nightmare`, `curse`, `bind`, `weather`, `perishSong`, `spikes`.
+- **Moves:** `move` (default), `recoil`, `crash` (Jump Kick), `explosion` (also Mind Blown, Steel Beam), `memento`, `bellyDrum`, `cost` (Clangorous Soul), `substitute` (its HP cost), `curse` (Ghost Curse's cost), `painSplit`, `destinyBond`, `futureSight`, `flameBurst` (the splash on the target's allies), `spikyShield`, `powder`.
+- **Residual:** `poison`, `burn`, `frostbite`, `leechSeed`, `liquidOoze`, `nightmare`, `curse`, `bind`, `weather`, `seaOfFire`, `perishSong`, `spikes`, `stealthRock`.
 - **Other:** `confusion`, `ability` (Rough Skin, Aftermath, Dry Skin / Solar Power in the weather, Bad Dreams).
 
 `heal` causes:
-- **Moves:** `move` (default: Recover, Rest …), `drain`, `leechSeed`, `ingrain`, `wish`, `painSplit`.
+- **Moves:** `move` (default: Recover, Rest …), `drain`, `leechSeed`, `ingrain`, `aquaRing`, `wish`, `healingWish` (Healing Wish, Lunar Dance), `grassyTerrain`, `painSplit`.
 - **Items:** `item` (held items: Leftovers, berries, Shell Bell; and bag medicine), `revive` (Revive / Max Revive).
 - **Abilities:** `ability` (Rain Dish, Dry Skin, Ice Body, Poison Heal, Regenerator).
 
@@ -131,30 +131,31 @@ Each has its own text (ours: no Gen 1–3 game has raids).
 |---|---|
 | `status:set` | `battlerIndex, status, source` |
 | `status:cure` | `battlerIndex, status` (the status that was cured). Heal Bell, Aromatherapy and bag items can cure benched Pokémon: those carry `side, partyIndex` |
-| `volatile:add` | `battlerIndex, tag, source` |
+| `volatile:add` | `battlerIndex, tag, source`; `CHARGING` also has the `moveId` being charged (a charging turn emits no `move:use`) |
 | `volatile:remove` | `battlerIndex, tag`; also emitted when the source of BOUND / TRAPPED / INFATUATED, or the target of LOCK_ON, leaves the field |
 | `stat:change` | `battlerIndex, stat, delta` (the change actually applied), `stage` (the new stage). Gen 1 `special` is reported as `spAttack` |
-| `stat:set` | `battlerIndex, stages` (the full stage table after Psych Up / Belly Drum) |
-| `stat:reset` | `battlerIndex` (Haze) |
+| `stat:set` | `battlerIndex, stages` (the full stage table after stages were set at once: Psych Up, Belly Drum, Power Swap, Topsy-Turvy, White Herb …) |
+| `stats:set` | `battlerIndex, stats`: the battle stats themselves changed (Power Split, Guard Split, Speed Swap, Power Trick); the scene shows only the text |
+| `stat:reset` | `battlerIndex` (Haze, Clear Smog, Freezy Frost) |
 
 ## Battler changes
 
 | Type | Payload |
 |---|---|
-| `types:change` | `battlerIndex, types` (Conversion, Conversion 2, Camouflage, Castform); species types come back on switch-out |
+| `types:change` | `battlerIndex, types` (Conversion, Conversion 2, Camouflage, Soak, Reflect Type, Burn Up, Roost (and back at the end of the turn), Color Change, Castform …); species types come back on switch-out. A Terastallized Pokémon keeps its types |
 | `tera:activate` | `battlerIndex, teraType, types` (`BattleContext.terastallize`; `teraType` is a type key or `STELLAR`, `types` its types after, unchanged for Stellar). It lasts the battle: `switch:in` carries `teraType` from then on. From a fight command's `terastallize` (`TerastallizePhase`), and the Showdown replay page |
-| `form:change` | `battlerIndex, form` (Castform: `SUNNY`, `RAINY`, `SNOWY`, `NORMAL`); a `types:change` comes just before it; reverts on switch-out |
-| `transform` | `battlerIndex, target, species, types, stages, moves: [{ id, pp, maxPp }]` (Transform; reverts on switch-out) |
-| `ability:change` | `battlerIndex, ability` (Role Play, Skill Swap, Trace: one per battler changed; reverts on switch-out) |
+| `form:change` | `battlerIndex, form` (Castform: `SUNNY`, `RAINY`, `SNOWY`, `NORMAL`); a `types:change` comes just before it; the scene turns it into that forme with a mosaic; reverts on switch-out |
+| `transform` | `battlerIndex, target, species`, `forme` when the target is in one, `types, stages, moves: [{ id, pp, maxPp }]` (Transform; reverts on switch-out) |
+| `ability:change` | `battlerIndex, ability` (Role Play, Skill Swap, Entrainment, Worry Seed, Simple Beam, Trace, Mummy: one per battler changed; reverts on switch-out) |
 | `ability:show` | `battlerIndex, ability`, and `passive: true` when it is the Pokémon's PokeRogue passive: the ability popup, just before the ability's effect and text (Gen 3+) |
 
 ## Items
 
 | Type | Payload |
 |---|---|
-| `item:use` | `item, battlerIndex` (the active battler whose turn it is), `side, partyIndex` (the Pokémon it was used on): the player used a bag item, or (`side: 1`) an enemy trainer used one of its `enemy.items` ([AI.md](AI.md)). Its effect follows: `heal`, `status:cure`, `move:pp-change`, `stat:change` / `volatile:add` / `side:add`, or `run:success` |
-| `item:change` | `battlerIndex, item` (the new held item, or `null`), `reason` (`move` for Thief / Covet / Trick, `knockOff`, `recycle`), `permanent` (the party Pokémon keeps it after the battle) |
-| `item:consume` | `battlerIndex, item`: a held item was used up (berries, White Herb, Berserk Gene …); no `item:change` is emitted for it |
+| `item:use` | `item, battlerIndex` (the active battler whose turn it is), `side, partyIndex` (the Pokémon it was used on), `escape: true` for one that ends the battle: the player used a bag item, or (`side: 1`) an enemy trainer used one of its `enemy.items` ([AI.md](AI.md)). Its effect follows: `heal`, `status:cure`, `move:pp-change`, `stat:change` / `volatile:add` / `side:add`, or `run:success` |
+| `item:change` | `battlerIndex, item` (the new held item, or `null`), `reason` (`move` for Thief / Covet / Trick and every other change, `knockOff`, `recycle`), `permanent` (the party Pokémon keeps it after the battle) |
+| `item:consume` | `battlerIndex, item`: a held item was used up (berries, White Herb, Berserk Gene …) or thrown by Fling / Natural Gift; no `item:change` is emitted for it |
 | `item:double-prize` | `multiplier` (2): an Amulet Coin holder is on the player's side; `result.prizeMultiplier` reports it |
 | `coins` | `amount, total` (Pay Day coins scattered so far; on a win `total` × `prizeMultiplier` is paid out, see `money:gain`) |
 | `money:gain` | `source` (`prize`: the trainer's `enemy.prizeMoney`; `payDay`: the Pay Day coins), `amount` (after the Amulet Coin's ×2): money the player gets on a win, emitted by BattleEndPhase before its text. `result.money` is the sum, with `result.prizeMoney` / `result.payDayMoney` |
@@ -171,7 +172,7 @@ the same events, each with `owner` (the trainer id), `side` (1) and `partyIndex`
 
 | Type | Payload |
 |---|---|
-| `catch:throw` | `battlerIndex` (the thrower's slot), `ball` (`poke_ball` …), `target` (the wild battler, `-1` if none), `critical` (a critical capture: one wobble and one shake check follow; mainline shows no text); `blocked` (`trainer` or `dodged`, only when the ball won't reach the Pokémon: `catch:blocked` follows, and the scene bounces the ball off instead of drawing the Pokémon in) |
+| `catch:throw` | `battlerIndex` (the thrower's slot), `ball` (`poke_ball` …), `target` (the wild battler, `-1` if none), `critical` (a critical capture: one wobble and one shake check follow; mainline shows no text); `blocked` (`trainer` or `dodged`, only when the ball won't reach the Pokémon: `catch:blocked` follows, and in the scene the trainer knocks the ball away or the Pokémon steps aside, instead of being drawn in) |
 | `catch:blocked` | `ball, reason`: `trainer` ("The TRAINER blocked the BALL!" / "Don't be a thief!") or `dodged` (`options.canCatch: false`; `target`). Nothing else follows. The scene shows only its text: the throw before it (`blocked` set) has the animation |
 | `catch:shake` | `target, shake` (1–3): one per wobble, before the result |
 | `catch:fail` | `target, ball, shakes` (0–3), `critical`: it broke free; the wobble count picks the text |
@@ -206,8 +207,8 @@ member; `battlerIndex` is `-1` for one on the bench. Text comes before each even
 
 | Type | Payload |
 |---|---|
-| `exp:gain` | `partyIndex, battlerIndex, amount, boosted` (traded / trainer / Lucky Egg: "a boosted"), `exp` (the new total, capped at level 100's), `level` (still the old level), `expLevel` / `expNext` (the EXP bar's ends at that old level). EVs (Gen 3) or stat exp (Gen 1/2) are added at the same time and show up in `result.party` |
-| `level:up` | `partyIndex, battlerIndex, oldLevel, level, oldStats, stats` (`{ hp, attack, defense, spAttack, spDefense, speed }`, plus `special` in Gen 1), `hp, maxHp`: HP rises by the max-HP gain; `exp, expLevel, expNext` for the EXP bar at the new level. Gen 3: one per level; Gen 1/2: one for the final level |
+| `exp:gain` | `partyIndex, battlerIndex, amount, boosted` (traded / trainer / Lucky Egg: "a boosted"), `exp` (the new total, capped at the level cap's, 100 by default), `level` (still the old level), `expLevel` / `expNext` (the EXP bar's ends at that old level). EVs (Gen 3) or stat exp (Gen 1/2) are added at the same time and show up in `result.party` |
+| `level:up` | `partyIndex, battlerIndex, oldLevel, level, oldStats, stats` (`{ hp, attack, defense, spAttack, spDefense, speed }`, plus `special` in Gen 1), `hp, maxHp`: HP rises by the max-HP gain; `exp, expLevel, expNext` for the EXP bar at the new level. One that fights at a `battleLevel` has it here as well: `level` and the stats are its own, `hp` / `maxHp` those it fights with. Gen 3: one per level; Gen 1/2: one for the final level |
 | `move:learned` | `partyIndex, battlerIndex, moveId, moveName, moveSlot` (0–3), `forgotMoveId` (or `null`), `moves: [{ id, name, pp, maxPp }]` (the new move set). Follows a `learnMove` request when the Pokémon already knew four |
 | `move:not-learned` | `partyIndex, battlerIndex, moveId, moveName`: the player gave the new move up |
 | `evolution:pending` | `partyIndex, species, into, method`, `alsoCreates` (Ninjask's Shedinja): one per entry of `result.pendingEvolutions`, just before `battle:end` (a win, or a catch with `catchExp`) |
@@ -216,12 +217,14 @@ member; `battlerIndex` is `-1` for one on the bench. Text comes before each even
 
 | Type | Payload |
 |---|---|
-| `weather:set` | `weather, turns` (`null` = permanent), `source`. `weather` is a data `WEATHER` key: `RAIN`, `SUN`, `SANDSTORM`, `HAIL`, `SNOW`, `FOG`, `HARSH_SUN`, `HEAVY_RAIN`, `STRONG_WINDS` |
+| `weather:set` | `weather, turns` (`null` = permanent), `source`. `weather` is a data `WEATHER` key: `RAIN`, `SUN`, `SANDSTORM`, `HAIL`, `SNOW`, `FOG`, `HARSH_SUN`, `HEAVY_RAIN`, `STRONG_WINDS` (`LIGHT_FOG`, `WIND` and `ASH` are only ever there from the start) |
 | `weather:tick` | `weather, turns` (turns left, `null` = permanent) |
 | `weather:end` | `weather`. A primal weather also ends when no battler with its ability is left on the field (after a switch-out or faint) |
-| `side:add` | `side, condition, turns` (or `null`), `layers` (Spikes, or `null`), `source` |
-| `side:end` | `side, condition` (wore off, or Rapid Spin / Brick Break) |
-| `slot:add` | `battlerIndex, effect` (`FUTURE_SIGHT`, `WISH`), `turns, source`: an effect on a field position, which stays when the battler there switches |
+| `side:add` | `side, condition, turns` (or `null`), `layers` (Spikes and Toxic Spikes, or `null`), `source`. Court Change moves conditions with a `side:end` and a `side:add` (`source: null`) each |
+| `side:end` | `side, condition` (wore off, or was cleared: Rapid Spin, Brick Break, Defog, Court Change, a Poison type on Toxic Spikes) |
+| `field:add` | `condition, turns, source`: a data `FIELD_CONDITION` over the whole field (Trick Room, Magic Room, Wonder Room, Gravity, Ion Deluge, Fairy Lock, a terrain) |
+| `field:end` | `condition` (wore off, undone, or replaced by another terrain) |
+| `slot:add` | `battlerIndex, effect` (`FUTURE_SIGHT`, `WISH`, `HEALING_WISH` (Lunar Dance too)), `turns` (`null` for `HEALING_WISH`), `source`: an effect on a field position, which stays when the battler there switches |
 | `slot:remove` | `battlerIndex, effect` (it landed or came true) |
 
 ## Planned

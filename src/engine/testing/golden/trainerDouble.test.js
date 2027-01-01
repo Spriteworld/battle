@@ -1,7 +1,7 @@
 import BattleHarness, { mon } from '../BattleHarness.js';
 
 /**
- * Golden: a fixed-seed Gen 3 trainer double (M7). Helping Hand, Follow Me drawing a Thunderbolt,
+ * Golden: a fixed-seed Gen 3 trainer double. Helping Hand, Follow Me drawing a Thunderbolt,
  * Lightning Rod drawing the next one, Magnitude hitting all others, fainted Pokémon replaced in their
  * own slot (the player's through a two-slot `switch` request), and the two-slot command requests.
  * If this snapshot changes, the event stream changed: check the diff is intended.

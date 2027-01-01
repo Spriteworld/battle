@@ -75,9 +75,9 @@ export function trainerSlide(battle, keys) {
   return true;
 }
 
-/** The enemy's Pokémon still able to battle. */
+/** The enemy trainer's Pokémon still able to battle (not the wild one beside them). */
 function enemyAlive(battle) {
-  return battle.field.enemy.party.filter(b => !b.isFainted() && !b.caught);
+  return battle.field.enemy.party.filter(b => !b.isFainted() && !b.caught && b !== battle.field.enemy.wildPartner);
 }
 
 /** `start`: called once, before the first turn's commands. */
@@ -87,13 +87,13 @@ export function startLine(battle) {
 
 /** `firstDown`: one of the enemy trainer's Pokémon fainted. Not when it was their last (the `defeat` line follows). */
 export function faintLine(battle, battler) {
-  if (battler.side !== battle.field.enemy || !enemyAlive(battle).length) return;
+  if (battler.side !== battle.field.enemy || battler === battle.field.enemy.wildPartner || !enemyAlive(battle).length) return;
   trainerSlide(battle, ['firstDown']);
 }
 
 /** `lastSwitchIn`: the enemy trainer is about to send out `partyIndex`, and nothing would be left on the bench. */
 export function sendOutLine(battle, side, partyIndex) {
-  if (side !== battle.field.enemy || battle.turn === 0) return;
+  if (side !== battle.field.enemy || side.party[partyIndex] === side.wildPartner || battle.turn === 0) return;
   if (side.benchable().some(b => b.partyIndex !== partyIndex)) return;
   trainerSlide(battle, ['lastSwitchIn']);
 }

@@ -1,6 +1,6 @@
 import Phase from '../core/Phase.js';
 import BattleError from '../core/BattleError.js';
-import { VOLATILE, getBall, escapeBlocker } from '@spriteworld/data';
+import { VOLATILE, getBall, escapeBlocker, hiddenPowerOf, userMoveType } from '@spriteworld/data';
 import { choosableTargets } from '../moves/targeting.js';
 import { LOCK_TAGS } from './MovePhase.js';
 import { moveRestriction, RESTRICTION_TEXT } from '../moves/restrictions.js';
@@ -91,7 +91,8 @@ export function lockedCommand(b) {
   const last = b.summon.lastCommand;
   // Gen 1 Rage: the user keeps using Rage until it faints or the battle ends (pokered).
   const gen1Lock = b.generation === 1 && b.hasTag(VOLATILE.RAGE);
-  if (!gen1Lock && !LOCK_TAGS.some(t => b.hasTag(t))) return null;
+  // A battler held in the air by Sky Drop has no choice either; MovePhase skips its turn.
+  if (!gen1Lock && !b.hasTag(VOLATILE.SKY_DROPPED) && !LOCK_TAGS.some(t => b.hasTag(t))) return null;
   return { type: 'fight', slot: slotOfIndex(b.battlerIndex), battlerIndex: b.battlerIndex, moveIndex: last?.moveIndex ?? 0, ...(last?.target !== undefined ? { target: last.target } : {}), ...(last?.calledMoveId != null ? { calledMoveId: last.calledMoveId } : {}) };
 }
 
@@ -144,6 +145,18 @@ export function canShift(battle, slot) {
   return battle.field.adjacency === 'line' && n === 3 && slot !== 1;
 }
 
+/** A move's type, as its user has it now: Tera Blast's Tera type, Ivy Cudgel's mask … (a Stellar one shows its own). */
+function typeNow(battle, b, m) {
+  const type = userMoveType(m.id, battle.ctx.view(b));
+  return type && type !== 'STELLAR' ? type : m.def.type;
+}
+
+/** Hidden Power's type, power and category for a battler, for the request: `{ type, power, category }`, or null for another move. */
+function hiddenPowerFor(battle, b, moveId) {
+  const normalize = battle.generation >= 3 && battle.features.abilities && b.hasAbility('NORMALIZE');
+  return hiddenPowerOf(moveId, battle.ctx.view(b).ivs, battle.rules, normalize ? 'NORMAL' : null);
+}
+
 /**
  * The commands request: one entry per human-played slot that chooses this turn. With several trainers on the
  * side each slot has its trainer's `bag` (and `owner` when trainers were given); otherwise the bag is `request.bag`.
@@ -161,10 +174,12 @@ export function buildCommandRequest(battle) {
     const moves = b.moves.map((m, moveIndex) => {
       const reason = moveRestriction(battle, b, moveIndex);
       const targets = choosableTargets(battle.field, b, m.def.target);
+      const hidden = hiddenPowerFor(battle, b, m.id);
       return {
-        moveIndex, id: m.id, name: m.name, type: m.def.type, category: m.def.category ?? null, pp: m.pp, maxPp: m.maxPp,
+        moveIndex, id: m.id, name: m.name, type: typeNow(battle, b, m), category: m.def.category ?? null, pp: m.pp, maxPp: m.maxPp,
         target: m.def.target, disabled: reason !== null, reason,
         targets, targetPositions: targets.map(positionOf),
+        ...(hidden ? { hiddenPower: hidden } : {}),
       };
     });
     const continuing = bindingCommand(b);

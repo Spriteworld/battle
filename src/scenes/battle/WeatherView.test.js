@@ -44,6 +44,10 @@ describe('WeatherView', () => {
     expect([weather.tint.fillColor, weather.tint.fillAlpha]).toEqual([WEATHER_FX.RAIN.tint.color, WEATHER_FX.RAIN.tint.alpha]);
     expect(weather.emitter.texture.key).toBe('fx-rain');
     expect(weather.emitter.depth).toBe(41);
+    // Nothing falls in the bands around the logical screen.
+    const { x, y, width, height } = single.full;
+    expect(weather.emitter.mask).toBe(weather.mask);
+    expect(weather.maskShape.commands).toContainEqual(['fillRect', x, y, width, height]);
     expect(weather.chip.visible).toBe(true);
     expect(weather.chip.desc.label).toMatch(/5$/);
     expect(weather.chip.x + weather.chip.pillWidth).toBe(single.weather.x);

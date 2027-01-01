@@ -82,6 +82,13 @@ describe('Sketch', () => {
 });
 
 describe('Transform', () => {
+  test("copies the target's forme", () => {
+    const h = duel(['transform'], { moves: ['tackle'], species: 'deoxys', spec: { forme: 'SPEED' } }, { species: 'ditto' });
+    h.fight(0);
+    expect(h.events('transform')[0]).toMatchObject({ species: 386, forme: 'SPEED' });
+    expect(h.player().view().forme).toBe('SPEED');
+  });
+
   test('copies species, types, stats, stages, ability and moves (5 PP); keeps HP and name', () => {
     const h = duel(['transform'], { moves: ['swords dance', 'tackle'] }, { species: 'ditto', spec: { hp: 50 } });
     h.fight(0);

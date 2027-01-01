@@ -9,11 +9,11 @@ Pokémon data comes from the sibling [`../data`](../data) package (`@spriteworld
 
 - **Generations:** Gens 1–3 in full, as the decomps play them. Later rules are battle features a world turns on one
   at a time ([BattleFeatures.md](docs/BattleFeatures.md)): Gen 4–5 ability versions, modern burn / paralysis /
-  sleep / confusion, spread moves, the Fairy type chart, and more.
+  sleep / confusion, spread moves, the Fairy type chart, Terastallization, and more.
 - **Formats:** single, double, triple, horde, 6v6, raids, boss battles with HP segments; PokeRogue passives
   ([BattleTypes.md](docs/BattleTypes.md)).
 - **Weather:** rain, sun, sandstorm and hail, plus fog (Gen 4), the primal weathers (Gen 6: extremely harsh sunlight,
-  heavy rain, strong winds) and snow (Gen 9), with weather rocks, Safety Goggles and Utility Umbrella.
+  heavy rain, strong winds) and snow (Gen 9), and light fog, wind and volcanic ash, with weather rocks, Safety Goggles and Utility Umbrella.
 - **Around the battle:** catching, EXP and level-ups, evolution, trainer AI and items, prize money, badges, Pokérus.
 - **Deterministic:** a seed and the same commands always give the same event log.
 
@@ -27,7 +27,6 @@ npx jest          # tests
 npm run test:e2e  # Playwright browser tests
 npm run build     # dist/ — standalone browser build of the harness (open via `npm run preview`)
 npm run build:lib # dist-lib/ — ES library modules (phaser + @spriteworld/data external)
-npm run shots     # party / summary screenshots → docs/screenshots
 npm run docs:gen  # regenerate docs/gen*/ (npm run docs:check fails when they are stale)
 ```
 
@@ -51,7 +50,7 @@ const battle = new Battle({
 
 let { events, request } = battle.start();
 while (request.kind !== 'end') {
-  // Answers only `commands`; switch, learnMove and catch requests are in docs/Integration.md "Requests".
+  // Answers only `commands`; switch, learnMove, catch and safari requests are in docs/Integration.md "Requests".
   ({ events, request } = battle.submit([{ type: 'fight', slot: 0, moveIndex: 0 }]));
 }
 console.log(request.result.outcome);

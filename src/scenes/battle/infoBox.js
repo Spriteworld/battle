@@ -18,11 +18,24 @@ export const STATUS_BADGES = {
   PARALYSIS: PAR, PARALYZED: PAR,
   SLEEP: { label: 'SLP', color: 0x8c888c },
   FREEZE: FRZ, FROZEN: FRZ,
+  DROWSY: { label: 'DRZ', color: 0x8c888c },
+  FROSTBITE: { label: 'FRB', color: 0x58b8e8 },
   FAINT: { label: 'FNT', color: 0x585858 },
 };
 
 /** A status badge's box: its height, and the padding either side of its label (it is as wide as the label). */
 export const BADGE = Object.freeze({ height: 8, padX: 2 });
+
+/**
+ * The status to show: with the `legendsStatus` battle feature a sleeping Pokémon is drowsy and a frozen one has frostbite.
+ * @param {string|null} [status]
+ * @param {boolean} [legendsStatus]
+ */
+export function shownStatus(status, legendsStatus = false) {
+  if (legendsStatus && status === 'SLEEP') return 'DROWSY';
+  if (legendsStatus && (status === 'FROZEN' || status === 'FREEZE')) return 'FROSTBITE';
+  return status ?? null;
+}
 
 /** The badge for a status, or null. */
 export function statusBadge(status) {
@@ -41,6 +54,21 @@ export function genderMark(gender, name = '') {
   const mark = g === 'MALE' || g === 'M' ? { char: '♂', color: '#40a8f8', label: 'Male' }
     : g === 'FEMALE' || g === 'F' ? { char: '♀', color: '#f85888', label: 'Female' } : null;
   return mark && !String(name ?? '').endsWith(mark.char) ? mark : null;
+}
+
+/**
+ * Whether a battler's info box shows the caught ball: a wild foe of a species the player has caught. An unidentified
+ * ghost never does.
+ *
+ * @param {object} battler a viewState BattlerView
+ * @param {{type: string, caughtSpecies?: Array<number|string>}} battle the battle's type, and the species caught, by
+ *   dex number or name
+ * @returns {boolean}
+ */
+export function showsCaught(battler, { type, caughtSpecies = [] }) {
+  if (type !== 'wild' || battler?.side !== 1 || battler.ghost) return false;
+  const known = [battler.species, battler.speciesName].filter(v => v != null).map(v => String(v).toLowerCase());
+  return caughtSpecies.some(s => known.includes(String(s).toLowerCase()));
 }
 
 /**
@@ -121,6 +149,16 @@ export function hpTweenMs(from, to, speed = 1) {
 /** EXP bar tween length (PokeRogue: 1650 ms for a full bar). */
 export function expTweenMs(fromRatio, toRatio, speed = 1) {
   return Math.round(Math.max(100, Math.abs(toRatio - fromRatio) * 1650) / speed);
+}
+
+/**
+ * Whether a Pokémon is at (or past) the level cap: the EXP bar has no next level (`expNext` is `expLevel`, or null).
+ * False without EXP to go by. Its level is drawn in the theme's `levelCap` text style.
+ *
+ * @param {{expLevel?: number, expNext?: number|null}} [mon] a battler view or a mon view
+ */
+export function atLevelCap(mon) {
+  return mon?.expLevel > 0 && (mon.expNext == null || mon.expNext <= mon.expLevel);
 }
 
 /** Share of the EXP bar filled. */

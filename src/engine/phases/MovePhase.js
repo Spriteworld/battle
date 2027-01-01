@@ -1,7 +1,7 @@
 import { lowHpLine } from '../field/trainerLines.js';
 import {
-  Mechanics, getMoveDef, applyMoveAttrs, hasFlag, MOVE_FLAG, MOVE_TARGET, STATUS, VOLATILE, PROTECT_STREAK,
-  substituteBlock,
+  Mechanics, getMoveDef, applyMoveAttrs, hasFlag, MOVE_FLAG, MOVE_TARGET, STATUS, VOLATILE, PROTECT_STREAK, FIELD_CONDITION,
+  passesSubstitute, substituteBlock,
 } from '@spriteworld/data';
 import { runAbility, cureCheck } from '../abilities/abilities.js';
 import Phase from '../core/Phase.js';
@@ -10,15 +10,16 @@ import { computeDamage, allyAbilities } from '../moves/damage.js';
 import { hitSubstitute } from '../moves/substitute.js';
 import { moveName } from '../text/messages.js';
 import { viewOf } from '../field/BattlerView.js';
-import { isImprisoned } from '../moves/restrictions.js';
+import { isImprisoned, tauntBlocks, effectBlock } from '../moves/restrictions.js';
 import { moveEndItems, afterDamageItem, afterMoveItem, focusBand } from '../items/heldItems.js';
 import { byFieldOrder } from '../field/BattleField.js';
+import { guardBlocks } from '../moves/guards.js';
 
 export const STRUGGLE_ID = 165;
 
 /** Moves that hit a semi-invulnerable target, by SEMI_INVULNERABLE kind (pokeemerald gSemiInvulnerable checks). */
 const HITS_SEMI_INVULNERABLE = {
-  AIR: new Set([16, 239, 87, 327]), // Gust, Twister, Thunder, Sky Uppercut
+  AIR: new Set([16, 239, 87, 327, 479, 542, 614]), // Gust, Twister, Thunder, Sky Uppercut, Smack Down, Hurricane, Thousand Arrows
   UNDERGROUND: new Set([89, 222, 90]), // Earthquake, Magnitude, Fissure
   UNDERWATER: new Set([57, 250]), // Surf, Whirlpool
 };
@@ -30,11 +31,23 @@ const DOUBLES_VS_SEMI_INVULNERABLE = {
   UNDERWATER: new Set([57, 250]),
 };
 
-/** Moves that thaw the user when it is frozen (Gen 2+): Flame Wheel, Sacred Fire. */
-const THAW_USER_MOVES = new Set([172, 221]);
+/** Moves that thaw the user when it is frozen (Gen 2+): Flame Wheel, Sacred Fire, Flare Blitz, Scald,
+ * Fusion Flare, Steam Eruption, Burn Up, Pyro Ball, Scorching Sands, Hydro Steam, Matcha Gotcha. */
+const THAW_USER_MOVES = new Set([172, 221, 394, 503, 558, 592, 682, 780, 815, 876, 902]);
+
+/** Double against a Minimized target, and never miss it, from Gen 6 (beside Stomp and its kin): Body Slam,
+ * Dragon Rush, Shadow Force, Heavy Slam, Heat Crash, Flying Press, Phantom Force, Supercell Slam. */
+const HITS_MINIMIZED = new Set([34, 407, 467, 484, 535, 560, 566, 916]);
+/** Texts for a move Heal Block, Gravity or Throat Chop stops as it is about to run. */
+const BLOCKED_TEXT = { healBlock: 'cantUseHealBlock', gravity: 'cantUseGravity', throatChop: 'cantUseThroatChop' };
+/** Moves Damp stops. */
+const EXPLOSIONS = new Set(['EXPLOSION', 'MIND_BLOWN', 'MISTY_EXPLOSION']);
 
 /** Effects that keep the Protect/Endure success streak going. */
-const PROTECT_EFFECTS = new Set(['PROTECT', 'ENDURE']);
+const PROTECT_EFFECTS = new Set([
+  'PROTECT', 'ENDURE', 'KINGS_SHIELD', 'SPIKY_SHIELD', 'BANEFUL_BUNKER', 'OBSTRUCT', 'WIDE_GUARD', 'QUICK_GUARD',
+  'SILK_TRAP', 'BURNING_BULWARK',
+]);
 
 /** Tags that lock the user into repeating its last move. */
 export const LOCK_TAGS = [
@@ -53,11 +66,11 @@ const CLEAR_ON_CANCEL = [
   VOLATILE.BINDING,
 ];
 
-/** Counter / Mirror Coat: which damage record they answer (picks their target). */
 /** Targets that mean "the user": a snatched move with one goes on the snatcher. */
 const SELF_TARGETS = new Set([MOVE_TARGET.USER, MOVE_TARGET.USER_SIDE, MOVE_TARGET.USER_AND_ALLIES, MOVE_TARGET.PARTY]);
 
-const COUNTER_KIND = { COUNTER: 'physical', MIRROR_COAT: 'special' };
+/** Counter / Mirror Coat / Metal Burst: which damage record they answer (picks their target). */
+const COUNTER_KIND = { COUNTER: 'physical', MIRROR_COAT: 'special', METAL_BURST: 'last' };
 
 /**
  * Physical or special for the damage records (Counter, Mirror Coat): by type in Gen 1–3
@@ -109,9 +122,16 @@ export default class MovePhase extends Phase {
     user.turn.acted = true;
     const ctx = battle.ctx;
     const uv = viewOf(user);
+    // Held in the air by Sky Drop: it can do nothing this turn.
+    if (user.hasTag(VOLATILE.SKY_DROPPED)) {
+      user.turn.cancelled = true;
+      return;
+    }
+    ctx.removeTag(uv, VOLATILE.BEAK_BLAST, { silent: true });
     // pokeemerald CANCELLER_FLAGS: Destiny Bond and Grudge end when their user next tries to move.
     ctx.removeTag(uv, VOLATILE.DESTINY_BOND, { silent: true });
     ctx.removeTag(uv, VOLATILE.GRUDGE, { silent: true });
+    ctx.removeTag(uv, VOLATILE.GLAIVE_RUSH, { silent: true });
     this.applyEncore(user);
 
     const struggle = this.command.moveIndex < 0;
@@ -127,7 +147,10 @@ export default class MovePhase extends Phase {
     // SwitchPhase already left out sleeping and frozen pursuers.
     const pursuit = this.command.pursuit && battle.generation >= 3;
     if (!pursuit && !this.canAct(battle, user, move)) {
+      const held = user.getTag(VOLATILE.CHARGING)?.targetIndex;
+      if (held != null) ctx.releaseSkyDrop(ctx.battler(held));
       for (const tag of CLEAR_ON_CANCEL) ctx.removeTag(uv, tag, { silent: true });
+      user.summon.lastMoveFailed = true;
       user.summon.lastCommand = null;
       user.summon.lastMoveId = null;
       user.turn.cancelled = true;
@@ -167,11 +190,14 @@ export default class MovePhase extends Phase {
     delete user.summon.lastCommand.extra;
     if (!continued) delete user.summon.lastCommand.calledMoveId;
     user.summon.lastMoveId = lastMoveId;
+    if (!user.summon.usedMoveIds.includes(lastMoveId)) user.summon.usedMoveIds.push(lastMoveId);
     if (!PROTECT_EFFECTS.has(move.effect)) ctx.updateTag(uv, PROTECT_STREAK, null);
 
     this.lastHit = null;
     this.windsShown = false;
+    this.worked = false;
     this.execute(battle, user, move, { called: continued });
+    user.summon.lastMoveFailed = !this.worked;
     this.itemsAfterMove(battle, user, continued ? slot.def : move);
     lowHpLine(battle);
   }
@@ -191,6 +217,7 @@ export default class MovePhase extends Phase {
    * charge turn, targets, then each target in turn.
    * @param {{called?: boolean, snatched?: boolean, forcedTargets?: object[]}} [opts]
    *   called: another move called this one (fresh target, not recorded for Mirror Move);
+   *   chosen / powerMultiplier: Me First uses the foe's move on its own target, 1.5× as strong;
    *   snatched / forcedTargets: Snatch runs it for the snatcher on these targets
    */
   execute(battle, user, move, opts = {}) {
@@ -210,7 +237,7 @@ export default class MovePhase extends Phase {
       return;
     }
 
-    const base = { ctx, user: uv, move, state: { called: !!opts.called, pursuitSwitch: !!this.command?.pursuit } };
+    const base = { ctx, user: uv, move, state: { called: !!opts.called, pursuitSwitch: !!this.command?.pursuit, powerMultiplier: opts.powerMultiplier ?? 1 } };
     const call = { ...base, target: uv };
     applyMoveAttrs('call', call);
     if (call.fail) {
@@ -220,13 +247,21 @@ export default class MovePhase extends Phase {
       return;
     }
     if (call.callMove) {
-      this.callMove(battle, user, move, call.callMove);
+      this.callMove(battle, user, move, call.callMove, call.powerBoost);
       return;
     }
 
     if (move.attrs === null && (status || !move.power)) {
       battle.emit('move:fail', { battlerIndex: user.battlerIndex, moveId: move.id, reason: 'notImplemented' });
       battle.message('notImplemented');
+      return;
+    }
+
+    // Powder: a Fire move from its target blows up in its face, for 1/4 of its max HP.
+    if (user.hasTag(VOLATILE.POWDER) && usedMoveType(battle, user, move, base) === 'FIRE') {
+      battle.emit('move:fail', { battlerIndex: user.battlerIndex, moveId: move.id, reason: 'powder' });
+      ctx.message('powderExploded', { pokemon: uv });
+      if (!user.hasAbility('MAGIC_GUARD')) ctx.damage(uv, Math.max(1, Math.floor(user.maxHp / 4)), { cause: 'powder' });
       return;
     }
 
@@ -240,7 +275,7 @@ export default class MovePhase extends Phase {
     }
 
     // pokeemerald faintifabilitynotdamp: Damp anywhere on the field stops Self-Destruct / Explosion.
-    if (move.effect === 'EXPLOSION' && battle.generation >= 3) {
+    if (EXPLOSIONS.has(move.effect) && battle.generation >= 3) {
       const damp = battle.field.activeBattlers().filter(b => !b.isFainted())
         .sort(byFieldOrder)
         .some(b => runAbility(battle, 'preExplode', b, { user: uv, move }).blocked);
@@ -252,12 +287,22 @@ export default class MovePhase extends Phase {
 
     const charge = { ...base };
     applyMoveAttrs('charge', charge);
-    if (charge.charging) return;
+    if (charge.fail) {
+      battle.emit('move:fail', { battlerIndex: user.battlerIndex, moveId: move.id, reason: 'attr' });
+      battle.message('butItFailed');
+      return;
+    }
+    if (charge.charging) {
+      this.worked = true;
+      return;
+    }
+    // Copycat repeats this one.
+    ctx.memory.lastMove = move.id;
 
     const planned = !opts.called && !opts.forcedTargets ? this.planned : null;
     const rod = planned?.rod ?? null;
     const targets = opts.forcedTargets ?? planned?.targets
-      ?? resolveTargets(battle.field, user, move.target, this.counterTarget(user, move), battle.rng, { retargetFaintedTargets: battle.features.retargetFaintedTargets });
+      ?? resolveTargets(battle.field, user, move.target, this.counterTarget(user, move) ?? opts.chosen, battle.rng, { retargetFaintedTargets: battle.features.retargetFaintedTargets, move });
     battle.emit('move:use', {
       battlerIndex: user.battlerIndex, moveId: move.id, moveName: move.name, moveType: move.type,
       targets: targets.map(t => t.battlerIndex),
@@ -291,6 +336,8 @@ export default class MovePhase extends Phase {
     }
 
     applyMoveAttrs('afterMove', { ...base, target: viewOf(targets[0]), lastToMove, ...outcome });
+    if (outcome.anyHit || base.state.worked) this.worked = true;
+    if (base.state.noEffectText && !outcome.anyHit) battle.message('butItFailed');
     this.lastHit = last && { ...last, user, move };
   }
 
@@ -314,12 +361,12 @@ export default class MovePhase extends Phase {
    * move runs with a fresh target and no PP. A called move that locks the user (two-turn,
    * rampage) carries on through `lastCommand.calledMoveId`.
    */
-  callMove(battle, user, move, calledId) {
+  callMove(battle, user, move, calledId, powerBoost) {
     const called = getMoveDef(calledId, battle.rules);
     battle.emit('move:call', { battlerIndex: user.battlerIndex, moveId: move.id, calledId: called.id });
     battle.message('usedMove', { user: battle.nameOf(user), move: moveName(called) });
     if (user === this.battler && user.summon.lastCommand) user.summon.lastCommand.calledMoveId = called.id;
-    this.execute(battle, user, called, { called: true });
+    this.execute(battle, user, called, { called: true, ...(powerBoost ? { powerMultiplier: powerBoost, chosen: this.command.target } : {}) });
   }
 
   /**
@@ -332,7 +379,7 @@ export default class MovePhase extends Phase {
     const chosen = this.counterTarget(user, move) ?? this.command.target;
     const rod = lightningRodTarget(battle.field, user, move, chosen, battle.turnOrder, Mechanics.feature(battle.rules, 'abilityGen'));
     if (rod) return { targets: [rod], rod };
-    const targets = resolveTargets(battle.field, user, move.target, chosen, battle.rng, { retargetFaintedTargets: battle.features.retargetFaintedTargets });
+    const targets = resolveTargets(battle.field, user, move.target, chosen, battle.rng, { retargetFaintedTargets: battle.features.retargetFaintedTargets, move });
     return { targets, rod: null };
   }
 
@@ -469,11 +516,22 @@ export default class MovePhase extends Phase {
     target.turn.lastHitBy = user.battlerIndex;
     battle.lastMoveDamage = dmg;
     if (amount <= 0) return;
+    target.battleData.timesHit += 1; // Rage Fist
     if (!target.turn.hitBy.includes(user.battlerIndex)) target.turn.hitBy.push(user.battlerIndex);
     target.summon.lastHitMoveType = moveType;
     const kind = damageKind(move, moveType, battle.rules);
     target.turn.moveDamage[kind] = amount;
     target.turn.moveDamage[`${kind}By`] = user.battlerIndex;
+    target.turn.moveDamage.last = amount;
+    target.turn.moveDamage.lastBy = user.battlerIndex;
+    // Shell Trap goes off right after the foe's physical hit; a heated beak burns whoever touches it.
+    if (kind === 'physical' && target.side !== user.side && target.hasTag(VOLATILE.SHELL_TRAP) && !target.isFainted()) {
+      ctx.updateTag(viewOf(target), VOLATILE.SHELL_TRAP, { sprung: true });
+      ctx.moveNext(viewOf(target));
+    }
+    if (target.hasTag(VOLATILE.BEAK_BLAST) && hasFlag(move, MOVE_FLAG.CONTACT) && !user.isFainted()) {
+      ctx.trySetStatus(viewOf(user), STATUS.BURN, { source: viewOf(target) });
+    }
     const bide = target.getTag(VOLATILE.BIDE);
     if (bide) ctx.updateTag(viewOf(target), VOLATILE.BIDE, { ...bide, damage: bide.damage + dmg, targetIndex: user.battlerIndex });
   }
@@ -537,10 +595,20 @@ export default class MovePhase extends Phase {
     const uv = viewOf(user);
     const port = label => battle.rng.port(label);
 
+    // The legendsStatus feature: a drowsy or frostbitten battler can act.
+    const { legendsStatus } = battle.features;
+
     if (user.status === STATUS.SLEEP) {
       // pokeemerald CANCELLER_ASLEEP: Early Bird wakes twice as fast.
       user.statusTurns = Math.max(0, user.statusTurns - (user.hasAbility('EARLY_BIRD') ? 2 : 1));
-      if (user.statusTurns > 0) {
+      if (legendsStatus) {
+        // Drowsy: 1 in 3 not to act, and the turn it wears off isn't lost.
+        if (user.statusTurns === 0) ctx.cureStatus(uv);
+        else if (!SLEEP_USABLE.has(move.effect) && battle.rng.int(3, 'drowsy') === 0) {
+          battle.message('tooDrowsy', { pokemon: battle.nameOf(user) });
+          return false;
+        }
+      } else if (user.statusTurns > 0) {
         battle.message('fastAsleep', { pokemon: battle.nameOf(user) });
         if (!SLEEP_USABLE.has(move.effect)) return false;
       } else {
@@ -550,13 +618,13 @@ export default class MovePhase extends Phase {
     }
 
     if (user.status === STATUS.FROZEN) {
-      const thaw = (Mechanics.thawTiming(gen) === 'beforeMove' && Mechanics.rollThaw(port('thaw'), gen))
+      const thaw = (!legendsStatus && Mechanics.thawTiming(gen) === 'beforeMove' && Mechanics.rollThaw(port('thaw'), gen))
         || (gen >= 2 && THAW_USER_MOVES.has(move.id));
-      if (!thaw) {
+      if (!thaw && !legendsStatus) {
         battle.message('frozenSolid', { pokemon: battle.nameOf(user) });
         return false;
       }
-      ctx.cureStatus(uv);
+      if (thaw) ctx.cureStatus(uv);
     }
 
     // pokeemerald CANCELLER_TRUANT: after sleep and freeze, before recharge.
@@ -587,8 +655,13 @@ export default class MovePhase extends Phase {
     else if (this.triesDisabledMove(battle, user, move)) return false;
 
     // Taunt and Imprison can land after the move was chosen.
-    if (user.hasTag(VOLATILE.TAUNT) && !move.power) {
+    if (user.hasTag(VOLATILE.TAUNT) && tauntBlocks(move)) {
       ctx.message('cantUseAfterTaunt', { pokemon: uv, move: move.id });
+      return false;
+    }
+    const blocked = effectBlock(battle, user, move);
+    if (blocked) {
+      ctx.message(BLOCKED_TEXT[blocked], { pokemon: uv, move: move.id });
       return false;
     }
     if (isImprisoned(battle, user, move.id)) {
@@ -651,7 +724,7 @@ export default class MovePhase extends Phase {
     const uv = viewOf(user);
     const tv = viewOf(target);
     const self = target === user;
-    const opts = { targetCount, powerMultiplier: 1, lastToMove };
+    const opts = { targetCount, powerMultiplier: state.powerMultiplier ?? 1, lastToMove };
     // moveIndex: the slot the move was chosen from (Mimic / Sketch write to it).
     const p = { ctx, user: uv, target: tv, move, accuracy: move.accuracy, lastToMove, state, moveIndex: this.command?.moveIndex };
     // Missing estimate for crash damage (Hi Jump Kick): the damage the move would have done.
@@ -663,7 +736,10 @@ export default class MovePhase extends Phase {
     p.typelessDamage = () => computeDamage(battle, user, target, move, { ...opts, typeless: true }).damage;
     applyMoveAttrs('use', p);
     if (p.handled) {
-      if (!p.fail) return none;
+      if (!p.fail) {
+        state.worked = true;
+        return none;
+      }
       battle.emit('move:fail', { battlerIndex: user.battlerIndex, target: target.battlerIndex, moveId: move.id, reason: 'attr' });
       battle.message('butItFailed');
       return none;
@@ -700,9 +776,9 @@ export default class MovePhase extends Phase {
         return none;
       }
       if (this.abilityBlocks(battle, user, target, move, 'statusMoveBlock', 'afterSubstitute')) return none;
-      if (target.hasTag(VOLATILE.PROTECTED) && hasFlag(move, MOVE_FLAG.PROTECT)) {
-        battle.emit('move:protected', { battlerIndex: user.battlerIndex, target: target.battlerIndex, moveId: move.id });
-        battle.message('protectedItself', { pokemon: battle.nameOf(target) });
+      // Protect and its kin, Wide Guard and the other side guards, Psychic Terrain (moves/guards.js).
+      if (guardBlocks(battle, user, target, move)) {
+        state.worked = true; // not a failure for Stomping Tantrum
         applyMoveAttrs('miss', p);
         return none;
       }
@@ -711,14 +787,26 @@ export default class MovePhase extends Phase {
         // No Guard (either side) hits a semi-invulnerable target too.
         const noGuard = user.hasAbility('NO_GUARD') || target.hasAbility('NO_GUARD');
         if (!lockedOn && !noGuard && !HITS_SEMI_INVULNERABLE[semi]?.has(move.id)) return this.miss(battle, user, target, move, p);
-        if (DOUBLES_VS_SEMI_INVULNERABLE[semi]?.has(move.id)) opts.powerMultiplier = 2;
+        if (DOUBLES_VS_SEMI_INVULNERABLE[semi]?.has(move.id)) opts.powerMultiplier *= 2;
       }
-      if (move.effect === 'FLINCH_MINIMIZE_HIT' && target.hasTag(VOLATILE.MINIMIZED)) opts.powerMultiplier = 2;
+      if (target.hasTag(VOLATILE.MINIMIZED)) {
+        const modern = battle.generation >= 6 && HITS_MINIMIZED.has(move.id);
+        if (move.effect === 'FLINCH_MINIMIZE_HIT' || modern) opts.powerMultiplier *= 2;
+        if (modern) p.accuracy = null;
+      }
+      // Glaive Rush: until its user moves again, every move hits it for double damage.
+      if (target.hasTag(VOLATILE.GLAIVE_RUSH)) {
+        opts.powerMultiplier *= 2;
+        p.accuracy = null;
+      }
+      // Telekinesis: everything but a one-hit KO move hits.
+      if (target.hasTag(VOLATILE.TELEKINESIS) && move.effect !== 'OHKO') p.accuracy = null;
     }
 
     applyMoveAttrs('accuracy', p);
     // Gen 3 Pursuit on a switching foe has no accuracy check.
     if (state.pursuitSwitch && battle.generation >= 3) p.accuracy = null;
+    if (move.id === STRUGGLE_ID && battle.features.struggleNeverMisses) p.accuracy = null;
     if (p.fail) {
       battle.emit('move:fail', { battlerIndex: user.battlerIndex, target: target.battlerIndex, moveId: move.id, reason: p.failMessage ?? 'attr' });
       // An attr that printed its own reason (Suction Cups vs Roar) sets p.silentFail.
@@ -748,11 +836,12 @@ export default class MovePhase extends Phase {
     const ignoreStages = !!p.ignoreAccuracyStages;
     // Foresight / Odor Sleuth: data ignores the target's evasion (pokeemerald Cmd_accuracycheck), or
     // with the Gen 2 bug (faithfulBugsGen2) both stages when evasion ≥ accuracy.
+    const gravity = battle.field.conditions[FIELD_CONDITION.GRAVITY] && move.effect !== 'OHKO';
     return Mechanics.rollHit({
-      accuracy: p.accuracy,
+      accuracy: gravity ? Math.floor((p.accuracy * 5) / 3) : p.accuracy,
       accStage: ignoreStages ? 0 : user.stages.accuracy,
       evaStage: ignoreStages ? 0 : target.stages.evasion,
-      foresight: !ignoreStages && target.hasTag(VOLATILE.FORESIGHT),
+      foresight: !ignoreStages && (target.hasTag(VOLATILE.FORESIGHT) || target.hasTag(VOLATILE.MIRACLE_EYE)),
       moveType: move.type,
       moveCategory: move.category,
       moveEffect: move.effect,
@@ -780,7 +869,10 @@ export default class MovePhase extends Phase {
     if (!applyMoveAttrs('hit', p)) {
       battle.emit('move:fail', { battlerIndex: user.battlerIndex, target: target.battlerIndex, moveId: move.id, reason: 'noEffect' });
       // An attr that printed its own reason (Sticky Hold vs Trick) sets p.silentFail.
-      if (!p.silentFail) battle.message('butItFailed');
+      // A Gen 4+ move for the whole field or team (Flower Shield, Gear Up) says it once, and only if nobody was affected.
+      const several = [MOVE_TARGET.ALL, MOVE_TARGET.USER_AND_ALLIES].includes(move.target) && move.id >= 355;
+      if (several) p.state.noEffectText = true;
+      else if (!p.silentFail) battle.message('butItFailed');
       this.moveEndAbilities(battle, user, target, p);
       return { hit: false, damage: 0 };
     }
@@ -853,12 +945,13 @@ export default class MovePhase extends Phase {
       if (i > 0 && p.accuracyEachHit && !p.missContinues && !p.lockedOn && !this.rollHit(battle, user, target, move, p)) break;
 
       Object.assign(p, {
-        hitIndex: i, power: move.power, moveType: move.type, dmgMultiplier: 1,
+        calc: {}, hitIndex: i, power: move.power, moveType: move.type, dmgMultiplier: 1,
         noRandom: false, noCrit: false, leaveOneHp: false, skipDamage: false,
       });
       applyMoveAttrs('power', p);
       // Normalize (Gen 4 ability): every move the holder uses is Normal type (Struggle already is).
       if (gen >= 3 && battle.features.abilities && user.hasAbility('NORMALIZE')) p.moveType = 'NORMAL';
+      p.moveType = electrifiedType(battle, user, p.moveType);
       if (p.skipDamage) {
         hits += 1;
         continue;
@@ -890,7 +983,7 @@ export default class MovePhase extends Phase {
         // Stellar: the first move of a type gets the boost on every hit and target (Showdown move.stellarBoosted).
         const stellarBoost = user.teraType === 'STELLAR' && (!user.stellarBoosted.has(moveType) || this.stellarType === moveType);
         const result = computeDamage(battle, user, target, move, {
-          ...opts, power: p.power, moveType, dmgMultiplier: p.dmgMultiplier, rageMultiplier: p.rageMultiplier, noRandom: p.noRandom, noCrit: p.noCrit,
+          ...opts, power: p.power, moveType, dmgMultiplier: p.dmgMultiplier, rageMultiplier: p.rageMultiplier, noRandom: p.noRandom, noCrit: p.noCrit, calc: p.calc,
           stellarBoost,
         });
         if (result.immune) return this.noEffect(battle, user, target, move, result.immuneBy, p);
@@ -914,8 +1007,9 @@ export default class MovePhase extends Phase {
       }
 
       // pokeemerald Cmd_datahpupdate: the Substitute takes the hit (up to its HP). Endure and
-      // False Swipe don't apply, and nothing is recorded for Counter, Bide or Rage.
-      const sub = target.getTag(VOLATILE.SUBSTITUTE);
+      // False Swipe don't apply, and nothing is recorded for Counter, Bide or Rage. Sound moves go
+      // through it from Gen 6.
+      const sub = passesSubstitute(move, battle.generation) ? null : target.getTag(VOLATILE.SUBSTITUTE);
       if (sub?.hp > 0) {
         battle.emit('move:hit', {
           battlerIndex: user.battlerIndex, target: target.battlerIndex, moveId: move.id, moveType,
@@ -1012,12 +1106,12 @@ export default class MovePhase extends Phase {
   /**
    * The target is immune. Gen 1 treats that as a miss for the `miss` attrs (pokered
    * PrintMoveFailureText: Jump Kick crashes for 1 HP even against a Ghost type); Gen 2 and 3
-   * skip the crash.
+   * skip the crash; from Gen 4 the user crashes again.
    */
   noEffect(battle, user, target, move, reason = 'TYPE', p = null) {
     battle.emit('move:no-effect', { battlerIndex: user.battlerIndex, target: target.battlerIndex, moveId: move.id, reason });
     battle.message('doesntAffect', { target: battle.nameOf(target) });
-    if (p && battle.generation === 1) applyMoveAttrs('miss', p);
+    if (p && (battle.generation === 1 || battle.generation >= 4)) applyMoveAttrs('miss', p);
     return { hit: false, damage: 0 };
   }
 
@@ -1030,10 +1124,6 @@ export default class MovePhase extends Phase {
   }
 }
 
-/**
- * Sturdy from abilityGen 5: a holder at full HP survives a hit that would knock it out with 1 HP,
- * unless the attacker breaks the mold.
- */
 /** Power attrs that only set the move's type (no rng, no state): read before the move picks its targets. */
 const TYPE_ATTRS = new Set(['HiddenPowerAttr', 'WeatherBallAttr']);
 
@@ -1047,9 +1137,19 @@ function usedMoveType(battle, user, move, base) {
   for (const a of move.attrs ?? []) {
     if (TYPE_ATTRS.has(a.constructor.key) && a.canApply(p) !== false) a.apply(p);
   }
-  return p.moveType;
+  return electrifiedType(battle, user, p.moveType);
 }
 
+/** Electrify makes the user's move Electric; Ion Deluge does it to every Normal move. */
+function electrifiedType(battle, user, moveType) {
+  if (user.hasTag(VOLATILE.ELECTRIFIED)) return 'ELECTRIC';
+  return moveType === 'NORMAL' && battle.field.conditions[FIELD_CONDITION.ION_DELUGE] ? 'ELECTRIC' : moveType;
+}
+
+/**
+ * Sturdy from abilityGen 5: a holder at full HP survives a hit that would knock it out with 1 HP,
+ * unless the attacker breaks the mold.
+ */
 function sturdyHolds(battle, user, target) {
   return target.hp === target.maxHp && target.hasAbility('STURDY') && battle.features.abilities
     && Mechanics.feature(battle.rules, 'abilityGen') >= 5 && !Mechanics.hasMoldBreaker(user.abilityKeys);

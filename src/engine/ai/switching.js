@@ -124,7 +124,7 @@ function switchingIn(battle, side) {
 
 /** Why a battler can't switch out now: wild, trapped, binding (Gen 1), or none to send in. */
 function cannotSwitch(battle, b) {
-  if (b.side.wild) return true;
+  if (b.wild) return true;
   if (b.generation === 1 && b.hasTag(VOLATILE.BINDING)) return true;
   return escapeBlocker(battle.ctx, battle.ctx.view(b), { switching: true }) !== null;
 }

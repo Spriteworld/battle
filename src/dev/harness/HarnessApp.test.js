@@ -132,8 +132,7 @@ describe('HarnessApp setup', () => {
     select('preset', 'wild-gen1');
     select('weather', 'RAIN');
     click('start');
-    expect($('error').textContent).toMatch(/Gen 1 has no rain/);
-    expect($('setup')).not.toBeNull();
+    expect($('field-info').textContent).toContain('RAIN');
   });
 
   test('team text that does not parse shows an error and stays on setup', () => {
